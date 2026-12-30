@@ -1,11 +1,13 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useServerFn } from '@tanstack/react-start'
+import { useState } from 'react'
 import { ConnectCard, parseConnectReturn } from '#/components/connect-card'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
-import { Button } from '#/components/ui'
+import { Button, FormError } from '#/components/ui'
 import { WhyConnect } from '#/components/why-connect'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
-import { getConnectStep } from '#/server/onboarding'
+import { getConnectStep, leaveConnectStep } from '#/server/onboarding'
 import type { Platform } from '#/server/social/types'
 
 const HINT = {
@@ -27,6 +29,21 @@ function ConnectAccounts() {
   const { brand, options, connections, tiktokPrivateOnly } = Route.useLoaderData()
   const result = Route.useSearch()
   const navigate = useNavigate()
+  const leave = useServerFn(leaveConnectStep)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function onContinue() {
+    setPending(true)
+    setError(null)
+    try {
+      const result = await leave()
+      await navigate({ to: result.ok ? STEP_PATH.agent : STEP_PATH.brand })
+    } catch {
+      setError(t('onboarding.saveFailed'))
+      setPending(false)
+    }
+  }
 
   return (
     <OnboardingCard step="connect" title={t('onboarding.connectTitle', { brand: brand.name })} subtitle={t('onboarding.connectOptional')}>
@@ -54,11 +71,12 @@ function ConnectAccounts() {
             <WhyConnect replies={options.some((o) => o.combos.some((c) => c.includes('replies')))} connected={connections.length > 0} />
           </>
         )}
+        <FormError message={error} />
         <div className="flex gap-3">
-          <Button type="button" variant="secondary" className="flex-1" onClick={() => navigate({ to: STEP_PATH.brand })}>
+          <Button type="button" variant="secondary" className="flex-1" onClick={() => navigate({ to: STEP_PATH.brand })} disabled={pending}>
             {t('common.back')}
           </Button>
-          <Button type="button" variant={connections.length > 0 ? 'primary' : 'secondary'} className="flex-1" onClick={() => navigate({ to: STEP_PATH.agent })}>
+          <Button type="button" variant={connections.length > 0 ? 'primary' : 'secondary'} className="flex-1" onClick={onContinue} disabled={pending}>
             {t(connections.length > 0 ? 'common.continue' : 'onboarding.connectSkip')}
           </Button>
         </div>

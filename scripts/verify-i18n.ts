@@ -9,7 +9,7 @@ import { chromium, type Page } from 'playwright-core'
 import { createServer } from 'vite'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { LOCALE_CODES, LOCALES } from '../src/i18n/config.ts'
-import { ACCOUNT, codeSentTo, finishWithAgent, hydrated, pickLanguage, pickOption, signInAgent, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { ACCOUNT, codeSentTo, finishWithAgent, hydrated, pickLanguage, pickOption, signInAgent, finishWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { misread, unmirrored } from './verify-mirror.ts'
 import { freshState } from './verify-state.ts'
 
@@ -192,7 +192,7 @@ try {
   await context.addCookies([{ name: 'glendy_locale', value: 'en', url: BASE }])
   await page.reload()
   await hydrated(page, 'main button')
-  await skipWelcomeStory(page, BASE)
+  await finishWelcomeStory(page, BASE)
   await hydrated(page, 'input[name=displayName]')
   await switchTo(page, 'Español', 'es')
   await allSpanish('/onboarding/you')

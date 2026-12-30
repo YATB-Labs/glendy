@@ -2,7 +2,7 @@ import { redirect } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import { CARD } from '#/components/ui'
-import { ONBOARDING_STEPS, onboardingStepRedirect, type OnboardingStep, type Viewer } from '#/lib/access'
+import { ONBOARDING_STEPS, onboardingStepRedirect, type OnboardingPage, type OnboardingStep, type Viewer } from '#/lib/access'
 
 export const STEP_PATH = {
   you: '/onboarding/you',
@@ -11,11 +11,12 @@ export const STEP_PATH = {
   agent: '/onboarding/agent',
 } as const satisfies Record<OnboardingStep, string>
 
-export const WELCOME_PATH = '/onboarding/welcome'
+export const PAGE_PATH = { welcome: '/onboarding/welcome', ...STEP_PATH, start: '/onboarding/start' } as const satisfies Record<OnboardingPage, string>
 
-/** `beforeLoad` for a step route: sends the viewer to their current step if `step` is ahead of it. */
+/** `beforeLoad` for a step route: sends the viewer to the welcome story until they finish it, and to their current step if `step` is ahead of it. */
 export function stepGuard(step: OnboardingStep, viewer: Viewer) {
   if (viewer.status !== 'needs-onboarding') return
+  if (viewer.resume === 'welcome') throw redirect({ to: PAGE_PATH.welcome })
   const to = onboardingStepRedirect(step, viewer.step)
   if (to) throw redirect({ to: STEP_PATH[to] })
 }

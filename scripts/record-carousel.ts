@@ -14,7 +14,7 @@ import { FAKE_AI_PORT, startFakeAi } from './fake-ai.ts'
 import { startFakeApify } from './fake-apify.ts'
 import { FAKE_TIKTOK_PORT, startFakeTiktok } from './fake-tiktok.ts'
 import { drawSlides } from './verify-editor.ts'
-import { d1Rows, finishWithAgent, hydrated, pickOption, pickRatio, signInAgent, until, skipWelcomeStory } from './verify-harness.ts'
+import { d1Rows, finishWithAgent, hydrated, pickOption, pickRatio, signInAgent, until, finishWelcomeStory } from './verify-harness.ts'
 
 const devVars = parseEnv(readFileSync('.dev.vars', 'utf8')) as Record<string, string | undefined>
 const BASE = new URL(devVars.BETTER_AUTH_URL ?? '').origin
@@ -90,7 +90,7 @@ async function signUpAndConnect(browser: Browser) {
   const code = await until('the emailed sign-in code', () => serverLog.slice(since).match(pattern)?.[1] ?? null)
   await page.getByLabel('Code').fill(code)
   await create.click()
-  await skipWelcomeStory(page, BASE)
+  await finishWelcomeStory(page, BASE)
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill('Dana Kim')
   await page.getByRole('radio', { name: /Myself/ }).check()

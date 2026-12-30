@@ -104,7 +104,8 @@ export async function verifyYoutubeShort({ page, base, thisBrand, video, wide }:
   await shots(page, 'youtube-short-landscape')
   await dialog.getByRole('button', { name: 'Remove file 1' }).click()
   await c.add([{ name: 'short.mp4', mimeType: 'video/mp4', buffer: video }], 'Photos or videos')
-  for (const other of await dialog.getByRole('group', { name: 'Accounts' }).getByRole('button', { pressed: true }).all()) {
+  // From the last one back: unpicking an account shifts the ones after it.
+  for (const other of (await dialog.getByRole('group', { name: 'Accounts' }).getByRole('button', { pressed: true }).all()).reverse()) {
     if (!danakim.test((await other.textContent()) ?? '')) await other.click()
   }
   expectEqual('a vertical video is a Short', await c.state(danakim), 'true/on Short')

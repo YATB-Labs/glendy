@@ -75,6 +75,8 @@ export const captureProblem = (name: string, source: ExceptionSource, properties
 /** The onboarding funnel's saved steps (docs/onboarding-funnel.md). Fixed values only: never a name, an email or free text. */
 type FunnelEvent =
   | { event: 'signed_up'; properties: { method: 'email' | 'google' } }
+  // `outcome` was also `skipped` while the story had a Skip button.
+  | { event: 'welcome_finished'; properties: { outcome: 'completed' } }
   | { event: 'onboarding_step_completed'; properties: { step: 'you'; use_case: UseCase; referral_source: ReferralSource } | { step: 'brand' } }
   | { event: 'social_account_connected'; properties: { platform: Platform; during_onboarding: boolean } }
   // An agent called `verify_connection` for the first time, so its tools work. `mcp_client_authorized` below is only the sign-in.

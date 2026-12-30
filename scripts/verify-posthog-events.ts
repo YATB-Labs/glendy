@@ -13,7 +13,7 @@ import { importKeyring, seal } from '../src/server/social/seal.ts'
 import { FAKE_META_PORT, startFakeMeta } from './fake-meta.ts'
 import { startReceiver, type Event } from './posthog-receiver.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { ACCOUNT, codeSentTo, d1Rows, finishWithAgent, hydrated, logOutFromMenu, pickOption, shot, skipWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { ACCOUNT, codeSentTo, d1Rows, finishWithAgent, hydrated, logOutFromMenu, pickOption, shot, finishWelcomeStory, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3154'}`
@@ -57,7 +57,7 @@ try {
   await page.getByText('Check your email').waitFor()
   await page.getByLabel('Code').fill(await codeSentTo(() => log, email, since))
   await page.getByRole('button', { name: 'Create account' }).click()
-  await skipWelcomeStory(page, BASE)
+  await finishWelcomeStory(page, BASE)
   const userId = String(d1Rows(`select id from user where email = '${email}'`)[0].id)
   const identifies = () => events.filter((e) => e.event === '$identify').map(distinct)
   await until('the $identify', () => (identifies().length ? true : null))

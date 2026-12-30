@@ -7,7 +7,7 @@ PostHog events that show how far a new user gets, from the sign-up form to a con
 | 1 | `signup_code_sent` | Browser | The sign-up form emailed a code. Google sign-ups skip it. | |
 | 2 | `signed_up` | Worker | The account is created. | `method`: `email` or `google` |
 | 3 | `welcome_screen_viewed` | Browser | A welcome story screen shows. Going back sends it again. | `screen` (its id in `WELCOME_SCREENS`), `screen_number` |
-| 4 | `welcome_finished` | Browser | The user leaves the story. | `outcome`: `completed` or `skipped`, and the `screen` and `screen_number` they left from |
+| 4 | `welcome_finished` | Worker | The user finishes the story, once. While the story had a Skip button, the browser sent it. | `outcome`: `completed`. Older events also have `skipped`, and the `screen` and `screen_number` they left from |
 | 5 | `onboarding_step_completed` | Worker | About you is saved, each time. | `step`: `you`, `use_case`, `referral_source` |
 | 6 | `onboarding_step_completed` | Worker | The first brand is created. | `step`: `brand` |
 | 7 | `social_account_connected` | Worker | An account is connected for the first time, in onboarding or later. Optional. | `platform`, `during_onboarding` |
@@ -17,7 +17,7 @@ PostHog events that show how far a new user gets, from the sign-up form to a con
 | 11 | `onboarding_prompt_copied` | Browser | Copy prompt on the first-session page (`/onboarding/start`), each time. Optional. | `prompt`: `first_session` |
 | 12 | `onboarding_completed` | Worker | Continue on the first-session prompt (`/onboarding/start`), after an agent has called `verify_connection`. | |
 
-The Worker sends whatever the server saves, so an ad blocker cannot drop it. An ad blocker can drop the browser's events. Mark steps 3, 4, 8 and 11 as optional in a funnel that goes past them. A view of any step is its `$pageview`, by path.
+The Worker sends whatever the server saves, so an ad blocker cannot drop it. An ad blocker can drop the browser's events. Mark steps 3, 8 and 11 as optional in a funnel that goes past them. A view of any step is its `$pageview`, by path.
 
 The saved funnels are on the PostHog dashboard [New user onboarding funnel](https://us.posthog.com/project/798425/dashboard/2545348). If you add, remove or rename a story screen, update its screen-by-screen funnel too.
 

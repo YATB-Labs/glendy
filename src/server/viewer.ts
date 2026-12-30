@@ -2,28 +2,19 @@ import { env } from 'cloudflare:workers'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { APIError } from 'better-auth/api'
-import { eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { deriveStep, type Viewer } from '#/lib/access'
+import type { Viewer } from '#/lib/access'
 import { auth, googleEnabled, MIN_PASSWORD_LENGTH } from './auth'
-import { ownedBrand } from './brands'
-import { db } from './db/client'
-import { profile } from './db/schema'
+import { onboardingStatus } from './onboarding-progress'
 import { requireVerifiedUser, verifiedUser } from './session'
 
 async function loadViewer(): Promise<Viewer> {
   const user = await verifiedUser()
   if (!user) return { status: 'anonymous' }
-  const [row, ownBrand] = await Promise.all([
-    db.query.profile.findFirst({ where: eq(profile.userId, user.id) }),
-    ownedBrand({ userId: user.id }),
-  ])
-  // Someone who left their last team makes a new one before the app opens.
-  if (!row?.onboardingCompletedAt || !ownBrand) {
-    const step = deriveStep({ hasProfile: Boolean(row), hasBrand: Boolean(ownBrand) })
-    return { status: 'needs-onboarding', step, userId: user.id, email: user.email, name: user.name }
-  }
-  return { status: 'ready', userId: user.id, email: user.email, displayName: row.displayName }
+  const status = await onboardingStatus({ userId: user.id })
+  if (status.finished) return { status: 'ready', userId: user.id, email: user.email, displayName: status.displayName }
+  const { step, resume, welcomeScreen } = status
+  return { status: 'needs-onboarding', step, resume, welcomeScreen, userId: user.id, email: user.email, name: user.name }
 }
 
 export const getViewer = createServerFn({ method: 'GET' }).handler(loadViewer)
