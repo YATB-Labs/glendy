@@ -2,14 +2,16 @@
 // The account_sync table is the ledger: its partial unique index (one running row per account) is the dedupe lock, and
 // its rows give the cooldown and the status. A connect or reconnect starts its own sync (startSync in social/connect.ts).
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, gte, inArray, lt, ne, or } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lt, ne, or, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { ownedBrand, memberOf } from '#/server/brands'
+import type { ActorVia } from '#/server/carousel/carousels'
 import { db } from '#/server/db/client'
 import { accountSync, brand, socialAccount, socialConnection, type SyncStatus, type SyncTrigger } from '#/server/db/schema'
 import { captureServerException } from '#/server/posthog'
 import { viewGranted } from '#/server/social/features'
 import type { SocialAccountId } from '#/server/social/types'
+import { openToClient } from '#/server/social/youtube-data'
 
 export const SYNC_COOLDOWN_MS = 5 * 60_000
 /** A running row this old belongs to a Workflow that crashed; it is failed so it can't hold the lock forever. */
@@ -118,12 +120,12 @@ export async function requestSyncs(accounts: Target[], trigger: Exclude<SyncTrig
 }
 
 /** Accounts a sync can read posts for: a connection that is active and was granted View posts. */
-const eligible = (brandId?: string) =>
+const eligible = (brandId?: string, client?: SQL) =>
   db
     .selectDistinct({ id: socialAccount.id, lastSyncedAt: socialAccount.lastSyncedAt })
     .from(socialConnection)
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
-    .where(and(eq(socialConnection.status, 'active'), viewGranted(), brandId ? eq(socialConnection.brandId, brandId) : undefined))
+    .where(and(eq(socialConnection.status, 'active'), viewGranted(), brandId ? eq(socialConnection.brandId, brandId) : undefined, client))
     .orderBy(socialAccount.id)
 
 export const syncPostsInput = z.object({
@@ -135,13 +137,13 @@ export const syncPostsInput = z.object({
 
 /** Refreshes the brand's posts and metrics. The client compares each account's `lastSyncedAt` with `requestedAt` to know a sync finished. */
 export async function syncPosts(
-  actor: { userId: string },
+  actor: { userId: string; via?: ActorVia },
   input: z.input<typeof syncPostsInput>,
 ): Promise<{ ok: true; requestedAt: Date; accounts: SyncRequest[] } | { ok: false; error: 'not_found' }> {
   const { brandId, accountId } = syncPostsInput.parse(input)
   const owned = await ownedBrand(actor, brandId)
   if (!owned) return { ok: false, error: 'not_found' }
-  const all = await eligible(owned.id)
+  const all = await eligible(owned.id, openToClient(actor))
   const targets = accountId ? all.filter((a) => a.id === accountId) : all
   if (accountId && targets.length === 0) return { ok: false, error: 'not_found' }
   const requestedAt = new Date()
@@ -172,7 +174,7 @@ export type PostSync = {
 
 /** Where each sync stands, read from the ledger. An id for an account the actor can't see, or that doesn't exist, is left out. */
 export async function listPostSyncs(
-  actor: { userId: string },
+  actor: { userId: string; via?: ActorVia },
   input: z.input<typeof listPostSyncsInput>,
 ): Promise<{ ok: true; syncs: PostSync[] }> {
   const { syncIds } = listPostSyncsInput.parse(input)
@@ -197,7 +199,7 @@ export async function listPostSyncs(
         })
         .from(accountSync)
         .innerJoin(socialAccount, eq(socialAccount.id, accountSync.socialAccountId))
-        .where(and(inArray(accountSync.id, chunk), inArray(accountSync.socialAccountId, owned))),
+        .where(and(inArray(accountSync.id, chunk), inArray(accountSync.socialAccountId, owned), openToClient(actor))),
     ),
   )
   const byId = new Map(found.flat().map((s) => [s.syncId, s]))

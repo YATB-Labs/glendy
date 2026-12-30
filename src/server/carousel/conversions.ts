@@ -10,6 +10,7 @@ import { db } from '#/server/db/client'
 import { Aspect, type Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
+import { openToClient } from '#/server/social/youtube-data'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { blankCarouselWrites, type Actor as BoardActor, coverJson, CoverSlide, stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
@@ -79,7 +80,7 @@ export type ConvertiblePost = PostSummary & { blocked: BlockReason | null; conve
 
 /** The brand's posts newest first, each with whether it can be converted and the conversion it already has. */
 export async function listConvertiblePosts(
-  actor: Actor,
+  actor: BoardActor,
   input: z.input<typeof listConvertiblePostsInput>,
 ): Promise<{ ok: true; brandId: string; posts: ConvertiblePost[]; next: string | null } | { ok: false; error: 'not_found' }> {
   const { brandId, accountId, before: after, limit } = listConvertiblePostsInput.parse(input)
@@ -94,6 +95,7 @@ export async function listConvertiblePosts(
     .where(
       and(
         inArray(post.socialAccountId, visibleTo(owned.id)),
+        openToClient(actor),
         accountId ? eq(post.socialAccountId, accountId) : undefined,
         // A synced post always has one; the cursor needs it.
         isNotNull(post.postedAt),
@@ -304,14 +306,15 @@ export const convertPostToBoardInput = z.object({
  * The brand's conversion of a post: a new one, the one it has, or a failed one queued again. Starts no Workflow. Refuses a
  * `boardId` that names another conversion's carousel before it writes anything.
  */
-async function openConversion(actor: Actor, input: z.infer<typeof convertPostToBoardInput>) {
+async function openConversion(actor: BoardActor, input: z.infer<typeof convertPostToBoardInput>) {
   const boardId = input.requestId
   const owned = await ownedBrand(actor, input.brandId)
   if (!owned) return { ok: false, error: 'not_found' } as const
   const target = await db
     .select({ id: post.id, platform: post.platform, mediaType: post.mediaType, durationMs: post.durationMs, title: post.title, caption: post.caption })
     .from(post)
-    .where(and(eq(post.id, input.postId), inArray(post.socialAccountId, visibleTo(owned.id))))
+    .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
+    .where(and(eq(post.id, input.postId), inArray(post.socialAccountId, visibleTo(owned.id)), openToClient(actor)))
     .get()
   if (!target) return { ok: false, error: 'not_found' } as const
   const blocked = blockReason(target.platform, target.mediaType, target.durationMs)

@@ -75,6 +75,13 @@ INSERT INTO account_sync (id, social_account_id, trigger, status, posts, started
 INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
   ('sch_c3', 'sch_b3', 'sch_tt1', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'sch_u1', 0),
   ('sch_c4', 'sch_b3', 'sch_tt2', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'sch_u1', 0);
+INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('sch_yt1', 'youtube', 'UCsch', 'fake.dana.tube');
+INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
+  ('sch_c5', 'sch_b3', 'sch_yt1', 'youtube', 'active', 'https://www.googleapis.com/auth/youtube.readonly', 'sch_u1', 0);
+INSERT INTO account_sync (id, social_account_id, trigger, status, posts, started_at, finished_at) VALUES ('sch_sync_yt1', 'sch_yt1', 'cron', 'complete', 1, 1, 2);
+INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, title, duration_ms, posted_at) VALUES
+  ('sch_po_tt', 'tiktok', 'sch_tt2', 'sch_v2', 'https://www.tiktok.com/@fake.dana.fresh/video/sch_v2', 'video', 'On TikTok', 48000, 4000),
+  ('sch_po_yt', 'youtube', 'sch_yt1', 'sch_yt_v1', 'https://www.youtube.com/watch?v=sch_yt_v1', 'video', 'On YouTube', 48000, 5000);
 INSERT INTO post (id, platform, platform_post_id, permalink, media_type, process_status) VALUES ('sch_po1', 'tiktok', 'sch_v1', 'https://www.tiktok.com/@x/video/sch_v1', 'video', 'ready');
 INSERT INTO video_conversion (id, brand_id, post_id, created_by_user_id, status) VALUES ('sch_cv1', 'sch_b1', 'sch_po1', 'sch_u1', 'ready');
 INSERT INTO carousel (id, conversion_id, brand_id, created_by_user_id, status, title, revision, doc) VALUES
@@ -192,6 +199,13 @@ try {
   for (let tries = 0; sync?.status === 'running' && tries < 30; tries++) sync = (await new Promise((r) => setTimeout(r, 1000)), await settled())
   expect(sync?.status === 'failed' && !!sync.error, 'list_post_syncs: the sync of an account without a token ends failed, with an error code from the ledger')
   expect((await call(tok2, 'list_post_syncs', { syncIds: [syncId] })).structuredContent.syncs.length === 0, "list_post_syncs leaves out another user's sync")
+
+  // Google forbids YouTube API access through an agent or MCP server. The brand has a YouTube channel connected, and the agent sees no trace of it.
+  const posts = await call(tok1, 'list_convertible_posts', { brandId: 'sch_b3' })
+  expect(posts.structuredContent.posts.map((p: { id: string }) => p.id).join() === 'sch_po_tt', 'list_convertible_posts: the TikTok video, and not the newer YouTube one')
+  expect((await call(tok1, 'list_convertible_posts', { brandId: 'sch_b3', accountId: 'sch_yt1' })).structuredContent.posts.length === 0, 'list_convertible_posts for the YouTube account: empty')
+  expect((await call(tok1, 'sync_posts', { brandId: 'sch_b3', accountId: 'sch_yt1' })).structuredContent.error === 'not_found', 'sync_posts for the YouTube account: not_found')
+  expect((await call(tok1, 'list_post_syncs', { syncIds: ['sch_sync_yt1'] })).structuredContent.syncs.length === 0, 'list_post_syncs leaves out a YouTube sync')
   console.log(`PASS: ${checks} checks`)
   if (KEEP) {
     console.log(`kept: ${BASE} (user dana-schedule@example.com, sign in by email code; see ${logFile}); Ctrl-C to stop`)

@@ -118,9 +118,9 @@ function PrivacyPolicy() {
           <li>From YouTube Analytics: how many times each of those videos was shared.</li>
         </ul>
         <p>
-          {name} uses this only to show you your own videos and how they perform, and to let{' '}
-          <a href="#ai-agents">an AI agent you connect</a> list them. It can't post to, change or delete anything on your
-          channel.
+          {name} uses this only to show your videos and how they perform to you and the other members of the brand you
+          connect the channel to. <a href="#ai-agents">AI agents you connect</a> don't get any of it. {name} can't post to,
+          change or delete anything on your channel.
         </p>
         <p>
           {name} sends messages only by your auto-reply rules, and only to people who commented on your posts. It does
@@ -211,10 +211,11 @@ function PrivacyPolicy() {
           <li id="ai-agents">
             <strong>AI agents you connect</strong>, such as Claude or ChatGPT, only if you connect one to {name} and
             approve its access. The agent can read and change what you have in {name} for you. That includes a list of the
-            posts {name} imported from your connected accounts: each one's account name, caption or title, link, type,
-            length and posting time. For a YouTube channel, these are the details of your public videos. What the agent
-            reads goes to the company that provides it, and that company's own terms and privacy policy apply. You can
-            disconnect an agent at any time on the MCP page in {name}.
+            posts {name} imported from your connected TikTok, Instagram and Facebook accounts: each one's account name,
+            caption or title, link, type, length and posting time. It never includes YouTube: an agent can't read your
+            channel or its videos, or make {name} import them. What the agent reads goes to the company that provides it,
+            and that company's own terms and privacy policy apply. You can disconnect an agent at any time on the MCP page
+            in {name}.
           </li>
           <li>
             <strong>Legal and safety reasons</strong>, when the law requires it, or to protect the rights, property
@@ -328,7 +329,7 @@ function PrivacyPolicy() {
       <Section id="security" title="Security">
         <ul>
           <li>All traffic to {name} uses HTTPS.</li>
-          <li>TikTok and Meta tokens are encrypted at rest with AES-256-GCM.</li>
+          <li>TikTok, Meta and YouTube tokens are encrypted at rest with AES-256-GCM.</li>
           <li>Passwords and sign-in codes are stored only as hashes.</li>
           <li>
             Uploaded media and cover images are kept in private storage that is not publicly readable. When a platform

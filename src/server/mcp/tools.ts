@@ -632,7 +632,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'list_convertible_posts',
-    "Lists the brand's synced social posts that can be converted into carousels.",
+    "Lists the brand's synced TikTok, Instagram and Facebook posts that can be converted into carousels. YouTube videos are never listed: the creator sees them on the Posts page.",
     listConvertiblePostsInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
     (actor, input) => listConvertiblePosts(actor, input),
