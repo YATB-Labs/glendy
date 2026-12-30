@@ -17,6 +17,7 @@ import {
   setVideoCommentResolved,
   setVideoCommentResolvedInput,
 } from './comments'
+import { editVideoReply, editVideoReplyInput, sendVideoReplies, sendVideoRepliesInput } from './agent-replies'
 import {
   completeAssetUpload,
   completeDraftUpload,
@@ -115,6 +116,14 @@ export const createVideoCommentFn = createServerFn({ method: 'POST' })
 export const createVideoCommentReplyFn = createServerFn({ method: 'POST' })
   .validator(createVideoCommentReplyInput.omit({ forGuests: true }))
   .handler(async ({ data }) => createVideoCommentReply(await reviewer(), data))
+
+export const sendVideoRepliesFn = createServerFn({ method: 'POST' })
+  .validator(sendVideoRepliesInput)
+  .handler(async ({ data }) => sendVideoReplies(await webActor(), data))
+
+export const editVideoReplyFn = createServerFn({ method: 'POST' })
+  .validator(editVideoReplyInput)
+  .handler(async ({ data }) => editVideoReply(await webActor(), data))
 
 export const setVideoCommentResolvedFn = createServerFn({ method: 'POST' })
   .validator(setVideoCommentResolvedInput)
