@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Ou créez un carrousel en partant de zéro',
   scratchShows: `Sur la page Carrousels, Créer de zéro ouvre une fenêtre. Un style est choisi, un sujet est saisi, et ${siteConfig.name} crée le brouillon du carrousel slide par slide.`,
   lookHeadline: 'Enregistrez votre look une fois, réutilisez-le partout',
-  lookShows: 'Une slide change à mesure qu’un style de carrousel et une couleur du kit de marque sont choisis. La page Médias regroupe les photos et les vidéos à réutiliser.',
   calendarHeadline: 'Publiez maintenant, ou programmez pour plus tard',
   calendarShows: 'Un carrousel est programmé sur trois comptes pour jeudi à 09:00 et apparaît dans le calendrier de contenu.',
   setupHeadline: 'Quatre étapes rapides pour tout configurer',

@@ -35,7 +35,6 @@ export default {
   terms: '이용약관',
   navApp: '앱',
   navBilling: '결제',
-  navBrand: '브랜드 키트',
   navCalendar: '콘텐츠 캘린더',
   navCarousels: '캐러셀',
   navMcp: 'MCP',

@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Ya da sıfırdan bir carousel başlat',
   scratchShows: `Carouseller sayfasında Sıfırdan oluştur bir pencere açıyor. Stil seçiliyor, konu yazılıyor ve ${siteConfig.name} carouselin taslağını slayt slayt hazırlıyor.`,
   lookHeadline: 'Tarzını bir kez kaydet, her yerde kullan',
-  lookShows: 'Bir Carousel stili ve Marka kiti rengi seçildikçe slayt değişiyor. Yüklemeler, yeniden kullanılacak fotoğrafları ve videoları tutuyor.',
   calendarHeadline: 'Hemen yayınla veya sonrası için planla',
   calendarShows: 'Bir carousel, perşembe 09:00 için üç hesaba planlanıyor ve içerik takviminde görünüyor.',
   setupHeadline: 'Dört hızlı adımda kurulum',

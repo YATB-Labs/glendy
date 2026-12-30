@@ -35,7 +35,6 @@ export default {
   terms: 'Voorwaarden',
   navApp: 'App',
   navBilling: 'Facturering',
-  navBrand: 'Merkkit',
   navCalendar: 'Contentkalender',
   navCarousels: 'Carrousels',
   navMcp: 'MCP',

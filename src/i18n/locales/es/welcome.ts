@@ -20,7 +20,6 @@ export default {
   scratchHeadline: 'O empieza un carrusel desde cero',
   scratchShows: `En la página Carruseles, Crear desde cero abre un cuadro de diálogo. Se elige un estilo, se escribe un tema y ${siteConfig.name} redacta el carrusel diapositiva a diapositiva.`,
   lookHeadline: 'Guarda tu estilo una vez y úsalo en todo',
-  lookShows: 'Una diapositiva cambia al elegir un estilo de carrusel y un color del kit de marca. Archivos guarda fotos y videos para reutilizar.',
   calendarHeadline: 'Publica ahora o prográmalo para más tarde',
   calendarShows: 'Se programa un carrusel en tres cuentas para el jueves a las 9:00 y aparece en el calendario de contenido.',
   setupHeadline: 'Cuatro pasos rápidos para configurar',

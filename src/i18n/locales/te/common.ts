@@ -35,7 +35,6 @@ export default {
   terms: 'నిబంధనలు',
   navApp: 'యాప్',
   navBilling: 'బిల్లింగ్',
-  navBrand: 'బ్రాండ్ కిట్',
   navCalendar: 'కంటెంట్ క్యాలెండర్',
   navCarousels: 'కరౌసెల్‌లు',
   navMcp: 'MCP',

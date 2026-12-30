@@ -18,7 +18,7 @@ const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
 if (await fetch(BASE).then(() => true, () => false)) throw new Error(`${BASE} already answers: pass a free VERIFY_PORT`)
 const STATE = process.env.VERIFY_STATE ?? freshState(Date.now())
-const PAGES = ['/calendar', '/posts', '/carousels', '/styles', '/uploads', '/brand', '/team', '/mcp', '/support']
+const PAGES = ['/calendar', '/posts', '/carousels', '/styles', '/uploads', '/team', '/mcp', '/support']
 const SUPPORT = { VITE_PUBLIC_SUPPORT_EMAIL: 'help@example.com', VITE_PUBLIC_SUPPORT_BOOKING_URL: 'https://example.com/book' }
 
 let failed = 0

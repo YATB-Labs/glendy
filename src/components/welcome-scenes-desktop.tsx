@@ -187,18 +187,18 @@ function Scratch({ carousel }: StoryData) {
   )
 }
 
-/** One slide, restyled as a Carousel Style and then a Brand kit color are picked, and Uploads filling up; the sidebar moves to each page in turn. */
+/** One slide, restyled as a Carousel Style is picked, and Uploads filling up; the sidebar moves to each page in turn. */
 function Look({ posts, carousel }: StoryData) {
   const beat = useBeat(LOOK_MS)
   const { slides, look } = useLook(carousel, beat)
   return (
-    <AppWindow at={beat <= 1 ? 'common.navStyles' : beat === 2 ? 'common.navBrand' : 'common.navUploads'}>
+    <AppWindow at={beat <= 1 ? 'common.navStyles' : 'common.navUploads'}>
       {slides.map((slide, i) => (
         <div key={i} className={`absolute inset-x-0 top-8 flex justify-center ${MOVE} ${i === look ? '' : 'opacity-0'}`}>
-          <StorySlide slide={slide} aspect={carousel.doc.aspect} width={240} />
+          <StorySlide slide={slide} aspect={carousel.doc.aspect} width={320} />
         </div>
       ))}
-      <Shelves beat={beat} posts={posts} carousel={carousel} className="top-[276px] start-[80px] w-[328px]" zoom={1.3} />
+      <Shelves beat={beat} posts={posts} carousel={carousel} className="top-[354px] start-[80px] w-[328px]" zoom={1.3} />
     </AppWindow>
   )
 }

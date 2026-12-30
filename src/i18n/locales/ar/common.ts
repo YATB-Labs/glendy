@@ -35,7 +35,6 @@ export default {
   terms: 'الشروط',
   navApp: 'التطبيق',
   navBilling: 'الفوترة',
-  navBrand: 'الهوية البصرية',
   navCalendar: 'تقويم المحتوى',
   navCarousels: 'الكاروسيلات',
   navMcp: 'MCP',

@@ -3,6 +3,7 @@ paths:
   - 'src/routes/_guest.tsx'
   - 'src/routes/_guest/**'
   - 'src/routes/_app.tsx'
+  - 'src/routes/_app/brand.tsx'
   - 'src/lib/guard.ts'
   - 'src/lib/access.ts'
   - 'src/components/access.tsx'

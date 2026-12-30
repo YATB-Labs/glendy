@@ -8,12 +8,12 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { getBrandKit, listBrands, updateBrandKit } = await import('./brands')
+const { listBrands, ownedBrand } = await import('./brands')
 
 const dana = { userId: 'u1' }
 const kim = { userId: 'u2' }
 
-describe('brand kit operations', () => {
+describe('brand lookups', () => {
   beforeEach(() => {
     harness.current = migratedDrizzle()
     harness.current.sqlite.exec(`
@@ -24,48 +24,17 @@ describe('brand kit operations', () => {
     `)
   })
 
-  it('defaults colors and fonts to empty arrays', async () => {
-    expect(await getBrandKit(dana)).toEqual({ ok: true, brandId: 'b1', name: 'Dana Studio', colors: [], fonts: [] })
+  it('finds a brand only for someone in it, and falls back to their first', async () => {
+    expect(await ownedBrand(dana)).toMatchObject({ id: 'b1', name: 'Dana Studio' })
+    expect(await ownedBrand(dana, 'b2')).toBeUndefined()
+    expect(await ownedBrand({ ...dana, activeBrandId: 'b2' })).toMatchObject({ id: 'b1' })
+    expect(await ownedBrand(kim, 'b2')).toMatchObject({ id: 'b2', name: 'Kim Studio' })
   })
 
-  it('saves, normalizes, deduplicates, and supports partial updates idempotently', async () => {
-    const saved = await updateBrandKit(dana, { colors: [' #FF5500 ', '#112233', '#ff5500'], fonts: ['Playfair Display', 'Oswald', 'Playfair Display'] })
-    expect(saved).toEqual({
+  it('lists who and what a brand is, and nothing else its row holds', async () => {
+    expect(await listBrands(dana)).toEqual({
       ok: true,
-      brandId: 'b1',
-      name: 'Dana Studio',
-      colors: ['#ff5500', '#112233'],
-      fonts: ['Playfair Display', 'Oswald'],
+      brands: [{ id: 'b1', name: 'Dana Studio', role: 'owner', active: true, createdAt: expect.any(Date), updatedAt: expect.any(Date) }],
     })
-
-    // Partial update of colors leaves fonts untouched.
-    const colorsOnly = await updateBrandKit(dana, { brandId: 'b1', colors: ['#abcdef'] })
-    expect(colorsOnly).toEqual({
-      ok: true,
-      brandId: 'b1',
-      name: 'Dana Studio',
-      colors: ['#abcdef'],
-      fonts: ['Playfair Display', 'Oswald'],
-    })
-
-    // Repeating the same update produces the same state.
-    expect(await updateBrandKit(dana, { brandId: 'b1', colors: ['#abcdef'] })).toEqual(colorsOnly)
-    expect(await getBrandKit(dana, { brandId: 'b1' })).toEqual(colorsOnly)
-
-    // listBrands exposes the saved kit.
-    const listed = await listBrands(dana)
-    expect(listed.brands[0]).toEqual(expect.objectContaining({ id: 'b1', colors: ['#abcdef'], fonts: ['Playfair Display', 'Oswald'] }))
-  })
-
-  it('enforces brand ownership', async () => {
-    expect(await getBrandKit(dana, { brandId: 'b2' })).toEqual({ ok: false, error: 'not_found' })
-    expect(await updateBrandKit(dana, { brandId: 'b2', colors: ['#112233'] })).toEqual({ ok: false, error: 'not_found' })
-    expect(await getBrandKit(kim, { brandId: 'b2' })).toEqual({ ok: true, brandId: 'b2', name: 'Kim Studio', colors: [], fonts: [] })
-  })
-
-  it('rejects invalid colors and unknown fonts', async () => {
-    await expect(updateBrandKit(dana, { colors: ['not-a-color'] })).rejects.toThrow()
-    // @ts-expect-error testing runtime zod validation
-    await expect(updateBrandKit(dana, { fonts: ['Comic Sans MS'] })).rejects.toThrow()
   })
 })

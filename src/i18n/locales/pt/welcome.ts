@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Ou comece um carrossel do zero',
   scratchShows: `Na página Carrosséis, Criar do zero abre uma janela. Um estilo é escolhido, um tema é digitado e o ${siteConfig.name} cria o rascunho do carrossel slide a slide.`,
   lookHeadline: 'Salve seu visual uma vez e use em tudo',
-  lookShows: 'Um slide muda conforme são escolhidos um estilo de carrossel e uma cor do kit de marca. Uploads guarda fotos e vídeos para reutilizar.',
   calendarHeadline: 'Publique agora ou agende para depois',
   calendarShows: 'Um carrossel é agendado em três contas para quinta-feira às 9:00 e aparece no calendário de conteúdo.',
   setupHeadline: 'Quatro etapas rápidas para configurar',

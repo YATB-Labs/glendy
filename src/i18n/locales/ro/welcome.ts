@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Sau începe un carusel de la zero',
   scratchShows: `Pe pagina Carusele, Creează de la zero deschide o fereastră. Se alege un stil, se scrie un subiect, iar ${siteConfig.name} schițează caruselul slide cu slide.`,
   lookHeadline: 'Salvează-ți stilul o dată, folosește-l peste tot',
-  lookShows: 'Un slide se schimbă pe măsură ce se aleg un stil de carusel și o culoare din kitul de brand. În Încărcări se află fotografii și videoclipuri de refolosit.',
   calendarHeadline: 'Postează acum sau programează pentru mai târziu',
   calendarShows: 'Un carusel e programat pe trei conturi pentru joi la 9:00 și apare în calendarul de conținut.',
   setupHeadline: 'Patru pași rapizi și ești gata',

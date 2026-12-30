@@ -19,8 +19,10 @@ export const FONTS = [
   'Caveat',
 ] as const
 
+export type FontName = (typeof FONTS)[number]
+
 // Each family's weights, as Google Fonts names them. Static families list theirs; variable ones a range.
-const GOOGLE_AXES: Record<Exclude<(typeof FONTS)[number], 'TikTok Sans'>, string> = {
+const GOOGLE_AXES: Record<Exclude<FontName, 'TikTok Sans'>, string> = {
   Inter: 'wght@400..900',
   Archivo: 'wght@400..900',
   'Archivo Black': '',

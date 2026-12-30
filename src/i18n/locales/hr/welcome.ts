@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Ili izradi karusel od nule',
   scratchShows: `Na stranici Karuseli gumb Izradi od nule otvara dijaloški okvir. Odabire se stil, upisuje tema i ${siteConfig.name} skicira karusel slajd po slajd.`,
   lookHeadline: 'Jednom spremi svoj izgled i koristi ga posvuda',
-  lookShows: 'Slajd se mijenja dok se odabiru stil karusela i boja iz kompleta brenda. Prijenosi čuvaju fotografije i videozapise za ponovnu upotrebu.',
   calendarHeadline: 'Objavi odmah ili zakaži za kasnije',
   calendarShows: 'Karusel se zakazuje na tri računa za četvrtak u 9:00 i pojavljuje se u kalendaru sadržaja.',
   setupHeadline: 'Četiri brza koraka do početka',

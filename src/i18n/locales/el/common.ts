@@ -35,7 +35,6 @@ export default {
   terms: 'Όροι',
   navApp: 'Εφαρμογή',
   navBilling: 'Χρεώσεις',
-  navBrand: 'Κιτ brand',
   navCalendar: 'Ημερολόγιο περιεχομένου',
   navCarousels: 'Καρουζέλ',
   navMcp: 'MCP',

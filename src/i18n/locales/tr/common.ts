@@ -35,7 +35,6 @@ export default {
   terms: 'Koşullar',
   navApp: 'Uygulama',
   navBilling: 'Faturalandırma',
-  navBrand: 'Marka kiti',
   navCalendar: 'İçerik takvimi',
   navCarousels: 'Carouseller',
   navMcp: 'MCP',

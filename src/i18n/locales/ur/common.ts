@@ -35,7 +35,6 @@ export default {
   terms: 'شرائط',
   navApp: 'ایپ',
   navBilling: 'بلنگ',
-  navBrand: 'برانڈ کٹ',
   navCalendar: 'کانٹینٹ کیلنڈر',
   navCarousels: 'کیروسلز',
   navMcp: 'MCP',

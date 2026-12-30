@@ -42,9 +42,6 @@ paths:
   - 'src/components/size-picker.tsx'
   - 'src/lib/agent-handoff.ts'
   - 'src/lib/format.ts'
-  - 'src/lib/brand-kit.ts'
-  - 'src/routes/_app/brand.tsx'
-  - 'src/server/brand-functions.ts'
 run:
   - npm run verify:flow -- --features carousels
   - npm run verify:handoff

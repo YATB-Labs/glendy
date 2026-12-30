@@ -35,7 +35,6 @@ export default {
   terms: 'Điều khoản',
   navApp: 'Ứng dụng',
   navBilling: 'Thanh toán',
-  navBrand: 'Bộ thương hiệu',
   navCalendar: 'Lịch nội dung',
   navCarousels: 'Carousel',
   navMcp: 'MCP',

@@ -35,7 +35,6 @@ export default {
   terms: '服务条款',
   navApp: '应用',
   navBilling: '账单',
-  navBrand: '品牌工具箱',
   navCalendar: '内容日历',
   navCarousels: '轮播图',
   navMcp: 'MCP',

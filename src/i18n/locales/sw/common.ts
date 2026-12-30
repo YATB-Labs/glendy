@@ -35,7 +35,6 @@ export default {
   terms: 'Masharti',
   navApp: 'Programu',
   navBilling: 'Malipo',
-  navBrand: 'Seti ya chapa',
   navCalendar: 'Kalenda ya maudhui',
   navCarousels: 'Karuseli',
   navMcp: 'MCP',

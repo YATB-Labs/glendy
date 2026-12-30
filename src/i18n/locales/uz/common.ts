@@ -35,7 +35,6 @@ export default {
   terms: 'Shartlar',
   navApp: 'Ilova',
   navBilling: 'Toʻlovlar',
-  navBrand: 'Brend toʻplami',
   navCalendar: 'Kontent taqvimi',
   navCarousels: 'Karusellar',
   navMcp: 'MCP',

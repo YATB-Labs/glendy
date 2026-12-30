@@ -35,7 +35,6 @@ export default {
   terms: 'ውሎች',
   navApp: 'መተግበሪያ',
   navBilling: 'ክፍያ',
-  navBrand: 'የብራንድ ኪት',
   navCalendar: 'የይዘት ቀን መቁጠሪያ',
   navCarousels: 'ካሩሰሎች',
   navMcp: 'MCP',

@@ -13,6 +13,7 @@ paths:
   - 'src/components/size-picker.tsx'
   - 'src/components/file-viewer.tsx'
   - 'src/routes/_app/uploads.tsx'
+  - 'src/server/brand-functions.ts'
   - 'scripts/verify-mcp-uploads.ts'
   - 'scripts/verify-uploads.ts'
   - 'scripts/verify-photo-layers.ts'

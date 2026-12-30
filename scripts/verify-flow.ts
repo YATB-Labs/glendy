@@ -1794,7 +1794,7 @@ async function main() {
       section('App sidebar')
       const nav = page.getByRole('navigation', { name: 'App' })
       expectEqual(
-        'the sidebar marks Posts active and links to the content calendar first, then Carousels, Styles, Uploads, Brand kit, Team, MCP and Auto replies (the flag is on)',
+        'the sidebar marks Posts active and links to the content calendar first, then Carousels, Styles, Uploads, Team, MCP and Auto replies (the flag is on)',
         await nav.locator('li > *').evaluateAll((items) =>
           items
             .map((el) =>
@@ -1802,8 +1802,9 @@ async function main() {
             )
             .join(', '),
         ),
-        '/calendar idle, /posts page, /carousels idle, /styles idle, /uploads idle, /brand idle, /team idle, /mcp idle, /replies idle',
+        '/calendar idle, /posts page, /carousels idle, /styles idle, /uploads idle, /team idle, /mcp idle, /replies idle',
       )
+      expectEqual('an old link to /brand, which was removed, lands on /posts', await landedOn(page, '/brand'), '/posts')
       expectEqual('with no support address set, /support is not found', (await page.request.get(`${BASE}/support`)).status(), 404)
       // A click on server-rendered markup before hydration can be lost.
       await hydrated(page, ACCOUNT)

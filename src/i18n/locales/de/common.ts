@@ -35,7 +35,6 @@ export default {
   terms: 'Nutzungsbedingungen',
   navApp: 'App',
   navBilling: 'Abrechnung',
-  navBrand: 'Markenkit',
   navCalendar: 'Content-Kalender',
   navCarousels: 'Karussells',
   navMcp: 'MCP',

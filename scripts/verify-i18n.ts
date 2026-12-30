@@ -16,7 +16,7 @@ import { freshState } from './verify-state.ts'
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3157'}`
 const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
-const APP_PAGES = ['/calendar', '/posts', '/carousels', '/carousels/new', '/styles', '/styles/new', '/uploads', '/brand', '/mcp', '/support']
+const APP_PAGES = ['/calendar', '/posts', '/carousels', '/carousels/new', '/styles', '/styles/new', '/uploads', '/mcp', '/support']
 
 let failed = 0
 const check = (ok: boolean, msg: string) => {

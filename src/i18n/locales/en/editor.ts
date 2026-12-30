@@ -191,10 +191,8 @@ export default {
   layerReorder: 'Reorder {name}',
 
   // Inspector
-  fontBrand: 'Brand',
   size: 'Size',
   swatchNone: 'None',
-  swatchBrand: '{color} (brand)',
   swatchPick: 'Pick {name} from screen',
   swatchDropper: 'Color dropper',
   swatchCustomHint: 'Custom color',

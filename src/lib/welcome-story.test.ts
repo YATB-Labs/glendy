@@ -35,7 +35,7 @@ describe('restyle', () => {
 
   it('draws a different slide at each step of the look scene', () => {
     const steps = lookSlides(cover).map(htmlOf)
-    expect(new Set(steps).size).toBe(3)
+    expect(new Set(steps).size).toBe(2)
     expect(steps[0]).toBe(htmlOf(cover))
   })
 })

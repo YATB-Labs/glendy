@@ -19,7 +19,6 @@ export default {
   scratchHeadline: '也可以从零创建轮播图',
   scratchShows: `在“轮播图”页面，点击“从零创建”会打开一个对话框。选择风格并输入主题后，${siteConfig.name} 会逐页起草轮播图。`,
   lookHeadline: '外观保存一次，处处可用',
-  lookShows: '选择轮播图风格和品牌工具箱中的颜色后，页面随之变化。素材库保存着可重复使用的照片和视频。',
   calendarHeadline: '立即发布，或定时稍后发布',
   calendarShows: '一个轮播图已设为周四上午 9:00 定时发布到三个账号，并显示在内容日历上。',
   setupHeadline: '简单四步，完成设置',

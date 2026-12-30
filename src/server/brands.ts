@@ -1,6 +1,5 @@
 import { and, asc, eq, exists, getTableColumns, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { BrandKitSchema, dedupe, type FontName } from '#/lib/brand-kit'
 import { BRAND_NAME_MAX, canManage, MANAGERS, type Role } from '#/lib/team'
 import { db } from './db/client'
 import { brand, brandMember } from './db/schema'
@@ -50,7 +49,7 @@ export async function ownedBrand(actor: BrandActor, brandId?: string) {
 export async function listBrands(actor: BrandActor) {
   const rows = await brandsOf(actor.userId)
   const activeId = (rows.find((row) => row.id === actor.activeBrandId) ?? rows[0])?.id
-  const brands = rows.map(({ id, name, role, colors, fonts, createdAt, updatedAt }) => ({ id, name, role, active: id === activeId, colors, fonts, createdAt, updatedAt }))
+  const brands = rows.map(({ id, name, role, createdAt, updatedAt }) => ({ id, name, role, active: id === activeId, createdAt, updatedAt }))
   return { ok: true as const, brands }
 }
 
@@ -137,43 +136,4 @@ export async function saveBrand(actor: { userId: string }, input: z.infer<typeof
     throw error
   }
   return { ok: true }
-}
-
-export const getBrandKitInput = z.object({ brandId: z.string().min(1).optional() })
-
-export type BrandKitView = {
-  brandId: string
-  name: string
-  colors: string[]
-  fonts: FontName[]
-}
-
-/** Reads the brand kit (colors and fonts) for the actor's brand. */
-export async function getBrandKit(
-  actor: BrandActor,
-  input: z.input<typeof getBrandKitInput> = {},
-): Promise<({ ok: true } & BrandKitView) | { ok: false; error: 'not_found' }> {
-  const { brandId } = getBrandKitInput.parse(input)
-  const row = await ownedBrand(actor, brandId)
-  if (!row) return { ok: false, error: 'not_found' }
-  return { ok: true, brandId: row.id, name: row.name, colors: row.colors, fonts: row.fonts }
-}
-
-export const updateBrandKitInput = BrandKitSchema.partial().extend({ brandId: z.string().min(1).optional() })
-
-/** Replaces the provided brand kit fields (deduped in order). Idempotent for repeated saves. */
-export async function updateBrandKit(
-  actor: BrandActor,
-  input: z.input<typeof updateBrandKitInput>,
-): Promise<({ ok: true } & BrandKitView) | { ok: false; error: 'not_found' }> {
-  const parsed = updateBrandKitInput.parse(input)
-  const row = await ownedBrand(actor, parsed.brandId)
-  if (!row) return { ok: false, error: 'not_found' }
-  const colors = parsed.colors !== undefined ? dedupe(parsed.colors) : row.colors
-  const fonts = parsed.fonts !== undefined ? dedupe(parsed.fonts) : row.fonts
-  await db
-    .update(brand)
-    .set({ colors, fonts, updatedAt: new Date() })
-    .where(and(eq(brand.id, row.id), memberOf(actor.userId)))
-  return { ok: true, brandId: row.id, name: row.name, colors, fonts }
 }

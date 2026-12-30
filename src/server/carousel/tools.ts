@@ -4,10 +4,9 @@
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { applyAll, Aspect, ASPECT_HINT, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PHOTO_REF, photoRefs, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
-import { BrandKitSchema } from '#/lib/brand-kit'
 import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
-import { getBrandKit, ownedBrand, updateBrandKit, memberOf } from '#/server/brands'
+import { ownedBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, brandAsset, postAsset, videoConversion, videoTranscript } from '#/server/db/schema'
 import type { ImageReadError, ModelImage } from '#/server/images'
@@ -468,7 +467,6 @@ export const TOOLS = [
       const { carousel: row, doc } = found
       const video = await sourceVideo(row.conversionId)
       const conversion = await conversionStatus(actor, row.conversionId)
-      const kit = await getBrandKit(actor, { brandId: row.brandId })
       return {
         ok: true,
         status: row.status,
@@ -478,7 +476,6 @@ export const TOOLS = [
         videoErrorCode: conversion?.errorCode ?? null,
         url: carouselUrl(row.conversionId, row.id),
         ...(await agentView(row, doc)),
-        brandKit: kit.ok ? { colors: kit.colors, fonts: kit.fonts } : { colors: [], fonts: [] },
       }
     },
   ),
@@ -494,19 +491,6 @@ export const TOOLS = [
       if (input.brandId !== undefined) return invalidInput([notBoth({ carouselId: id, ...input }, 'carouselId', 'brandId')])
       const row = await owned(actor, id)
       return row ? listCarousels(actor, { ...input, brandId: row.brandId }) : missingCarousel(actor, id)
-    },
-  ),
-  tool('get_brand_kit', "Reads a brand's kit: its colors (#rrggbb) and fonts.", BrandTarget, async (actor, input) => {
-    const brandId = await targetBrandId(actor, input)
-    return typeof brandId === 'string' ? getBrandKit(actor, { brandId }) : brandId
-  }),
-  tool(
-    'update_brand_kit',
-    "Replaces a brand's kit colors and/or fonts with the lists you give, and returns the saved kit. A list you omit is left as it is. To add or remove one color, call get_brand_kit and send the full list.",
-    BrandTarget.extend(BrandKitSchema.partial().shape),
-    async (actor, { carouselId: id, brandId: named, colors, fonts }) => {
-      const brandId = await targetBrandId(actor, { carouselId: id, brandId: named })
-      return typeof brandId === 'string' ? updateBrandKit(actor, { brandId, colors, fonts }) : brandId
     },
   ),
   tool(

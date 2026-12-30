@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'O magsimula ng carousel mula sa simula',
   scratchShows: `Sa page na Mga carousel, may bubukas na dialog mula sa Gumawa mula sa simula. Pinili ang isang style, nag-type ng paksa, at dina-draft ng ${siteConfig.name} ang carousel slide por slide.`,
   lookHeadline: 'I-save ang itsura mo nang isang beses, gamitin kahit saan',
-  lookShows: 'Nagbabago ang slide habang pumipili ng carousel style at kulay mula sa Brand kit. Nasa Mga upload ang mga larawan at video na magagamit ulit.',
   calendarHeadline: 'I-post ngayon, o i-schedule para mamaya',
   calendarShows: 'Naka-schedule ang isang carousel sa tatlong account sa Huwebes nang 9:00 AM at lumalabas ito sa content calendar.',
   setupHeadline: 'Apat na mabilis na hakbang sa pag-set up',

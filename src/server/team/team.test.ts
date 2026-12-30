@@ -15,7 +15,7 @@ vi.mock('#/server/carousel/browser', () => ({ screenshotPages: async () => [] })
 
 const { changeMemberRole, listMembers, removeMember, transferBrand } = await import('./members')
 const { acceptInvite, declineInvite, inviteMembers, listInvites, listMyInvites, previewInvite, resendInvite, revokeInvite } = await import('./invites')
-const { getBrandKit, listBrands, renameBrand, saveBrand } = await import('#/server/brands')
+const { listBrands, ownedBrand, renameBrand, saveBrand } = await import('#/server/brands')
 const { setActiveBrand } = await import('#/server/mcp/oauth')
 const { executeMcpTool } = await import('#/server/mcp/tools')
 
@@ -99,9 +99,9 @@ describe('who may do what', () => {
   })
 
   it('takes access away with the next request, and lets anyone leave', async () => {
-    expect((await getBrandKit(as('member'), { brandId: 'b1' })).ok).toBe(true)
+    expect(await ownedBrand(as('member'), 'b1')).toMatchObject({ id: 'b1' })
     expect(await removeMember(as('member'), { brandId: 'b1', userId: 'member' })).toEqual({ ok: true, userId: 'member' })
-    expect(await getBrandKit(as('member'), { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await ownedBrand(as('member'), 'b1')).toBeUndefined()
     expect(await removeMember(as('owner'), { brandId: 'b1', userId: 'member' })).toEqual({ ok: false, error: 'member_not_found' })
   })
 })
@@ -381,10 +381,10 @@ describe('over MCP', () => {
 
   it('works in the brand the agent picked, and falls back when the user leaves it', async () => {
     sql(`INSERT INTO brand_member (brand_id, user_id, role, created_at) VALUES ('b1', 'eve', 'member', 9)`)
-    expect(await getBrandKit(agent('eve'))).toMatchObject({ brandId: 'b2' })
-    expect(await getBrandKit(agent('eve', 'b1'))).toMatchObject({ brandId: 'b1' })
+    expect(await ownedBrand(agent('eve'))).toMatchObject({ id: 'b2' })
+    expect(await ownedBrand(agent('eve', 'b1'))).toMatchObject({ id: 'b1' })
     await removeMember(as('eve'), { brandId: 'b1', userId: 'eve' })
-    expect(await getBrandKit(agent('eve', 'b1'))).toMatchObject({ brandId: 'b2' })
+    expect(await ownedBrand(agent('eve', 'b1'))).toMatchObject({ id: 'b2' })
     expect(await setActiveBrand(agent('eve'), { brandId: 'b1' })).toMatchObject({ ok: false, error: 'not_found' })
   })
 
@@ -393,13 +393,13 @@ describe('over MCP', () => {
     Object.assign(env, { BILLING_ENABLED: 'true' })
     // The call is counted after its brand is picked and before the tool runs.
     sql(`CREATE TRIGGER leaves AFTER INSERT ON agent_call_free_weekly_usage BEGIN DELETE FROM brand_member WHERE brand_id = 'b1' AND user_id = 'eve'; END`)
-    const colors = () => harness.current.sqlite.prepare('SELECT colors FROM brand ORDER BY id').all()
-    const before = colors()
-    const answer = await executeMcpTool(agent('eve', 'b1'), 'update_brand_kit', { colors: ['#111111'] })
+    const carousels = () => harness.current.sqlite.prepare('SELECT id, brand_id FROM carousel ORDER BY id').all()
+    const before = carousels()
+    const answer = await executeMcpTool(agent('eve', 'b1'), 'create_carousel', { title: 'Too late' })
     Object.assign(env, { BILLING_ENABLED: 'false' })
     expect(roleOf('eve')).toBeUndefined()
     expect(answer).toMatchObject({ isError: true, result: { error: 'not_found' } })
-    expect(colors()).toEqual(before)
+    expect(carousels()).toEqual(before)
   })
 
   it('renames the active brand, with the same rules', async () => {

@@ -35,7 +35,6 @@ export default {
   terms: 'Ketentuan',
   navApp: 'Aplikasi',
   navBilling: 'Tagihan',
-  navBrand: 'Kit merek',
   navCalendar: 'Kalender konten',
   navCarousels: 'Carousel',
   navMcp: 'MCP',

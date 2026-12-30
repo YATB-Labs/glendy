@@ -35,7 +35,6 @@ export default {
   terms: 'תנאים',
   navApp: 'אפליקציה',
   navBilling: 'חיובים',
-  navBrand: 'ערכת מותג',
   navCalendar: 'יומן תוכן',
   navCarousels: 'קרוסלות',
   navMcp: 'MCP',

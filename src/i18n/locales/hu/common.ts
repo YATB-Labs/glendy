@@ -35,7 +35,6 @@ export default {
   terms: 'Feltételek',
   navApp: 'Alkalmazás',
   navBilling: 'Számlázás',
-  navBrand: 'Márkakészlet',
   navCalendar: 'Tartalomnaptár',
   navCarousels: 'Karusszelek',
   navMcp: 'MCP',

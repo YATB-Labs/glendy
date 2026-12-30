@@ -12,6 +12,7 @@ import {
   frameSequenceOps,
   reparentOps,
   CarouselDoc,
+  Color,
   DEFAULT_TEXT_LETTER_SPACING,
   DEFAULT_TEXT_LINE_HEIGHT,
   defaultShapeLayer,
@@ -359,6 +360,12 @@ describe('applyAll', () => {
 })
 
 describe('schemas', () => {
+  it('stores a hex color as lowercase #rrggbb, and refuses anything else', () => {
+    expect(Color.parse(' #548CFF ')).toBe('#548cff')
+    expect(Color.parse('#FFF')).toBe('#ffffff')
+    for (const bad of ['#ffff', '548cff', '#gggggg', 'red']) expect(Color.safeParse(bad).success).toBe(false)
+  })
+
   it('caps text at 500 characters, and a slide at 100 layers, with no cap on slides', () => {
     expect(Layer.safeParse({ ...text, text: 'x'.repeat(500) }).success).toBe(true)
     expect(Layer.safeParse({ ...text, text: 'x'.repeat(501) }).success).toBe(false)

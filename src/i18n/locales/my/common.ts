@@ -35,7 +35,6 @@ export default {
   terms: 'စည်းမျဉ်းများ',
   navApp: 'အက်ပ်',
   navBilling: 'ငွေပေးချေမှု',
-  navBrand: 'ဘရန်းကစ်',
   navCalendar: 'ကွန်တင့်ပြက္ခဒိန်',
   navCarousels: 'ကာရိုဆယ်များ',
   navMcp: 'MCP',

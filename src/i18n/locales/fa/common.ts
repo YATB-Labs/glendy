@@ -35,7 +35,6 @@ export default {
   terms: 'شرایط استفاده',
   navApp: 'برنامه',
   navBilling: 'پرداخت و اشتراک',
-  navBrand: 'کیت برند',
   navCalendar: 'تقویم محتوا',
   navCarousels: 'کاروسل‌ها',
   navMcp: 'MCP',

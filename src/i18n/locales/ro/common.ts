@@ -35,7 +35,6 @@ export default {
   terms: 'Termeni',
   navApp: 'Aplicație',
   navBilling: 'Facturare',
-  navBrand: 'Kit de brand',
   navCalendar: 'Calendar de conținut',
   navCarousels: 'Carusele',
   navMcp: 'MCP',

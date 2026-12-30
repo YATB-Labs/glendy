@@ -35,7 +35,6 @@ export default {
   terms: 'Termini',
   navApp: 'App',
   navBilling: 'Fatturazione',
-  navBrand: 'Brand kit',
   navCalendar: 'Calendario dei contenuti',
   navCarousels: 'Caroselli',
   navMcp: 'MCP',
