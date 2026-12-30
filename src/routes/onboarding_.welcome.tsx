@@ -1,5 +1,4 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { STEP_PATH } from '#/components/onboarding'
 import { WelcomeStory } from '#/components/welcome-story'
 import { slideFontLinks } from '#/lib/fonts'
 import { guard } from '#/lib/guard'
@@ -7,7 +6,7 @@ import { DEMO_SHOWCASE } from '#/lib/landing-demo'
 import { getShowcase } from '#/server/showcase/functions'
 
 // Outside the /onboarding layout (the trailing underscore), so the story fills the screen.
-// It asks for nothing and saves nothing: /onboarding sends a user here until About you is saved, and Skip goes there.
+// It asks for nothing: /onboarding sends a user here, to the screen they last saw, until they finish it.
 export const Route = createFileRoute('/onboarding_/welcome')({
   beforeLoad: guard('onboarding'),
   // The scenes show the showcase's real videos and carousel, as the landing page's demos do; without them, the bundled snapshot of them.
@@ -23,5 +22,7 @@ export const Route = createFileRoute('/onboarding_/welcome')({
 function Welcome() {
   const navigate = useNavigate()
   const { showcase, carousel } = Route.useLoaderData()
-  return <WelcomeStory showcase={showcase} carousel={carousel} onDone={() => navigate({ to: STEP_PATH.you })} />
+  const { viewer } = Route.useRouteContext()
+  const from = viewer.status === 'needs-onboarding' ? viewer.welcomeScreen : null
+  return <WelcomeStory showcase={showcase} carousel={carousel} from={from} onDone={() => navigate({ to: '/onboarding' })} />
 }
