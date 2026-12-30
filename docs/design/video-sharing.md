@@ -96,7 +96,8 @@ or in their AI chat, where the agent then calls `send_video_comment_replies`.
   them, up to 50 at a time: the guest's last message, the reply to change, and **Resolve these comments**. Closing the
   window keeps the changes. After **Send** nothing leaves the page for six seconds, in which **Undo** stops it. The server
   has no undo, because a guest may have read it by then. Going to another page sends at once, and stays on this one when
-  that fails. Closing the tab asks first, and leaves the reply waiting.
+  that fails. Closing the tab asks first, and leaves the reply waiting. Words that couldn't be saved stay in the tab, also
+  after a reload.
 - It is dated when it is sent, so it counts as new for the email. Deleting it before the email goes out stops that.
 - A review key sends nothing, because the agent has that key, so the review page shows these replies without buttons. Over MCP the server can't see whether the creator said yes. The
   tool tells the agent to ask first, and is marked as destructive so that AI apps which confirm such calls do.

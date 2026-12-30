@@ -35,17 +35,43 @@ const REFUSED = {
 
 type Queued = { commentId: string; body: string; lastCommentId: string; resolve?: boolean }[]
 
+/** What the creator changed and the server doesn't have yet, and what went wrong. It stays when a save or a send fails. */
+type Kept = { words: Record<string, string | undefined>; error: PlainKey | null }
+const NOTHING: Kept = { words: {}, error: null }
+const isWritten = ([, text]: [string, string | undefined]) => text !== undefined && text.trim() !== ''
+
 export function useWaitingReplies(videoId: string, onChange: () => Promise<void>) {
-  /** What the creator changed and the server doesn't have yet. It stays when a save or a send fails. */
-  const [words, setWords] = useState<Record<string, string | undefined>>({})
+  const [{ words, error }, setKept] = useState(NOTHING)
+  /** The same, for a write that runs later than the render it began in. */
+  const kept = useRef(NOTHING)
   const [queued, setQueued] = useState<Queued>([])
   const [leaving, setLeaving] = useState<string[]>([])
-  const [error, setError] = useState<PlainKey | null>(null)
   const [writing, setWriting] = useState(0)
   const queue = useRef<Queued>([])
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const writes = useRef(Promise.resolve())
   const failures = useRef(0)
+
+  // In the tab's storage too: with no connection, Back replaces the page with an error, and then only a reload helps.
+  const storageKey = `glendy:waiting-replies:${videoId}`
+  function keep(next: Partial<Kept>) {
+    kept.current = { ...kept.current, ...next }
+    setKept(kept.current)
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(kept.current))
+    } catch {
+      // Storage is off or full. The words are still on the page.
+    }
+  }
+  useEffect(() => {
+    try {
+      const { words: before, error: told }: Kept = { ...NOTHING, ...JSON.parse(sessionStorage.getItem(storageKey) ?? '{}') }
+      kept.current = { words: Object.fromEntries(Object.entries(before).filter(isWritten)), error: told }
+      setKept(kept.current)
+    } catch {
+      // As above.
+    }
+  }, [storageKey])
 
   function hold(next: Queued) {
     clearTimeout(timer.current)
@@ -56,7 +82,7 @@ export function useWaitingReplies(videoId: string, onChange: () => Promise<void>
 
   function fail(key: PlainKey) {
     failures.current++
-    setError((before) => before ?? key)
+    keep({ error: kept.current.error ?? key })
   }
 
   /** One after the other, so that an older save never lands on top of a newer one. */
@@ -67,23 +93,23 @@ export function useWaitingReplies(videoId: string, onChange: () => Promise<void>
   }
 
   // An untouched one may have newer words on the server, from a teammate or another tab.
-  const changedOf = (replies: { commentId: string; body: string }[]) => replies.filter(({ commentId }) => words[commentId] !== undefined)
+  const changedOf = (replies: { commentId: string; body: string }[]) => replies.filter(({ commentId }) => kept.current.words[commentId] !== undefined)
 
   function flush() {
     const batch = queue.current
     if (batch.length === 0) return writes.current
     hold([])
     const ids = batch.map((reply) => reply.commentId)
-    const changed = changedOf(batch)
     setLeaving((others) => [...others, ...ids])
     return inOrder(async () => {
       const result = await sendVideoRepliesFn({ data: { videoId, replies: batch } }).catch(() => null)
       if (!result?.ok) {
         fail(result ? REFUSED[result.error] : 'videos.repliesNotSent')
-        await write(changed)
+        await write(changedOf(batch))
       }
       // Reloading with no connection would replace the page with an error.
       if (result) await onChange()
+      if (result?.ok) keep({ words: Object.fromEntries(Object.entries(kept.current.words).filter(([id]) => !ids.includes(id))) })
       setLeaving((others) => others.filter((id) => !ids.includes(id)))
     })
   }
@@ -92,8 +118,9 @@ export function useWaitingReplies(videoId: string, onChange: () => Promise<void>
     if (changed.length === 0) return
     const saved = await Promise.all(changed.map(({ commentId, body }) => editVideoReplyFn({ data: { commentId, body } }).catch(() => null)))
     if (saved.includes(null)) return fail('videos.repliesNotSaved')
+    if (saved.some((result) => !result?.ok)) fail('videos.replyTaken')
     await onChange()
-    setWords((all) => Object.fromEntries(Object.entries(all).filter(([id, text]) => !changed.some(({ commentId, body }) => commentId === id && body === text?.trim()))))
+    keep({ words: Object.fromEntries(Object.entries(kept.current.words).filter(([id, text]) => !changed.some(({ commentId, body }) => commentId === id && body === text?.trim()))) })
   }
 
   /** Keeps changed words with the replies that wait. */
@@ -102,15 +129,19 @@ export function useWaitingReplies(videoId: string, onChange: () => Promise<void>
     if (changed.length > 0) void inOrder(() => write(changed))
   }
 
-  const pending = queued.length > 0 || writing > 0
+  const isLeaving = (id: string) => leaving.includes(id) || queued.some((reply) => reply.commentId === id)
+  const onItsWay = queued.length > 0 || writing > 0
+  const unsaved = Object.entries(words).filter((entry) => isWritten(entry) && !isLeaving(entry[0]))
   useBlocker({
-    disabled: !pending,
+    disabled: !onItsWay && unsaved.length === 0,
     // Another page of the app waits for what is on its way, which goes at once. When that fails, this page stays to say so.
+    // Words typed in a window that Back closes are saved too, and are still in this tab when that fails.
     shouldBlockFn: async ({ current, next }) => {
       if (current.pathname === next.pathname) return false
       const before = failures.current
+      save(unsaved.map(([commentId, text]) => ({ commentId, body: text!.trim() })))
       await flush()
-      return failures.current > before
+      return onItsWay && failures.current > before
     },
     enableBeforeUnload: true,
   })
@@ -119,14 +150,14 @@ export function useWaitingReplies(videoId: string, onChange: () => Promise<void>
     queued: queued.length,
     leaving: leaving.length,
     error,
-    dismiss: () => setError(null),
-    isLeaving: (id: string) => leaving.includes(id) || queued.some((reply) => reply.commentId === id),
+    dismiss: () => keep({ error: null }),
+    isLeaving,
     wordsOf: ({ id, body }: Reply) => words[id] ?? body,
     /** Without `text`, those the server has. */
-    setWords: (id: string, text?: string) => setWords((all) => ({ ...all, [id]: text })),
+    setWords: (id: string, text?: string) => keep({ words: { ...kept.current.words, [id]: text } }),
     save,
     send(replies: Queued) {
-      setError(null)
+      keep({ error: null })
       if (queue.current.length + replies.length > MAX_REPLIES_SENT) void flush()
       // Together with those that can still be undone, so that Undo stops all, and two in one thread don't get in each other's way.
       hold([...queue.current, ...replies])

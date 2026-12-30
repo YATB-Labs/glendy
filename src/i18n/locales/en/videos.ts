@@ -89,6 +89,7 @@ export default {
   undo: 'Undo',
   repliesNotSent: 'Nothing was sent. Check your connection and try again.',
   repliesNotSaved: 'Your changes aren’t saved. Check your connection and try again.',
+  replyTaken: 'Your changes aren’t saved, because a teammate already sent or discarded the reply.',
   replyGone: 'Nothing was sent, because a reply was discarded. Review the others and send them again.',
   repliesAlreadySent: 'Nothing was sent, because a teammate already sent one of the replies. Review the others and send them again.',
   replyAlreadySent: 'A teammate already sent this reply.',
