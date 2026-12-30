@@ -240,8 +240,9 @@ try {
   await shots(visitor, 'docs-endpoint', '#create_carousel')
   await shots(visitor, 'docs-errors', '#errors')
   const marked = visitor.locator('main section section').filter({ hasText: 'Limited access' })
-  expectEqual('it marks the features that only some accounts have', (await marked.locator('h3').allInnerTexts()).join(), 'Auto-replies,Videos,Video comments')
-  await shots(visitor, 'docs-limited', '#auto-replies')
+  // The fake .dev.vars turn auto-replies on for everyone, so that group has no label.
+  expectEqual('it marks the features that only some accounts have', (await marked.locator('h3').allInnerTexts()).join(), 'Videos,Video comments')
+  await shots(visitor, 'docs-limited', '#videos h3')
   await visitor.setViewportSize(PHONE)
   await shots(visitor, 'docs-endpoint-390', '#create_carousel')
   expectEqual('it doesn’t scroll sideways on a phone', await sideways(visitor), false)
