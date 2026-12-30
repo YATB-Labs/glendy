@@ -24,9 +24,11 @@ export async function stripeCustomer(brandId: string, userId: string): Promise<s
 }
 
 /** Whether someone may see everything a customer has. A brand's own customer holds only that brand's billing, so its
- *  managers may. One from before customers were per brand can hold several brands' cards and plans: only its person may. */
-export async function mayOpenCustomer(userId: string, brandId: string, stripeCustomerId: string): Promise<boolean> {
+ *  managers may. One from before customers were per brand can hold several brands' cards and plans: only its person may, and no
+ *  API key of theirs, which is for one brand. */
+export async function mayOpenCustomer(actor: { userId: string; via?: string }, brandId: string, stripeCustomerId: string): Promise<boolean> {
   if ((await savedCustomer(brandId)) === stripeCustomerId) return true
-  const own = await db.select({ id: billingCustomer.stripeCustomerId }).from(billingCustomer).where(eq(billingCustomer.userId, userId)).get()
+  if (actor.via === 'api') return false
+  const own = await db.select({ id: billingCustomer.stripeCustomerId }).from(billingCustomer).where(eq(billingCustomer.userId, actor.userId)).get()
   return own?.id === stripeCustomerId
 }

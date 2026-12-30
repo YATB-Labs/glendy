@@ -17,7 +17,7 @@ export const repliesConnectionInput = z.object({ brandId: z.string().min(1), con
 
 /** The brand's live Instagram connection, if the actor owns the brand. */
 async function instagramConnection(actor: Actor, input: z.infer<typeof repliesConnectionInput>) {
-  if (!(await requireBrand(actor.userId, input.brandId))) return undefined
+  if (!(await requireBrand(actor, input.brandId))) return undefined
   return db
     .select({ id: socialConnection.id, platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
     .from(socialConnection)

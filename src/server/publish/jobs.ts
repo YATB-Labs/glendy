@@ -10,6 +10,7 @@ import { db } from '#/server/db/client'
 import { brand, carouselExport, media, publishJob, publishJobMedia, publishPost, socialAccount, socialConnection } from '#/server/db/schema'
 import type { ConnectFeature } from '#/lib/connect'
 import { keptFeatures } from '#/server/social/accounts'
+import { openToClient } from '#/server/social/youtube-data'
 import { captureServerException, captureUserEvent } from '#/server/posthog'
 import { accessOf, comboAvailable, connectionFeatures, defaultCombo, effectiveScopes, grantedScopes } from '#/server/social/features'
 import type { Actor } from '#/server/social/connect'
@@ -44,7 +45,7 @@ export async function listPublishTargets(
   actor: Actor,
   input: z.infer<typeof listPublishTargetsInput>,
 ): Promise<{ ok: true; targets: PublishTarget[] } | { ok: false; error: 'not_found' }> {
-  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, input.brandId))) return { ok: false, error: 'not_found' }
   const rows = await db
     .select({
       connectionId: socialConnection.id,
@@ -59,7 +60,7 @@ export async function listPublishTargets(
     })
     .from(socialConnection)
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
-    .where(and(eq(socialConnection.brandId, input.brandId), inArray(socialConnection.status, ['active', 'needs_reauth'])))
+    .where(and(eq(socialConnection.brandId, input.brandId), inArray(socialConnection.status, ['active', 'needs_reauth']), openToClient(actor)))
     .orderBy(socialConnection.createdAt)
   const [featuresOf, repliesEnabled] = await Promise.all([connectionFeatures(rows), commentAutoReplyEnabledForUser(actor.userId)])
   const targets = rows.flatMap(({ status, scopes, avatarKey, avatarUpdatedAt, ...row }): PublishTarget[] => {
@@ -184,7 +185,7 @@ export async function getPublishJob(
 ): Promise<{ ok: true; job: JobView } | { ok: false; error: 'not_found' }> {
   const [row, repliesEnabled] = await Promise.all([
     jobViews()
-      .where(and(eq(publishJob.id, input.jobId), memberOf(actor.userId)))
+      .where(and(eq(publishJob.id, input.jobId), memberOf(actor)))
       .get(),
     commentAutoReplyEnabledForUser(actor.userId),
   ])
@@ -204,7 +205,7 @@ export async function listPublishJobs(
   input: z.input<typeof listPublishJobsInput>,
 ): Promise<{ ok: true; jobs: JobView[] } | { ok: false; error: 'not_found' }> {
   const { brandId, carouselId, limit } = listPublishJobsInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, brandId))) return { ok: false, error: 'not_found' }
   const [rows, repliesEnabled] = await Promise.all([
     jobViews()
       .where(and(eq(publishJob.brandId, brandId), carouselId === undefined ? undefined : eq(carouselExport.carouselId, carouselId)))
@@ -237,11 +238,13 @@ export async function checkAccount(actor: Actor, request: {
   const connection = await db
     .select({ connectionId: socialConnection.id, platform: socialConnection.platform, status: socialConnection.status, scopes: socialConnection.scopes })
     .from(socialConnection)
+    .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .where(
       and(
         eq(socialConnection.brandId, request.brandId),
         eq(socialConnection.socialAccountId, request.accountId),
         inArray(socialConnection.status, ['active', 'needs_reauth']),
+        openToClient(actor),
       ),
     )
     .get()
@@ -367,7 +370,7 @@ export async function endJobs(where: SQL | undefined, end: JobEnd) {
   for (const { userId, platform, via, scheduled } of ended) {
     captureUserEvent(userId, {
       event: 'post_publish_finished',
-      properties: { platform, status: end.status === 'published' ? 'published' : 'failed', scheduled, ...(via && { source: via === 'mcp' ? 'mcp' : 'web' }) },
+      properties: { platform, status: end.status === 'published' ? 'published' : 'failed', scheduled, ...(via && { source: via === 'mcp' || via === 'api' ? via : 'web' }) },
     })
   }
 }

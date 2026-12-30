@@ -7,8 +7,8 @@ import { walletBalanceMicros } from '#/server/billing/wallet'
 import { ownedBrand, renameBrand, renameBrandInput } from '#/server/brands'
 import { acceptInvite, declineInvite, inviteIdInput, inviteMembers, inviteMembersInput, listInvites, listMyInvites, resendInvite, revokeInvite } from '#/server/team/invites'
 import { changeMemberRole, changeMemberRoleInput, listMembers, removeMember, removeMemberInput, teamInput, transferBrand, transferBrandInput } from '#/server/team/members'
-import { setActiveBrand, setActiveBrandInput, type McpActor } from './oauth'
-import { makeTool, type McpTool } from './tool'
+import { setActiveBrand, setActiveBrandInput } from './oauth'
+import { makeTool, type McpTool, type ToolActor } from './tool'
 
 const REFUSALS: Record<string, string> = {
   not_found: 'No such brand or invite for this user. list_brands shows their brands, list_invites the invites of a brand, and list_my_invites the invites to them.',
@@ -36,6 +36,9 @@ const explained = async <R extends { ok: boolean; error?: string }>(answer: Prom
   return message ? { ...result, message } : result
 }
 
+/** For a tool about an agent's own connection, which an API key has none of. */
+export const NOT_AN_AGENT = { ok: false, error: 'not_found' } as const
+
 const READ = { readOnlyHint: true, openWorldHint: false }
 const teamToolInput = z.object({ brandId: teamInput.shape.brandId.describe('Brand id. Omit to use the active brand.') })
 const inviteToolInput = z.object({ inviteId: inviteIdInput.shape.inviteId.describe('From list_invites.') })
@@ -47,7 +50,7 @@ export const TEAM_TOOLS: readonly McpTool[] = [
     'Picks the brand your calls use when they omit brandId. It lasts for this connection until you change it, and changes nothing in the web app or for other agents.',
     setActiveBrandInput,
     { annotations: { idempotentHint: true, openWorldHint: false }, brand: 'none' },
-    (actor, input) => explained(setActiveBrand(actor, input)),
+    async (actor, input) => (actor.via === 'mcp' ? explained(setActiveBrand(actor, input)) : NOT_AN_AGENT),
   ),
   makeTool(
     'rename_brand',
@@ -143,7 +146,7 @@ export const TEAM_TOOLS: readonly McpTool[] = [
   ),
 ]
 
-async function getBilling(actor: McpActor, input: z.infer<typeof teamInput>) {
+async function getBilling(actor: ToolActor, input: z.infer<typeof teamInput>) {
   const target = await ownedBrand(actor, input.brandId)
   if (!target) return { ok: false as const, error: 'not_found' as const }
   const result = await getCallPlan(actor, { brandId: target.id })
@@ -153,7 +156,7 @@ async function getBilling(actor: McpActor, input: z.infer<typeof teamInput>) {
   return { ok: true as const, brandId: target.id, brandName: target.name, plan, freeCalls, walletBalanceUsd: balance / 1_000_000, billingUrl: billingUrl(target.id), ...(!plan && { upgradeUrl: upgradeUrl(target.id) }) }
 }
 
-async function createPortalLink(actor: McpActor, input: { brandId?: string; flow?: 'update' }) {
+async function createPortalLink(actor: ToolActor, input: { brandId?: string; flow?: 'update' }) {
   const target = await ownedBrand(actor, input.brandId)
   if (!target) return { ok: false as const, error: 'not_found' as const }
   const result = await openCallPlanPortal(actor, { brandId: target.id, flow: input.flow })

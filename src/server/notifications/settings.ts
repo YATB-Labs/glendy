@@ -13,7 +13,7 @@ const NOT_FOUND = { ok: false, error: 'not_found' } as const
 /** The video, and the types that the actor hears about it. All types there are today are about a video. */
 async function heardAbout(actor: BrandActor, videoId: string) {
   const video = await ownedVideo(actor, videoId)
-  const team = video && (await requireBrand(actor.userId, video.brandId))
+  const team = video && (await requireBrand(actor, video.brandId))
   if (!team) return null
   return { brandId: team.id, types: NOTIFICATION_TYPES.filter((type) => canManage(team.role) || !NOTIFICATIONS[type].managersOnly) }
 }

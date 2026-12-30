@@ -36,7 +36,7 @@ async function open(actor: Actor, eventId: string) {
     .innerJoin(socialConnection, eq(socialConnection.id, replyEvent.connectionId))
     .innerJoin(socialAccount, eq(socialAccount.id, socialConnection.socialAccountId))
     .leftJoin(replyLane, eq(replyLane.key, sql`${laneKey('reply', '')} || ${socialAccount.platformAccountId}`))
-    .where(and(eq(replyEvent.id, eventId), memberOf(actor.userId), gte(replyEvent.receivedAt, new Date(Date.now() - REPLY_RETENTION_MS))))
+    .where(and(eq(replyEvent.id, eventId), memberOf(actor), gte(replyEvent.receivedAt, new Date(Date.now() - REPLY_RETENTION_MS))))
     .get()
   if (!row) return no('not_found')
   const grant = row.granted ? await connectionGrant(row.event.connectionId as ConnectionId) : null

@@ -10,6 +10,7 @@ import { db } from '#/server/db/client'
 import { brand, carousel, carouselExport, media, publishJob, publishJobMedia, publishPost, socialAccount } from '#/server/db/schema'
 import type { Actor } from '#/server/social/connect'
 import type { Platform, SocialAccountId } from '#/server/social/types'
+import { postOpenToClient } from '#/server/social/youtube-data'
 import { accountAvatarUrl } from '#/server/sync/avatars'
 import { startPreparedJobs } from './carousel-post'
 import { checkAccount, getPublishJob, insertJobMedia, sameJob, startWorkflow, type JobResult } from './jobs'
@@ -194,12 +195,13 @@ export type ListPostsResult = { ok: true; posts: PostView[]; nextCursor: string 
 /** The brand's posts, newest first, a page at a time. */
 export async function listPosts(actor: Actor, input: z.input<typeof listPostsInput>): Promise<ListPostsResult> {
   const { brandId, from, to, accounts, statuses, sources, cursor, limit } = listPostsInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, brandId))) return { ok: false, error: 'not_found' }
   const at = cursor ? { time: Number(cursor.slice(0, cursor.indexOf('.'))), id: cursor.slice(cursor.indexOf('.') + 1) } : null
   const rows = await postRows()
     .where(
       and(
         eq(publishPost.brandId, brandId),
+        postOpenToClient(actor),
         from && sql`${effectiveAt} >= ${from.getTime()}`,
         to && sql`${effectiveAt} < ${to.getTime()}`,
         sources?.length ? inArray(publishPost.source, sources) : undefined,
@@ -232,7 +234,7 @@ export const getPostInput = z.object({ postId: z.string().min(1) })
 /** One post with its files and what each account posted. */
 export async function getPost(actor: Actor, input: z.infer<typeof getPostInput>): Promise<{ ok: true; post: PostDetail } | { ok: false; error: 'not_found' }> {
   const row = await postRows()
-    .where(and(eq(publishPost.id, input.postId), memberOf(actor.userId)))
+    .where(and(eq(publishPost.id, input.postId), memberOf(actor), postOpenToClient(actor)))
     .get()
   if (!row) return { ok: false, error: 'not_found' }
   const jobs = await jobsOf([row.id])
@@ -296,7 +298,7 @@ export type CreatePostResult =
  * the jobs already saved and starts any still unstarted; a target with a new jobId is checked and added to the same post.
  */
 export async function createPost(actor: Actor, input: z.infer<typeof createPostInput>): Promise<CreatePostResult> {
-  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, input.brandId))) return { ok: false, error: 'not_found' }
   if (input.scheduledAt && !validScheduleTime(input.scheduledAt)) return { ok: false, error: 'invalid_schedule' }
   const saved = await db
     .select({ brandId: publishPost.brandId, scheduledAt: publishPost.scheduledAt })
@@ -414,7 +416,7 @@ export async function retryPostAccount(actor: Actor, input: z.infer<typeof retry
     .from(publishJob)
     .innerJoin(publishPost, eq(publishPost.id, publishJob.postId))
     .innerJoin(brand, eq(brand.id, publishJob.brandId))
-    .where(and(eq(publishJob.postId, input.postId), eq(publishJob.socialAccountId, input.accountId), memberOf(actor.userId)))
+    .where(and(eq(publishJob.postId, input.postId), eq(publishJob.socialAccountId, input.accountId), memberOf(actor)))
     .orderBy(sql`${publishJob}.rowid desc`)
     .get()
   if (!last) return { ok: false, error: 'not_found' }

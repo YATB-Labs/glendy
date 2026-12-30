@@ -10,6 +10,7 @@ import { db } from '#/server/db/client'
 import { Aspect, type Slide } from '#/lib/carousel-doc'
 import { brand, carousel, post, postAsset, socialAccount, socialConnection, storyboardSheet, videoConversion, videoTranscript, type TranscriptSegment } from '#/server/db/schema'
 import type { Platform } from '#/server/social/types'
+import { openToClient } from '#/server/social/youtube-data'
 import { instanceId, startOnce, stopIfRunning } from '#/server/workflows'
 import { blankCarouselWrites, type Actor as BoardActor, coverJson, CoverSlide, stopRuns } from './carousels'
 import { cursor, cursorOf, decode } from './cursor'
@@ -79,7 +80,7 @@ export type ConvertiblePost = PostSummary & { blocked: BlockReason | null; conve
 
 /** The brand's posts newest first, each with whether it can be converted and the conversion it already has. */
 export async function listConvertiblePosts(
-  actor: Actor,
+  actor: BoardActor,
   input: z.input<typeof listConvertiblePostsInput>,
 ): Promise<{ ok: true; brandId: string; posts: ConvertiblePost[]; next: string | null } | { ok: false; error: 'not_found' }> {
   const { brandId, accountId, before: after, limit } = listConvertiblePostsInput.parse(input)
@@ -94,6 +95,7 @@ export async function listConvertiblePosts(
     .where(
       and(
         inArray(post.socialAccountId, visibleTo(owned.id)),
+        openToClient(actor),
         accountId ? eq(post.socialAccountId, accountId) : undefined,
         // A synced post always has one; the cursor needs it.
         isNotNull(post.postedAt),
@@ -216,7 +218,7 @@ export async function listConversions(
 /** The prep status of one of the actor's conversions, or null when it is missing or someone else's. */
 export async function conversionStatus(actor: Actor, conversionId: string): Promise<Pick<ConversionView, 'status' | 'errorCode'> | null> {
   const row = await conversionViews()
-    .where(and(eq(videoConversion.id, conversionId), memberOf(actor.userId)))
+    .where(and(eq(videoConversion.id, conversionId), memberOf(actor)))
     .get()
   return row ? { status: toView(row).status, errorCode: row.errorCode } : null
 }
@@ -248,7 +250,7 @@ export async function getConversion(
   | { ok: false; error: 'not_found' }
 > {
   const row = await conversionViews()
-    .where(and(eq(videoConversion.id, input.conversionId), memberOf(actor.userId)))
+    .where(and(eq(videoConversion.id, input.conversionId), memberOf(actor)))
     .get()
   if (!row) return { ok: false, error: 'not_found' }
   const assets = await db
@@ -305,14 +307,15 @@ export const convertPostToBoardInput = z.object({
  * The brand's conversion of a post: a new one, the one it has, or a failed one queued again. Starts no Workflow. Refuses a
  * `boardId` that names another conversion's carousel before it writes anything.
  */
-async function openConversion(actor: Actor, input: z.infer<typeof convertPostToBoardInput>) {
+async function openConversion(actor: BoardActor, input: z.infer<typeof convertPostToBoardInput>) {
   const boardId = input.requestId
   const owned = await ownedBrand(actor, input.brandId)
   if (!owned) return { ok: false, error: 'not_found' } as const
   const target = await db
     .select({ id: post.id, platform: post.platform, mediaType: post.mediaType, durationMs: post.durationMs, title: post.title, caption: post.caption })
     .from(post)
-    .where(and(eq(post.id, input.postId), inArray(post.socialAccountId, visibleTo(owned.id))))
+    .innerJoin(socialAccount, eq(socialAccount.id, post.socialAccountId))
+    .where(and(eq(post.id, input.postId), inArray(post.socialAccountId, visibleTo(owned.id)), openToClient(actor)))
     .get()
   if (!target) return { ok: false, error: 'not_found' } as const
   const blocked = blockReason(target.platform, target.mediaType, target.durationMs)
@@ -380,7 +383,7 @@ export async function deleteConversion(actor: Actor, input: z.infer<typeof delet
     .select({ id: videoConversion.id, brandId: videoConversion.brandId, attempt: videoConversion.attempt })
     .from(videoConversion)
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(videoConversion.id, input.conversionId), memberOf(actor.userId)))
+    .where(and(eq(videoConversion.id, input.conversionId), memberOf(actor)))
     .get()
   if (!row) return { ok: true }
   await stopIfRunning(env.CONVERT, instanceId(row.id, row.attempt))
@@ -405,7 +408,7 @@ export async function conversionStoryboardKey(actor: Actor, input: z.input<typeo
     .innerJoin(postAsset, eq(postAsset.id, storyboardSheet.assetId))
     .innerJoin(videoConversion, eq(videoConversion.postId, postAsset.postId))
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(storyboardSheet.sheet, parsed.data.sheet), eq(videoConversion.id, parsed.data.conversionId), memberOf(actor.userId)))
+    .where(and(eq(storyboardSheet.sheet, parsed.data.sheet), eq(videoConversion.id, parsed.data.conversionId), memberOf(actor)))
     .get()
   return row ? ({ ok: true, key: row.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
 }
@@ -419,7 +422,7 @@ export async function conversionAssetKey(actor: Actor, input: z.infer<typeof get
     .from(postAsset)
     .innerJoin(videoConversion, eq(videoConversion.postId, postAsset.postId))
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(postAsset.id, input.assetId), eq(videoConversion.id, input.conversionId), memberOf(actor.userId)))
+    .where(and(eq(postAsset.id, input.assetId), eq(videoConversion.id, input.conversionId), memberOf(actor)))
     .get()
   return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
 }

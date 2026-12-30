@@ -59,7 +59,7 @@ export type AdmittedAgentCall =
 
 export type AgentCallAdmission =
   | { ok: true; call: AdmittedAgentCall }
-  | { ok: false; error: 'monthly_limit_reached'; used: number; limit: number }
+  | { ok: false; error: 'monthly_limit_reached'; used: number; limit: number; resetsAt: string | null }
   | ({ ok: false; error: 'weekly_free_limit_reached' } & FreeWeeklyUsage)
 
 /**
@@ -70,7 +70,7 @@ export async function admitAgentCall(actor: AgentCallsActor, brandId: string, no
   const plan = await admitPlanCall(brandId, now.getTime())
   if (plan.kind === 'at_limit') {
     waitUntil(sendCallLimitAlert({ brandId, periodStartMs: plan.periodStartMs, limit: plan.limit }))
-    return { ok: false, error: 'monthly_limit_reached', used: plan.used, limit: plan.limit }
+    return { ok: false, error: 'monthly_limit_reached', used: plan.used, limit: plan.limit, resetsAt: plan.resetsAt }
   }
   if (plan.kind === 'admitted') {
     return { ok: true, call: { kind: 'subscription', brandId, units: plan.limit / CALLS_PER_PLAN_UNIT, periodStartMs: plan.periodStartMs } }

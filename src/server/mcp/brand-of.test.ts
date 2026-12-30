@@ -178,7 +178,7 @@ describe('MCP tool brand resolution coverage', () => {
     expect(await byUploadTokens(ada, { uploadTokens: ['m_b2', 'as_b1'] })).toMatchObject({ kind: 'error' })
     expect(await byPostSource(ada, { mediaIds: ['m_b1'] })).toEqual({ kind: 'brand', brandId: 'b1' })
     expect(await byPostSource(ada, { mediaIds: ['m_b1', 'm_b2'] })).toMatchObject({ kind: 'error' })
-    expect(await byPostSource(ada, { carouselId: 'c1', mediaIds: ['m_b1'] })).toEqual({ kind: 'unowned' })
+    expect(await byPostSource(ada, { carouselId: 'c1', mediaIds: ['m_b1'] })).toMatchObject({ kind: 'error', result: { error: 'invalid_input' } })
 
     // 75 IDs exceed a single 50-item chunk and still resolve cleanly within D1's parameter ceiling.
     const manyIds = ['as_b1', ...Array.from({ length: 74 }, (_, i) => `missing_${i}`)]

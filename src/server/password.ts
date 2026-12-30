@@ -6,6 +6,7 @@ import { env, waitUntil } from 'cloudflare:workers'
 import { and, eq, gt, like, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '#/lib/password'
+import { endApiKeys } from './api/keys'
 import { auth } from './auth'
 import { db } from './db/client'
 import { account, session, user, verification } from './db/schema'
@@ -49,7 +50,7 @@ async function tellOwner(userId: string, { first, effect }: { first: boolean; ef
   await sendPasswordChangedEmail(owner.email, { effect, resetUrl: new URL('/forgot-password', env.BETTER_AUTH_URL).toString() })
 }
 
-/** `keptSession` stays signed in, and so do the user's AI agents. Without one, everything that can act for the user ends. */
+/** `keptSession` stays signed in, and the user's AI agents and API keys keep working. Without one, everything that can act for the user ends. */
 async function savePassword(userId: string, password: string, keptSession?: string) {
   const hash = await (await auth.$context).password.hash(password)
   const credential = await credentialOf(userId)
@@ -63,12 +64,12 @@ async function savePassword(userId: string, password: string, keptSession?: stri
           .onConflictDoUpdate({ target: account.id, set: { password: hash } }),
     db.delete(session).where(and(eq(session.userId, userId), keptSession ? ne(session.id, keptSession) : undefined)),
     dropLinks(userId),
-    ...(keptSession ? [] : endAgentAccess(userId)),
+    ...(keptSession ? [] : [...endAgentAccess(userId), ...endApiKeys(userId)]),
   ])
   mailLater(
     tellOwner(userId, {
       first: Boolean(keptSession) && !credential,
-      effect: keptSession ? 'Your other devices were logged out.' : 'You were logged out everywhere, and any connected AI agents were disconnected.',
+      effect: keptSession ? 'Your other devices were logged out.' : 'You were logged out everywhere, any connected AI agents were disconnected, and any API keys were revoked.',
     }),
   )
 }

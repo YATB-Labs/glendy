@@ -105,7 +105,7 @@ export async function postCover(actor: Actor, postId: string) {
     .from(post)
     .innerJoin(socialConnection, eq(socialConnection.socialAccountId, post.socialAccountId))
     .innerJoin(brand, eq(brand.id, socialConnection.brandId))
-    .where(and(eq(post.id, postId), memberOf(actor.userId), inArray(socialConnection.status, VISIBLE), viewGranted()))
+    .where(and(eq(post.id, postId), memberOf(actor), inArray(socialConnection.status, VISIBLE), viewGranted()))
     .get()
   const object = row?.key ? await env.MEDIA.get(row.key) : null
   return object ? { ok: true as const, object } : { ok: false as const, error: 'not_found' as const }

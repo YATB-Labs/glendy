@@ -123,7 +123,7 @@ export async function accountAvatar(actor: Actor, accountId: string) {
               .where(
                 and(
                   eq(socialConnection.socialAccountId, socialAccount.id),
-                  memberOf(actor.userId),
+                  memberOf(actor),
                   ne(socialConnection.status, 'disconnected'),
                 ),
               ),
@@ -133,7 +133,7 @@ export async function accountAvatar(actor: Actor, accountId: string) {
               .select({ one: sql`1` })
               .from(publishJob)
               .innerJoin(brand, eq(brand.id, publishJob.brandId))
-              .where(and(eq(publishJob.socialAccountId, socialAccount.id), memberOf(actor.userId))),
+              .where(and(eq(publishJob.socialAccountId, socialAccount.id), memberOf(actor))),
           ),
         ),
       ),
@@ -147,7 +147,7 @@ const connectionInput = z.object({ brandId: z.string().min(1), connectionId: z.s
 
 /** The brand's connection, if the actor owns the brand and the connection belongs to it. */
 async function brandConnection(actor: Actor, input: z.infer<typeof connectionInput>) {
-  if (!(await requireBrand(actor.userId, input.brandId))) return undefined
+  if (!(await requireBrand(actor, input.brandId))) return undefined
   return db
     .select({
       id: socialConnection.id,

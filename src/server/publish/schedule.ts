@@ -8,6 +8,7 @@ import { db } from '#/server/db/client'
 import { brand, PLATFORMS, publishJob, publishPost } from '#/server/db/schema'
 import { captureServerException } from '#/server/posthog'
 import type { Actor } from '#/server/social/connect'
+import { postOpenToClient } from '#/server/social/youtube-data'
 import { startWorkflow } from './jobs'
 import { getPost, type PostDetail } from './posts'
 import { PUBLISHERS } from './publishers'
@@ -31,7 +32,7 @@ async function scheduleBlock(actor: Actor, postId: string) {
     .select({ scheduledAt: publishPost.scheduledAt })
     .from(publishPost)
     .innerJoin(brand, eq(brand.id, publishPost.brandId))
-    .where(and(eq(publishPost.id, postId), memberOf(actor.userId)))
+    .where(and(eq(publishPost.id, postId), memberOf(actor), postOpenToClient(actor)))
     .get()
   return !row ? ('not_found' as const) : !row.scheduledAt ? ('already_started' as const) : null
 }

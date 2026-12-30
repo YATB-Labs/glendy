@@ -1,8 +1,10 @@
 // YouTube's rules for data read through its API (https://developers.google.com/youtube/terms/developer-policies): delete
 // a channel's data within 7 days of the disconnect, and never keep what hasn't been refreshed for 30 days, which covers
-// a video its owner deleted and access taken away at Google.
+// a video its owner deleted and access taken away at Google. Google's app verification adds one: no access from outside
+// the app, so the public API neither shows a YouTube account, video or post nor acts on one.
 import { env } from 'cloudflare:workers'
 import { and, eq, exists, inArray, lt, ne, notExists, or, sql } from 'drizzle-orm'
+import type { ActorVia } from '#/server/carousel/carousels'
 import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
 import { post, publishJob, publishPost, socialAccount, socialConnection } from '#/server/db/schema'
@@ -20,6 +22,17 @@ const disconnected = () =>
       .from(socialConnection)
       .where(and(eq(socialConnection.socialAccountId, socialAccount.id), ne(socialConnection.status, 'disconnected'))),
   )
+
+type Client = { via?: ActorVia }
+
+/** SQL: the account is one this actor's client may read or use. An API key never gets a YouTube one. */
+export const openToClient = (actor: Client) => (actor.via === 'api' ? ne(socialAccount.platform, 'youtube') : undefined)
+
+/** SQL: the calendar's post is one this actor's client may see. An API key never gets one that also goes to YouTube. */
+export const postOpenToClient = (actor: Client) =>
+  actor.via === 'api'
+    ? notExists(db.select({ one: sql`1` }).from(publishJob).where(and(eq(publishJob.postId, publishPost.id), eq(publishJob.platform, 'youtube'))))
+    : undefined
 
 /** The calendar's posts that went to this account and no other. */
 const onlyTo = (id: string) => {

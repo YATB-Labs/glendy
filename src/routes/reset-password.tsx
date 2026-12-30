@@ -25,7 +25,7 @@ function ResetPasswordPage() {
 
   if (saved) {
     return (
-      <AuthCard title={t('auth.passwordSaved')} subtitle={t('auth.passwordSavedBody')}>
+      <AuthCard title={t('auth.passwordSaved')} subtitle={t('auth.passwordSavedEverywhere')}>
         <GlendyMark size={96} mood="happy" className="mx-auto" />
         <Link to="/login" className={`w-full ${buttonClass()}`}>{t('auth.loginTitle')}</Link>
       </AuthCard>

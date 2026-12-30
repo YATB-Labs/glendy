@@ -80,6 +80,7 @@ import { Route as ApiOauthRegisterRouteImport } from './routes/api/oauth/registe
 import { Route as ApiOauthRevokeRouteImport } from './routes/api/oauth/revoke'
 import { Route as ApiOauthTokenRouteImport } from './routes/api/oauth/token'
 import { Route as ApiPublishPostsPostIdRouteImport } from './routes/api/publish-posts/$postId'
+import { Route as ApiV1SplatRouteImport } from './routes/api/v1.$'
 import { Route as ApiWebhooksInstagramRouteImport } from './routes/api/webhooks/instagram'
 import { Route as ApiWebhooksStripeRouteImport } from './routes/api/webhooks/stripe'
 import { Route as RenderCarouselsCarouselIdRouteImport } from './routes/render.carousels.$carouselId'
@@ -470,6 +471,11 @@ const ApiPublishPostsPostIdRoute = ApiPublishPostsPostIdRouteImport.update({
   path: '/api/publish-posts/$postId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
+  id: '/api/v1/$',
+  path: '/api/v1/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksInstagramRoute = ApiWebhooksInstagramRouteImport.update({
   id: '/api/webhooks/instagram',
   path: '/api/webhooks/instagram',
@@ -722,6 +728,7 @@ export interface FileRoutesByFullPath {
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
@@ -824,6 +831,7 @@ export interface FileRoutesByTo {
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
@@ -931,6 +939,7 @@ export interface FileRoutesById {
   '/api/oauth/revoke': typeof ApiOauthRevokeRoute
   '/api/oauth/token': typeof ApiOauthTokenRoute
   '/api/publish-posts/$postId': typeof ApiPublishPostsPostIdRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/webhooks/instagram': typeof ApiWebhooksInstagramRoute
   '/api/webhooks/stripe': typeof ApiWebhooksStripeRoute
   '/render/carousels/$carouselId': typeof RenderCarouselsCarouselIdRoute
@@ -1037,6 +1046,7 @@ export interface FileRouteTypes {
     | '/api/oauth/revoke'
     | '/api/oauth/token'
     | '/api/publish-posts/$postId'
+    | '/api/v1/$'
     | '/api/webhooks/instagram'
     | '/api/webhooks/stripe'
     | '/render/carousels/$carouselId'
@@ -1139,6 +1149,7 @@ export interface FileRouteTypes {
     | '/api/oauth/revoke'
     | '/api/oauth/token'
     | '/api/publish-posts/$postId'
+    | '/api/v1/$'
     | '/api/webhooks/instagram'
     | '/api/webhooks/stripe'
     | '/render/carousels/$carouselId'
@@ -1245,6 +1256,7 @@ export interface FileRouteTypes {
     | '/api/oauth/revoke'
     | '/api/oauth/token'
     | '/api/publish-posts/$postId'
+    | '/api/v1/$'
     | '/api/webhooks/instagram'
     | '/api/webhooks/stripe'
     | '/render/carousels/$carouselId'
@@ -1324,6 +1336,7 @@ export interface RootRouteChildren {
   ApiOauthRevokeRoute: typeof ApiOauthRevokeRoute
   ApiOauthTokenRoute: typeof ApiOauthTokenRoute
   ApiPublishPostsPostIdRoute: typeof ApiPublishPostsPostIdRoute
+  ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiWebhooksInstagramRoute: typeof ApiWebhooksInstagramRoute
   ApiWebhooksStripeRoute: typeof ApiWebhooksStripeRoute
   RenderCarouselsCarouselIdRoute: typeof RenderCarouselsCarouselIdRoute
@@ -1849,6 +1862,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublishPostsPostIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/$': {
+      id: '/api/v1/$'
+      path: '/api/v1/$'
+      fullPath: '/api/v1/$'
+      preLoaderRoute: typeof ApiV1SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/instagram': {
       id: '/api/webhooks/instagram'
       path: '/api/webhooks/instagram'
@@ -2321,6 +2341,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOauthRevokeRoute: ApiOauthRevokeRoute,
   ApiOauthTokenRoute: ApiOauthTokenRoute,
   ApiPublishPostsPostIdRoute: ApiPublishPostsPostIdRoute,
+  ApiV1SplatRoute: ApiV1SplatRoute,
   ApiWebhooksInstagramRoute: ApiWebhooksInstagramRoute,
   ApiWebhooksStripeRoute: ApiWebhooksStripeRoute,
   RenderCarouselsCarouselIdRoute: RenderCarouselsCarouselIdRoute,

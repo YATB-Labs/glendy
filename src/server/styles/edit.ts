@@ -38,7 +38,7 @@ export async function editStyle(
   actor: Actor,
   input: z.infer<typeof editStyleInput>,
 ): Promise<{ ok: true; style: StyleView; failed: EditFailure[] } | { ok: false; error: 'not_found' } | TooLong> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   if (!owned) return { ok: false, error: 'not_found' }
   const styleId = owned.id
   if (input.title !== undefined || input.instructions !== undefined) {

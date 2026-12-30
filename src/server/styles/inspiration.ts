@@ -83,7 +83,7 @@ export async function addInspirationCarousel(
   | { ok: true; carousel: InspirationCarouselView; created: boolean }
   | { ok: false; error: 'not_found' | 'unsupported_url' | 'too_many_carousels' }
 > {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   if (!owned) return { ok: false, error: 'not_found' }
   const ref = await resolvePostUrl(input.url)
   if (!ref) return { ok: false, error: 'unsupported_url' }
@@ -131,7 +131,7 @@ export const inspirationCarouselInput = z.object({ styleId: z.string().min(1), p
 
 /** Unlinks a post from a style. The post and its files stay on the hub for whoever else uses them. Idempotent. */
 export async function removeInspirationCarousel(actor: Actor, input: z.infer<typeof inspirationCarouselInput>): Promise<{ ok: true }> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   if (!owned) return { ok: true }
   await db.batch([
     db.delete(carouselStylePost).where(and(eq(carouselStylePost.styleId, owned.id), eq(carouselStylePost.postId, input.postId))),
@@ -145,7 +145,7 @@ export async function retryInspirationCarousel(
   actor: Actor,
   input: z.infer<typeof inspirationCarouselInput>,
 ): Promise<{ ok: true; carousel: InspirationCarouselView } | { ok: false; error: 'not_found' }> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   const [linked] = owned ? await inspirationCarousels(owned.id, input.postId) : []
   if (!owned || !linked) return { ok: false, error: 'not_found' }
   await processPost(input.postId)
@@ -163,7 +163,7 @@ export async function inspirationSlideKey(actor: Actor, input: z.infer<typeof in
     .innerJoin(carouselStylePost, eq(carouselStylePost.postId, postAsset.postId))
     .innerJoin(carouselStyle, eq(carouselStyle.id, carouselStylePost.styleId))
     .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
-    .where(and(eq(postAsset.id, input.assetId), eq(postAsset.role, 'image'), eq(carouselStyle.id, input.styleId), memberOf(actor.userId)))
+    .where(and(eq(postAsset.id, input.assetId), eq(postAsset.role, 'image'), eq(carouselStyle.id, input.styleId), memberOf(actor)))
     .get()
   return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
 }

@@ -95,7 +95,7 @@ export async function listBrandAssets(
   input: z.input<typeof listBrandAssetsInput>,
 ): Promise<{ ok: true; assets: BrandAssetView[]; next: string | null } | { ok: false; error: 'not_found' }> {
   const { brandId, kind, cursor: after, limit, sort, used } = listBrandAssetsInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, brandId))) return { ok: false, error: 'not_found' }
   const from = after ? decode(after) : undefined
   const newest = sort === 'newest'
   const [past, order] = newest ? [lt, desc] : [gt, asc]
@@ -161,7 +161,7 @@ export async function uploadBrandAsset(
   actor: Actor,
   input: z.infer<typeof uploadBrandAssetInput>,
 ): Promise<{ ok: true; asset: BrandAssetView } | { ok: false; error: 'not_found' | 'unsupported_type' | 'empty_file' | 'too_large' }> {
-  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, input.brandId))) return { ok: false, error: 'not_found' }
   const contentType = input.contentType.split(';')[0].trim().toLowerCase()
   if (contentType === 'image/svg+xml' || !/^image\/[a-z0-9.+-]+$/.test(contentType)) return { ok: false, error: 'unsupported_type' }
   if (input.bytes.byteLength === 0) return { ok: false, error: 'empty_file' }
@@ -207,7 +207,7 @@ export async function searchBrandAssets(
   input: z.input<typeof searchBrandAssetsInput>,
 ): Promise<{ ok: true; assets: BrandAssetView[] } | { ok: false; error: 'not_found' }> {
   const { brandId, query, kind, limit, used } = searchBrandAssetsInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, brandId))) return { ok: false, error: 'not_found' }
   const [vector] = await embedTexts([query])
   // The index doesn't know kinds, so a search for one asks for the most matches Vectorize gives and keeps its own.
   const { matches } = await env.ASSET_INDEX.query(vector, { topK: kind ? 100 : limit, namespace: brandId })
@@ -228,7 +228,8 @@ const ownedAssets = (actor: Actor, ids: string[], brandId?: string) =>
     .select({ id: brandAsset.id, brandId: brandAsset.brandId, kind: brandAsset.kind, r2Key: brandAsset.r2Key, uploadId: brandAsset.uploadId, sizeBytes: brandAsset.sizeBytes })
     .from(brandAsset)
     .innerJoin(brand, eq(brand.id, brandAsset.brandId))
-    .where(and(inArray(brandAsset.id, ids), memberOf(actor.userId), brandId ? eq(brandAsset.brandId, brandId) : undefined))
+    // As one parameter: D1 takes 100, and a deletion alone can name 100 ids.
+    .where(and(sql`${brandAsset.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`, memberOf(actor), brandId ? eq(brandAsset.brandId, brandId) : undefined))
 
 export const renameUploadInput = z.object({
   uploadId: z.string().min(1).describe('Upload id (e.g. from list_uploads).'),
@@ -307,7 +308,7 @@ export async function getBrandAsset(
   input: z.infer<typeof brandAssetInput>,
 ): Promise<{ ok: true; asset: BrandAssetDetail } | { ok: false; error: 'not_found' }> {
   const { brandId, assetId } = brandAssetInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, brandId))) return { ok: false, error: 'not_found' }
   const row = await db
     .select({ ...VIEW, colors: brandAssetAnalysis.colors, visibleText: brandAssetAnalysis.visibleText })
     .from(brandAsset)
@@ -336,7 +337,7 @@ export async function getBrandAsset(
 
 /** Where a ready photo lives in R2. */
 export async function brandAssetFile(actor: Actor, input: z.infer<typeof brandAssetInput>) {
-  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' } as const
+  if (!(await requireBrand(actor, input.brandId))) return { ok: false, error: 'not_found' } as const
   const row = await db
     .select({ key: brandAsset.r2Key, contentType: brandAsset.contentType })
     .from(brandAsset)
@@ -377,7 +378,7 @@ export async function getUploadImage(
   raw: z.input<typeof getUploadImageInput>,
 ): Promise<{ ok: true; upload: UploadImageMeta; image: ModelImage } | { ok: false; error: ImageReadError | 'not_ready' }> {
   const input = getUploadImageInput.parse(raw)
-  if (input.brandId && !(await requireBrand(actor.userId, input.brandId))) {
+  if (input.brandId && !(await requireBrand(actor, input.brandId))) {
     return { ok: false, error: 'not_found' }
   }
   const row = await db
@@ -406,7 +407,7 @@ export async function getUploadImage(
     .where(
       and(
         eq(brandAsset.id, input.uploadId),
-        memberOf(actor.userId),
+        memberOf(actor),
         input.brandId ? eq(brandAsset.brandId, input.brandId) : undefined,
       ),
     )

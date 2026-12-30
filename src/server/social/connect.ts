@@ -142,7 +142,7 @@ export async function startConnect(
   if (attempt.returnTo === 'replies' && !repliesEnabled) return { ok: false, error: 'not_found' }
   const features = picked ? [...new Set(picked)] : defaultCombo(attempt.platform)
   if (!features || !comboAvailable(attempt.platform, features, repliesEnabled)) return { ok: false, error: 'not_found' }
-  if (!(await requireBrand(actor.userId, attempt.brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, attempt.brandId))) return { ok: false, error: 'not_found' }
   const { success } = await env.AUTH_LIMITER.limit({ key: `${actor.userId}:connect:${attempt.platform}` })
   if (!success) return { ok: false, error: 'rate_limited' }
   const state = await createOAuthState({ userId: actor.userId, ...attempt, features })
@@ -218,7 +218,7 @@ export async function completeConnect(
   if (input.error) return fail(input.error === 'access_denied' ? 'denied' : 'unknown')
   if (!input.code) return fail('unknown')
   // They may have left the brand, or been removed, since the start.
-  if (!(await requireBrand(actor.userId, row.brandId))) return fail('expired')
+  if (!(await requireBrand(actor, row.brandId))) return fail('expired')
 
   const repliesEnabled = await commentAutoReplyEnabledForUser(actor.userId)
   // Checked again: a feature turned off since the start (COMMENT_AUTO_REPLY_ENABLED) is dropped, and its scopes with it,

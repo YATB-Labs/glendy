@@ -59,7 +59,7 @@ const ownedExport = (actor: Actor, exportId: string) =>
     .from(carouselExport)
     .innerJoin(carousel, eq(carousel.id, carouselExport.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(carouselExport.id, exportId), memberOf(actor.userId)))
+    .where(and(eq(carouselExport.id, exportId), memberOf(actor)))
     .get()
 
 /** The brand's earliest ready export. finished_at has whole seconds, so insertion order breaks a tie. */

@@ -16,6 +16,7 @@ const jobs = vi.hoisted(() => ({
   refreshOpenMetrics: vi.fn(async () => {}),
   pruneYoutubeData: vi.fn(async () => {}),
   reportUnconnected: vi.fn(async () => {}),
+  pruneApiRows: vi.fn(async () => {}),
 }))
 vi.mock('#/server/publish/schedule', () => ({ dispatchDuePosts: jobs.dispatchDuePosts }))
 vi.mock('#/server/replies/recover', () => ({ recoverReplies: jobs.recoverReplies }))
@@ -29,6 +30,7 @@ vi.mock('#/server/videos/reply-emails', () => ({ emailReplies: jobs.emailReplies
 vi.mock('#/server/notifications/send', () => ({ sendNotifications: jobs.sendNotifications }))
 vi.mock('#/server/open-metrics', () => ({ refreshOpenMetrics: jobs.refreshOpenMetrics }))
 vi.mock('#/server/social/youtube-data', () => ({ pruneYoutubeData: jobs.pruneYoutubeData }))
+vi.mock('#/server/api/keys', () => ({ pruneApiRows: jobs.pruneApiRows }))
 vi.mock('#/server/loops', () => ({ reportUnconnected: jobs.reportUnconnected }))
 vi.mock('#/server/sync/refresh', () => ({ syncConnectedAccounts: jobs.syncConnectedAccounts }))
 
@@ -42,7 +44,7 @@ beforeEach(() => vi.clearAllMocks())
 describe('runScheduled', () => {
   it('runs the sweep every five minutes and does not sync accounts', async () => {
     await runScheduled('*/5 * * * *')
-    for (const name of ['dispatchDuePosts', 'recoverReplies', 'refundAbandonedImages', 'pruneExpiredOAuthRows', 'pruneOldFreeCallUsage', 'pruneMediaUploads', 'pruneVideoUploads', 'pruneVideoFiles', 'emailReplies', 'sendNotifications'] as const) {
+    for (const name of ['dispatchDuePosts', 'recoverReplies', 'refundAbandonedImages', 'pruneExpiredOAuthRows', 'pruneOldFreeCallUsage', 'pruneMediaUploads', 'pruneVideoUploads', 'pruneVideoFiles', 'emailReplies', 'sendNotifications', 'pruneApiRows'] as const) {
       expect(jobs[name], name).toHaveBeenCalledTimes(1)
     }
     expect(jobs.syncConnectedAccounts).not.toHaveBeenCalled()

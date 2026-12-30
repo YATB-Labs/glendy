@@ -25,7 +25,7 @@ const fail = (error: ReplyRuleError) => ({ ok: false as const, error })
 
 /** The brand's live Instagram connection, if the actor owns the brand and the flag is on. */
 async function brandConnection(actor: Actor, brandId: string, connectionId: string) {
-  if (!(await commentAutoReplyEnabledForUser(actor.userId)) || !(await requireBrand(actor.userId, brandId))) return undefined
+  if (!(await commentAutoReplyEnabledForUser(actor.userId)) || !(await requireBrand(actor, brandId))) return undefined
   const row = await db
     .select({
       id: socialConnection.id,
@@ -85,7 +85,7 @@ async function ownRule(actor: Actor, ruleId: string) {
     .innerJoin(socialConnection, eq(socialConnection.id, replyRule.connectionId))
     .where(and(eq(replyRule.id, ruleId), ne(socialConnection.status, 'disconnected')))
     .get()
-  return row && (await requireBrand(actor.userId, row.rule.brandId)) ? { ...row, scopes: await pickedScopes(row.rule.connectionId, row.scopes) } : undefined
+  return row && (await requireBrand(actor, row.rule.brandId)) ? { ...row, scopes: await pickedScopes(row.rule.connectionId, row.scopes) } : undefined
 }
 
 /** The rules for the same posts. */

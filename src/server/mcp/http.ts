@@ -49,7 +49,7 @@ async function decodeMcpSession(grantId: string, header: string | null): Promise
   }
 }
 
-const MAX_MCP_BODY_BYTES = 6 * 1024 * 1024
+export const MAX_MCP_BODY_BYTES = 6 * 1024 * 1024
 const MAX_OAUTH_BODY_BYTES = 16 * 1024
 
 const CORS_HEADERS: Record<string, string> = {
@@ -107,14 +107,14 @@ function unauthorizedChallenge(invalidToken: boolean): Response {
   )
 }
 
-async function limitAuth(request: Request, scope: string): Promise<boolean> {
+export async function limitAuth(request: Request, scope: string): Promise<boolean> {
   if (!env.AUTH_LIMITER) return true
   const ip = request.headers.get('cf-connecting-ip') ?? 'unknown'
   const { success } = await env.AUTH_LIMITER.limit({ key: `${ip}:${scope}` })
   return success
 }
 
-async function readBody(request: Request, maxBytes: number): Promise<string | null> {
+export async function readBody(request: Request, maxBytes: number): Promise<string | null> {
   const declared = Number(request.headers.get('content-length'))
   if (Number.isFinite(declared) && declared > maxBytes) return null
   if (!request.body) {

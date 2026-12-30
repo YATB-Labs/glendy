@@ -150,7 +150,7 @@ export async function ownedComment(actor: VideoActor, id: string) {
     .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
     .innerJoin(video, eq(video.id, videoDraft.videoId))
     .innerJoin(brand, eq(brand.id, video.brandId))
-    .where(and(eq(videoComment.id, id), memberOf(actor.userId)))
+    .where(and(eq(videoComment.id, id), memberOf(actor)))
     .get()
   return found && mayOpen(actor, found.videoId) ? found : undefined
 }
@@ -181,8 +181,9 @@ async function post(
   videoId: string,
   { requestId: id = crypto.randomUUID(), forGuests = false, ...input }: { requestId?: string; forGuests?: boolean; draftId: string; parentId: string | null; body: string; teamOnly?: boolean; timeMs?: number | null; momentDraftId?: string },
 ) {
-  const row = { ...input, teamOnly: actor.via === 'mcp' || actor.onlyVideoId !== undefined || (input.teamOnly ?? true), unsent: forGuests && actor.via === 'mcp' }
-  const agent = actor.via === 'mcp' ? actorPresentation({ kind: 'mcp', clientName: actor.client?.name ?? '' }).label : null
+  const byAgent = actor.via === 'mcp' || actor.via === 'api'
+  const row = { ...input, teamOnly: byAgent || actor.onlyVideoId !== undefined || (input.teamOnly ?? true), unsent: forGuests && byAgent }
+  const agent = byAgent ? actorPresentation({ kind: 'mcp', clientName: actor.client?.name ?? '' }).label : null
   const [saved] = await db.batch([saveComment({ id, ...row, authorUserId: actor.userId, agent }), touch(videoId)])
   if (saved.length === 0) return NOT_FOUND
   const result = await threadResult(actor, row.parentId ?? id)
@@ -279,7 +280,7 @@ export async function serveCommentFile(actor: VideoActor | null, uploadId: strin
       .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
       .innerJoin(video, eq(video.id, videoDraft.videoId))
       .innerJoin(brand, eq(brand.id, video.brandId))
-      .where(and(eq(videoCommentAttachment.assetId, uploadId), memberOf(actor.userId), actor.onlyVideoId ? eq(video.id, actor.onlyVideoId) : undefined))
+      .where(and(eq(videoCommentAttachment.assetId, uploadId), memberOf(actor), actor.onlyVideoId ? eq(video.id, actor.onlyVideoId) : undefined))
       .get())
   if (!on || !(await flagEnabledForUser('videoEditing', actor.userId))) return new Response('Not found', { status: 404 })
   return serveUpload(actor, { brandId: on.brandId, assetId: uploadId }, request)

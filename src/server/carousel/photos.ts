@@ -83,7 +83,7 @@ export async function conversionPhotoKey(actor: Actor, input: { conversionId: st
     .select({ key: carouselPhoto.r2Key })
     .from(carouselPhoto)
     .innerJoin(brand, eq(brand.id, carouselPhoto.brandId))
-    .where(and(eq(carouselPhoto.id, input.photoId), eq(carouselPhoto.conversionId, input.conversionId), memberOf(actor.userId)))
+    .where(and(eq(carouselPhoto.id, input.photoId), eq(carouselPhoto.conversionId, input.conversionId), memberOf(actor)))
     .get()
   return row ? ({ ok: true, key: row.key, contentType: 'image/jpeg' } as const) : ({ ok: false, error: 'not_found' } as const)
 }
@@ -116,7 +116,7 @@ export async function getCarouselPhotoImage(actor: Actor, photoId: string): Prom
     .from(carouselPhoto)
     .innerJoin(brand, eq(brand.id, carouselPhoto.brandId))
     .leftJoin(brandAsset, eq(brandAsset.id, carouselPhoto.assetId))
-    .where(and(eq(carouselPhoto.id, photoId), memberOf(actor.userId)))
+    .where(and(eq(carouselPhoto.id, photoId), memberOf(actor)))
     .get()
   if (!row) return { ok: false, error: 'not_found' }
 
