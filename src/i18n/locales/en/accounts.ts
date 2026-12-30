@@ -54,6 +54,7 @@ export default {
   featureViewDetail: 'Your profile, posts and analytics.',
   featurePublish: 'Publish posts',
   featurePublishDetail: 'Post the videos and photos you upload here.',
+  featurePublishShortsDetail: 'Post the Shorts you upload here.',
   featureReplies: 'Manage comments',
   featureRepliesDetail: 'Auto-reply to comments with a reply and a private message.',
   pickerTitle: `What can ${siteConfig.name} do?`,
