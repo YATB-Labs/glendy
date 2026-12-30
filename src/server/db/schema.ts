@@ -2214,7 +2214,7 @@ export const notificationDelivery = sqliteTable(
   'notification_delivery',
   {
     batchId: text('batch_id').notNull(),
-    // `email:<user id>`. Not a foreign key: whether they still get it is checked as it is sent.
+    // `email:<user id>` or `webhook:<webhook id>`. Not a foreign key: whether they still get it is checked as it is sent.
     receiver: text('receiver').notNull(),
     attempts: integer('attempts').notNull().default(0),
     // When to try. Set to the next try before each one, so that no two runs send it, and one that stops halfway is tried
@@ -2245,6 +2245,41 @@ export const notificationEmail = sqliteTable(
     primaryKey({ columns: [t.brandId, t.userId, t.type] }),
     foreignKey({ columns: [t.brandId, t.userId], foreignColumns: [brandMember.brandId, brandMember.userId] }).onDelete('cascade'),
   ],
+)
+
+// Where a team's notifications are posted, such as a Slack channel.
+export const notificationWebhook = sqliteTable(
+  'notification_webhook',
+  {
+    // Made from the team and the address, so that a retry adds none.
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    // Whoever has the address can post there, so it is sealed (src/server/social/seal.ts).
+    sealedUrl: text('sealed_url').notNull(),
+    // Its host and last characters, to tell it from others.
+    hint: text('hint').notNull(),
+    // When the last message didn't arrive. Null: it did.
+    failedAt: ms('failed_at'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('notification_webhook_brand_idx').on(t.brandId)],
+)
+
+// What is posted there. No row: that type isn't.
+export const notificationWebhookType = sqliteTable(
+  'notification_webhook_type',
+  {
+    webhookId: text('webhook_id')
+      .notNull()
+      .references(() => notificationWebhook.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: NOTIFICATION_TYPES })
+      .notNull()
+      .references(() => notificationType.code),
+  },
+  (t) => [primaryKey({ columns: [t.webhookId, t.type] })],
 )
 
 // The uploads attached to a review comment or a reply, in order. A link may come before its file is here: the comment

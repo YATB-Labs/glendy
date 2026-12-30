@@ -107,7 +107,7 @@ export async function sendInviteEmail(to: string, input: { brandName: string; in
   })
 }
 
-const oneLine = (value: string) => unlinked(value.replace(/\s+/g, ' '))
+export const oneLine = (value: string) => unlinked(value.replace(/\s+/g, ' '))
 
 const quote = (words: string) => `<blockquote style="margin:0;padding:12px 16px;border-radius:16px;background:#f4f4f5;white-space:pre-wrap">${escapeHtml(words)}</blockquote>`
 const button = (url: string, action: string) =>
@@ -148,7 +148,7 @@ export async function sendVideoInviteEmail(to: string, input: { title: string; s
 }
 
 /** What someone wrote, as an email shows it: the page has the rest. */
-const excerpt = (value: string) => unlinked(/^.{0,500}/su.exec(value)![0]) + (value.length > 500 ? '…' : '')
+export const excerpt = (value: string) => unlinked(/^.{0,500}/su.exec(value)![0]) + (value.length > 500 ? '…' : '')
 const MAX_SHOWN = 10
 
 /** For a guest: what the team answered in the threads they wrote in. `toYou` is what they wrote there last. No email address of the team's is in it, because the page shows none. */

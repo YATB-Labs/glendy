@@ -18,7 +18,7 @@ const TOOLS = [
   'create_video', 'update_video', 'list_videos', 'get_video', 'list_video_assets', 'list_video_drafts',
   'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'request_video_review', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'request_video_comment_attachments', 'edit_video_comment_reply', 'send_video_comment_replies', 'set_video_comment_resolved', 'delete_video_comment',
   'get_video_sharing', 'update_video_sharing', 'replace_video_link', 'add_video_people', 'set_video_person_role', 'remove_video_person', 'decline_video_access',
-  'get_notification_settings', 'set_notification_email',
+  'get_notification_settings', 'set_notification_email', 'create_notification_webhook', 'set_notification_webhook', 'delete_notification_webhook',
 ]
 const PORT = process.env.VERIFY_PORT ?? '3190'
 const OUT = process.env.VERIFY_MEDIA ?? join(tmpdir(), 'glendy-verify', `mcp-video-projects-${Date.now()}`)
@@ -727,11 +727,39 @@ try {
     // This run replaced the link too, less than a minute before the guest wrote.
     d1Rows(`UPDATE video_share SET replaced_at = replaced_at - 3600000 WHERE video_id = '${videoId}'`)
     const sweep = async () => (await fetch(`${w.base}/cdn-cgi/local/scheduled?cron=${encodeURIComponent('*/5 * * * *')}`)).status
+    // Where the team wants to read it too. This stands in for a channel's webhook.
+    const received: { path: string; body: Record<string, string> }[] = []
+    let refuses = true
+    const channel = createServer((request, response) => {
+      let body = ''
+      request.on('data', (chunk) => (body += chunk))
+      request.on('end', () => {
+        received.push({ path: request.url!, body: JSON.parse(body) as Record<string, string> })
+        response.writeHead(refuses ? 404 : 200).end()
+      })
+    }).listen(0)
+    if (!channel.listening) await new Promise((resolve) => channel.once('listening', resolve))
+    const secretPath = `/hooks/${crypto.randomUUID()}`
+    const toChannel = { name: '#video-reviews', url: `http://localhost:${(channel.address() as { port: number }).port}${secretPath}` }
+    type Webhook = { id: string; name: string; hint: string; failedAt: string | null; types: { type: string; enabled: boolean }[] }
+    const webhooksNow = async () => (await w.call('get_notification_settings', {})).webhooks as Webhook[]
+    const refused = await w.call('create_notification_webhook', toChannel)
+    expect(refused.error === 'not_delivered' && received.length === 1 && (await webhooksNow()).length === 0, 'an address that refuses the first message is not saved', refused)
+    refuses = false
+    const webhook = (await w.call('create_notification_webhook', toChannel)).webhook as Webhook
+    const sameAgain = (await w.call('create_notification_webhook', toChannel)).webhook as Webhook
+    expect(received.length === 2 && received[1].path === secretPath && received[1].body.type === 'webhook_connected' && sameAgain.id === webhook.id && webhook.types.map((one) => one.enabled).join() === 'true,false', 'the agent connects a webhook, once, and it gets a first message there', { webhook, received })
     d1Rows(`UPDATE notification_event SET due_at = due_at - 600000`)
     expect((await sweep()) === 200, 'the five-minute cron runs')
     const teamMail = await emailTo(w.log, 'vp-1@example.com', '(?:.* commented|\\d+ new comments) on “Launch day vlog”', answeredAt)
     const opensHere = /Open the video: (\S+)/.exec(teamMail)?.[1] ?? ''
     expect(teamMail.includes('Can it stay a second longer?') && !teamMail.includes('gia@example.com'), 'the creator is emailed what the guest wrote, and not their address', teamMail)
+    const inChannel = received[2]?.body
+    expect(received.length === 3 && inChannel.type === 'video_guest_comment' && inChannel.text.includes('Can it stay a second longer?') && new URL(inChannel.url).searchParams.get('next')!.startsWith(`/videos/${videoId}`) && !JSON.stringify(inChannel).includes('@'), 'the webhook gets the same, with a link to the video and no address', inChannel)
+    expect((await webhooksNow())[0].failedAt === null && !w.log().includes(secretPath) && !JSON.stringify(await webhooksNow()).includes(secretPath), 'the address is in no answer and no log')
+    await w.call('set_notification_webhook', { webhookId: webhook.id, type: 'video_guest_comment', enabled: false })
+    expect((await webhooksNow())[0].types.every((one) => !one.enabled) && (await w.call('delete_notification_webhook', { webhookId: webhook.id })).ok === true && (await webhooksNow()).length === 0, 'the agent turns a type off for it, and deletes it')
+    channel.close()
     const fromTeamMail = await visitor({ storageState: await page.context().storageState() })
     await fromTeamMail.goto(opensHere)
     await fromTeamMail.getByRole('listitem').filter({ hasText: 'Can it stay a second longer?' }).first().waitFor()

@@ -122,7 +122,7 @@ Fill in the rest by hand.
 - `BETTER_AUTH_URL` must equal `VITE_PUBLIC_SITE_URL`. Sign-in accepts no other origin.
 - `EMAIL_FROM` must be on the domain from step 2.4.
 - Never copy values from `.dev.vars` or `.dev.vars.example`. They hold test keys that let bots through, and addresses on `localhost`.
-- Store `TOKEN_ENCRYPTION_KEY` in a password manager. Without it, every connected account has to connect again.
+- Store `TOKEN_ENCRYPTION_KEY` in a password manager. Without it, every connected account and notification webhook has to connect again.
 
 ### 2.6 Deploy
 
@@ -325,7 +325,7 @@ When a step fails, run `npx wrangler tail glendy` and repeat it.
 
 The build refuses to deploy while a value is missing.
 
-**Rotate `TOKEN_ENCRYPTION_KEY`:** set the old key as `TOKEN_ENCRYPTION_KEY_PREVIOUS` and the new one as `TOKEN_ENCRYPTION_KEY`. Connected accounts keep working, and each is sealed with the new key when its token next refreshes. Instagram and Facebook tokens never refresh, so reconnect those accounts before you remove the old key.
+**Rotate `TOKEN_ENCRYPTION_KEY`:** set the old key as `TOKEN_ENCRYPTION_KEY_PREVIOUS` and the new one as `TOKEN_ENCRYPTION_KEY`. Connected accounts keep working, and each is sealed with the new key when its token next refreshes. Instagram and Facebook tokens never refresh, so reconnect those accounts before you remove the old key. The addresses of notification webhooks are sealed once too: delete those webhooks and add them again.
 
 **Back up:** `npx wrangler d1 export DB --remote --config dist/server/wrangler.json --output backup.sql`. The file holds personal data. D1 Time Travel also restores to any minute of the last 30 days.
 

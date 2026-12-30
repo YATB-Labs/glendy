@@ -16,7 +16,7 @@ const LEASE_POLL_MS = 250
 const LEASE_WAIT_MS = 10_000
 
 let keyringPromise: Promise<Keyring> | undefined
-function keyring() {
+export function keyring() {
   keyringPromise ??= importKeyring(env.TOKEN_ENCRYPTION_KEY, env.TOKEN_ENCRYPTION_KEY_PREVIOUS || undefined)
   return keyringPromise
 }

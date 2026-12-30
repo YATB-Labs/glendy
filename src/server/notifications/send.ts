@@ -4,10 +4,11 @@ import { env } from 'cloudflare:workers'
 import { and, asc, eq, exists, inArray, isNull, lt, lte, min, ne, sql } from 'drizzle-orm'
 import { NOTIFICATIONS, type NotificationType } from '#/lib/notifications'
 import { db } from '#/server/db/client'
-import { brand, brandMember, notificationDelivery, notificationEmail, notificationEvent, user } from '#/server/db/schema'
+import { brand, brandMember, notificationDelivery, notificationEmail, notificationEvent, notificationWebhook, notificationWebhookType, user } from '#/server/db/schema'
 import { sendNotificationEmail } from '#/server/email'
 import { flagForUser } from '#/server/feature-flags'
 import { TELL } from './tell'
+import { sendToWebhook } from './webhook'
 
 const MINUTE = 60_000
 const KEEP_MS = 7 * 24 * 60 * MINUTE
@@ -16,18 +17,30 @@ const MAX_BATCHES = 20
 const MAX_SENDS = 50
 /** The first retry comes after 5 minutes, and each waits twice as long as the one before: about 10 hours in all. */
 const MAX_ATTEMPTS = 8
-/** A receiver is this and a user's id. */
+/** A receiver is one of these and an id: a user's or a webhook's. */
 const EMAIL = 'email:'
+const WEBHOOK = 'webhook:'
 
-/** Who may hear about a type in this team now and didn't turn it off, by receiver. Whether they have its flag is asked before each send. */
-async function membersFor(type: NotificationType, brandId: string) {
-  const rows = await db
+type Receiver = { address: string } | { webhook: { id: string; sealedUrl: string } }
+
+/** Who may hear about a type in this team now and didn't turn it off, and the webhooks it is on for. Whether a person has its flag is asked before each send. */
+async function receiversFor(type: NotificationType, brandId: string): Promise<Map<string, Receiver>> {
+  const members = db
     .select({ userId: user.id, email: user.email, enabled: notificationEmail.enabled })
     .from(brandMember)
     .innerJoin(user, and(eq(user.id, brandMember.userId), eq(user.emailVerified, true)))
     .leftJoin(notificationEmail, and(eq(notificationEmail.brandId, brandMember.brandId), eq(notificationEmail.userId, brandMember.userId), eq(notificationEmail.type, type)))
     .where(and(eq(brandMember.brandId, brandId), NOTIFICATIONS[type].managersOnly ? ne(brandMember.role, 'member') : undefined))
-  return new Map(rows.filter(({ enabled }) => enabled !== false).map(({ userId, email }) => [EMAIL + userId, email]))
+  const webhooks = db
+    .select({ id: notificationWebhook.id, sealedUrl: notificationWebhook.sealedUrl })
+    .from(notificationWebhook)
+    .innerJoin(notificationWebhookType, and(eq(notificationWebhookType.webhookId, notificationWebhook.id), eq(notificationWebhookType.type, type)))
+    .where(eq(notificationWebhook.brandId, brandId))
+  const [people, places] = await db.batch([members, webhooks])
+  return new Map<string, Receiver>([
+    ...people.filter(({ enabled }) => enabled !== false).map(({ userId, email }) => [EMAIL + userId, { address: email }] as const),
+    ...places.map((webhook) => [WEBHOOK + webhook.id, { webhook }] as const),
+  ])
 }
 
 /** Sends everything that is due, of one team or of all. What fails is tried again later, and one failure holds up nothing else. */
@@ -63,9 +76,9 @@ export async function sendNotifications({ brandId, now = Date.now() }: { brandId
 
 const failed = (what: string, error: unknown) => console.error('Notification failed', { what, error: String(error) })
 
-/** Puts the events about one thing together, for the people who hear of them. Of two runs at once, one finds them. */
+/** Puts the events about one thing together, for everyone who hears of them. Of two runs at once, one finds them. */
 async function batch({ brandId, type, subjectId }: { brandId: string; type: NotificationType; subjectId: string }, now: number) {
-  const receivers = [...(await membersFor(type, brandId)).keys()]
+  const receivers = [...(await receiversFor(type, brandId)).keys()]
   const batchId = crypto.randomUUID()
   const taken = db.select({ one: sql`1` }).from(notificationEvent).where(eq(notificationEvent.batchId, batchId))
   const at = sql<Date>`${now}`
@@ -85,16 +98,18 @@ async function batch({ brandId, type, subjectId }: { brandId: string; type: Noti
 
 /** A page of the app, for someone who may have to log in first. */
 const afterLogin = (path: string) => new URL(`/login?${new URLSearchParams({ next: path })}`, env.BETTER_AUTH_URL).toString()
+export const settingsUrl = (brandId: string) => afterLogin(`/notifications?${new URLSearchParams({ brand: brandId })}`)
 
 async function deliver(batchId: string, to: string[], now: number) {
   const events = await db
-    .select({ type: notificationEvent.type, brandId: notificationEvent.brandId, subjectId: notificationEvent.subjectId, itemId: notificationEvent.itemId, team: brand.name })
+    .select({ type: notificationEvent.type, brandId: notificationEvent.brandId, subjectId: notificationEvent.subjectId, itemId: notificationEvent.itemId, createdAt: notificationEvent.createdAt, team: brand.name })
     .from(notificationEvent)
     .innerJoin(brand, eq(brand.id, notificationEvent.brandId))
     .where(eq(notificationEvent.batchId, batchId))
+    .orderBy(asc(notificationEvent.createdAt))
   // The team is gone, and its events with it.
   if (events.length === 0) return void (await db.delete(notificationDelivery).where(eq(notificationDelivery.batchId, batchId)))
-  const [{ type, brandId, subjectId, team }] = events
+  const [{ type, brandId, subjectId, team, createdAt }] = events
   const { flag } = NOTIFICATIONS[type]
   const inBatch = eq(notificationDelivery.batchId, batchId)
   const claimed = await db
@@ -103,17 +118,20 @@ async function deliver(batchId: string, to: string[], now: number) {
     .where(and(inBatch, inArray(notificationDelivery.receiver, to), lte(notificationDelivery.nextAt, new Date(now))))
     .returning({ receiver: notificationDelivery.receiver, attempts: notificationDelivery.attempts })
   if (claimed.length === 0) return
-  const able = await Promise.all(claimed.map(({ receiver }) => !flag || flagForUser(flag, receiver.slice(EMAIL.length))))
+  // A webhook is the whole team's, and that something happened shows that the team has the feature.
+  const able = await Promise.all(claimed.map(({ receiver }) => !flag || receiver.startsWith(WEBHOOK) || flagForUser(flag, receiver.slice(EMAIL.length))))
   // Read last, so that someone who left the team or turned it off meanwhile hears nothing.
-  const reading = Promise.all([membersFor(type, brandId), TELL[type]({ subjectId, itemIds: events.map((event) => event.itemId) })])
+  const reading = Promise.all([receiversFor(type, brandId), TELL[type]({ subjectId, itemIds: events.map((event) => event.itemId) })])
   await Promise.all(
     claimed.map(async ({ receiver, attempts }, i) => {
       try {
-        const [members, told] = await reading
-        const address = members.get(receiver)
-        if (told && address) {
+        const [receivers, told] = await reading
+        const found = receivers.get(receiver)
+        if (told && found) {
           if (able[i] === undefined) throw new Error(`No answer about the flag ${flag}`)
-          if (able[i]) await sendNotificationEmail(address, { ...told, team, url: afterLogin(told.path), settingsUrl: afterLogin(`/notifications?${new URLSearchParams({ brand: brandId })}`) })
+          const url = afterLogin(told.path)
+          if ('webhook' in found) await sendToWebhook(found.webhook, { ...told, id: batchId, type, createdAt, team, url })
+          else if (able[i]) await sendNotificationEmail(found.address, { ...told, team, url, settingsUrl: settingsUrl(brandId) })
         }
       } catch (error) {
         failed(type, error)
