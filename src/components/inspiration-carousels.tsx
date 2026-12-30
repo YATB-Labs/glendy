@@ -198,7 +198,7 @@ export function Dots() {
 export const MENU_ITEM = 'flex min-h-11 w-full items-center rounded-xl px-3 text-start text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
 
 /** A card's "more" menu: what `children` adds (menu items styled with MENU_ITEM), then the one that removes it, from its style unless `removeLabel` says otherwise. */
-export function CardMenu({ label, moreLabel, removeLabel, onRemove, children }: { label: string; moreLabel?: string; removeLabel?: string; onRemove: () => void; children: ReactNode }) {
+export function CardMenu({ label, removeLabel, onRemove, children }: { label: string; removeLabel?: string; onRemove: () => void; children: ReactNode }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const item = MENU_ITEM
@@ -213,7 +213,7 @@ export function CardMenu({ label, moreLabel, removeLabel, onRemove, children }: 
     >
       <button
         type="button"
-        aria-label={moreLabel ?? t('styles.moreFor', { name: label })}
+        aria-label={t('styles.moreFor', { name: label })}
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((v) => !v)}

@@ -46,7 +46,11 @@ export function Thumbnails({ video, boards, onChange }: { video: Video; boards: 
           ))}
         </ul>
       )}
-      {creating && <NewThumbnailDialog video={video} onClose={() => setCreating(false)} />}
+      {creating && (
+        <PromptDialog title={t('videos.newThumbnail')} onClose={() => setCreating(false)}>
+          <NewThumbnailPrompt video={video} />
+        </PromptDialog>
+      )}
     </>
   )
 }
@@ -77,7 +81,7 @@ function Board({ video, board, onChange }: { video: Video; board: VideoThumbnail
             {title}
           </Link>
         </h3>
-        <CardMenu label={title} moreLabel={t('videos.thumbnailMore', { board: title })} removeLabel={t('common.delete')} onRemove={() => setDeleting(true)}>
+        <CardMenu label={title} removeLabel={t('common.delete')} onRemove={() => setDeleting(true)}>
           <button type="button" role="menuitem" onClick={() => setPrompting(true)} className={MENU_ITEM}>
             {t('videos.editWithAi')}
           </button>
@@ -141,15 +145,6 @@ function PromptDialog({ title, onClose, children }: { title: string; onClose: ()
         <WhenConnected>{children}</WhenConnected>
       </div>
     </Dialog>
-  )
-}
-
-function NewThumbnailDialog({ video, onClose }: { video: Video; onClose: () => void }) {
-  const { t } = useI18n()
-  return (
-    <PromptDialog title={t('videos.newThumbnail')} onClose={onClose}>
-      <NewThumbnailPrompt video={video} />
-    </PromptDialog>
   )
 }
 

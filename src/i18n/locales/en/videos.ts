@@ -87,7 +87,6 @@ export default {
   thumbnailStyleNoneDetail: 'Your agent picks a look that fits the video',
   thumbnailOpen: 'Open {board}, thumbnail {number}',
   thumbnailInProgress: 'In progress',
-  thumbnailMore: 'More for {board}',
   thumbnailDownload: 'Download',
   thumbnailDownloading: 'Preparing the download…',
   thumbnailDeleteTitle: 'Delete {board}?',
