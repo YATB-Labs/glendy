@@ -51,6 +51,8 @@ export function useWaitingReplies(videoId: string, onChange: () => Promise<void>
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const writes = useRef(Promise.resolve())
   const failures = useRef(0)
+  /** For the newest message of a thread, the reply that this page sent after it. */
+  const sentAfter = useRef(new Map<string, string>())
 
   // In the tab's storage too: with no connection, Back replaces the page with an error, and then only a reload helps.
   const storageKey = `glendy:waiting-replies:${videoId}`
@@ -80,9 +82,9 @@ export function useWaitingReplies(videoId: string, onChange: () => Promise<void>
     if (next.length > 0) timer.current = setTimeout(() => void flush(), UNDO_MS)
   }
 
-  function fail(key: PlainKey) {
+  function fail(error: PlainKey) {
     failures.current++
-    keep({ error: kept.current.error ?? key })
+    keep({ error })
   }
 
   /** One after the other, so that an older save never lands on top of a newer one. */
@@ -102,10 +104,15 @@ export function useWaitingReplies(videoId: string, onChange: () => Promise<void>
     const ids = batch.map((reply) => reply.commentId)
     setLeaving((others) => [...others, ...ids])
     return inOrder(async () => {
-      const result = await sendVideoRepliesFn({ data: { videoId, replies: batch } }).catch(() => null)
-      if (!result?.ok) {
-        fail(result ? REFUSED[result.error] : 'videos.repliesNotSent')
+      // One's own reply, sent since these were read, is no news in the thread.
+      const newest = (id: string): string => (sentAfter.current.has(id) ? newest(sentAfter.current.get(id)!) : id)
+      const replies = batch.map((reply) => ({ ...reply, lastCommentId: newest(reply.lastCommentId) }))
+      const result = await sendVideoRepliesFn({ data: { videoId, replies } }).catch(() => null)
+      if (result?.ok) for (const { commentId, lastCommentId } of replies) sentAfter.current.set(lastCommentId, commentId)
+      else {
         await write(changedOf(batch))
+        // Last, because that nothing was sent matters more than that a change wasn't saved.
+        fail(result ? REFUSED[result.error] : 'videos.repliesNotSent')
       }
       // Reloading with no connection would replace the page with an error.
       if (result) await onChange()
@@ -119,6 +126,7 @@ export function useWaitingReplies(videoId: string, onChange: () => Promise<void>
     const saved = await Promise.all(changed.map(({ commentId, body }) => editVideoReplyFn({ data: { commentId, body } }).catch(() => null)))
     if (saved.includes(null)) return fail('videos.repliesNotSaved')
     if (saved.some((result) => !result?.ok)) fail('videos.replyTaken')
+    else if (kept.current.error === 'videos.repliesNotSaved') keep({ error: null })
     await onChange()
     keep({ words: Object.fromEntries(Object.entries(kept.current.words).filter(([id, text]) => !changed.some(({ commentId, body }) => commentId === id && body === text?.trim()))) })
   }

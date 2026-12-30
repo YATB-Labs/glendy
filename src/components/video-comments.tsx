@@ -269,6 +269,7 @@ export function VideoComments({ threads, earlier, ...list }: ListProps & { threa
           onClose={() => setDeleting(null)}
           onDeleted={async () => {
             await list.onChange()
+            for (const { id } of goes) list.replies?.setWords(id)
             setDeleting(null)
           }}
         />
