@@ -23,6 +23,7 @@ const NOT_FOUND = { ok: false, error: 'not_found' }
 const dana = { userId: 'dana' }
 const sam = { userId: 'sam' }
 const claude = { ...dana, via: 'mcp' as const, client: { name: 'claude-code' } }
+const NOW = Date.now() + 60_000
 const sql = (statement: string) => harness.current.sqlite.exec(statement)
 const must = <R extends { ok: boolean }>(result: R) => {
   expect(result).toMatchObject({ ok: true })
@@ -41,6 +42,7 @@ const forGuest = async () => {
 }
 
 beforeEach(() => {
+  vi.restoreAllMocks()
   Object.assign(env, { VIDEO_EDITING_ENABLED: 'true' })
   emails.length = 0
   harness.current = migratedDrizzle()
@@ -108,9 +110,11 @@ describe("an agent's reply for guests", () => {
   it.each([
     ['a guest writes', `INSERT INTO video_comment (id, draft_id, parent_id, author_user_id, from_guest, team_only, body, created_at) VALUES ('q2', 'd1', 'q', 'priya', 1, 0, 'Never mind.', ${Date.now() + 1})`],
     ['a teammate discards one', `DELETE FROM video_comment WHERE body = 'Two'`],
-    ['a teammate sends one', `UPDATE video_comment SET unsent = 0, team_only = 0 WHERE body = 'Two'`],
+    ['a teammate sends one', `UPDATE video_comment SET unsent = 0, team_only = 0, created_at = ${NOW + 1} WHERE body = 'Two'`],
   ])('sends none, and resolves nothing, when %s in the same moment', async (_, statement) => {
     const ids = [await draft('One'), await draft('Two')]
+    // So that the teammate's has the very time that this one would get.
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
     const batch = harness.current.db.batch.bind(harness.current.db)
     vi.spyOn(harness.current.db, 'batch').mockImplementationOnce((queries) => (sql(statement), batch(queries)))
     expect(await send(ids.map((commentId) => ({ commentId })), { resolve: true })).toEqual({ ok: false, error: 'thread_changed', commentIds: ids })
