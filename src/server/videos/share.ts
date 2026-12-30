@@ -175,7 +175,7 @@ export async function declineVideoAccess(actor: VideoActor, input: z.infer<typeo
 export type Viewer = { userId: string } | null
 
 /** The video behind a link, if the link lets this viewer in, and what they may do. Asked again for every request, so a change counts at once. */
-async function sharedVideo(viewer: Viewer, token: string) {
+export async function sharedVideo(viewer: Viewer, token: string) {
   const found = await db
     .select({ share: videoShare, id: video.id, title: video.title, brandId: video.brandId, brandName: brand.name })
     .from(videoShare)
@@ -235,6 +235,18 @@ type Refusal = { ok: false; error: 'not_found' | 'link_off' } | { ok: false; err
 
 const nameOf = (row: { displayName: string | null; name: string } | undefined) => row?.displayName || row?.name
 
+/** Who the viewer is, by their verified email and a name. Someone new has no name yet, and `name` becomes theirs. */
+export async function namedViewer(viewer: Viewer, name: string | undefined) {
+  const person = viewer && (await actorRow(viewer.userId))
+  if (!viewer || !person?.emailVerified) return { ok: false, error: 'signed_out' } as const
+  const known = nameOf(person)
+  if (known) return { ok: true, userId: viewer.userId, email: person.email, name: known } as const
+  if (!name) return { ok: false, error: 'name_needed' } as const
+  await db.update(user).set({ name }).where(and(eq(user.id, viewer.userId), eq(user.name, '')))
+  return { ok: true, userId: viewer.userId, email: person.email, name } as const
+}
+export const viewerName = z.string().trim().min(1).max(80).optional()
+
 /** What a link shows this viewer. A refusal says nothing about the video or its team, and not that a request was declined. */
 export async function openSharedVideo(viewer: Viewer, { link }: z.infer<typeof shareLinkInput>): Promise<{ ok: true; video: SharedVideo } | Refusal> {
   const found = await sharedVideo(viewer, link)
@@ -263,7 +275,7 @@ const MAX_WAITING = 50
 
 export const askForVideoAccessInput = shareLinkInput.extend({
   /** Needed from someone who has no name yet. */
-  name: z.string().trim().min(1).max(80).optional(),
+  name: viewerName,
   message: z.string().trim().max(500).optional(),
 })
 
@@ -278,15 +290,13 @@ export async function askForVideoAccess(
   const found = await sharedVideo(viewer, link)
   if (found.ok) return { ok: true }
   if (found.error !== 'no_access') return { ok: false, error: found.error }
-  const person = viewer && (await actorRow(viewer.userId))
-  if (!viewer || !person?.emailVerified) return { ok: false, error: 'signed_out' }
+  const person = await namedViewer(viewer, name)
+  if (!person.ok) return person
+  const { userId } = person
   const { id: videoId, title, brandId } = found.closed
-  const called = nameOf(person) || name
-  if (!called) return { ok: false, error: 'name_needed' }
-  if (!nameOf(person)) await db.update(user).set({ name: called }).where(and(eq(user.id, viewer.userId), eq(user.name, '')))
   // One statement counts and takes the place, so that requests at the same time can't pass the limit together. It also
   // finds nobody who joined the team in the meantime.
-  const joined = db.select({ one: sql`1` }).from(brandMember).where(and(eq(brandMember.brandId, brandId), eq(brandMember.userId, viewer.userId)))
+  const joined = db.select({ one: sql`1` }).from(brandMember).where(and(eq(brandMember.brandId, brandId), eq(brandMember.userId, userId)))
   const [asked] = await db
     .insert(videoAccessRequest)
     .select(
@@ -299,13 +309,13 @@ export async function askForVideoAccess(
           createdAt: sql<Date>`${Date.now()}`.as('created_at'),
         })
         .from(user)
-        .where(and(eq(user.id, viewer.userId), notExists(joined), lt(db.$count(videoAccessRequest, waiting(videoId)), MAX_WAITING))),
+        .where(and(eq(user.id, userId), notExists(joined), lt(db.$count(videoAccessRequest, waiting(videoId)), MAX_WAITING))),
     )
     .onConflictDoNothing()
     .returning({ videoId: videoAccessRequest.videoId })
-  if (!asked) return (await requestBy(viewer.userId, videoId)) || (await requireBrand(viewer.userId, brandId)) ? { ok: true } : { ok: false, error: 'too_many' }
+  if (!asked) return (await requestBy(userId, videoId)) || (await requireBrand(userId, brandId)) ? { ok: true } : { ok: false, error: 'too_many' }
   const url = new URL(`/login?${new URLSearchParams({ next: `/videos/${videoId}?share=1` })}`, env.BETTER_AUTH_URL).toString()
-  const from = { name: called, email: person.email }
+  const from = { name: person.name, email: person.email }
   // The Share button shows the request too, so one that can't be emailed isn't lost.
   await Promise.all((await answerersOf(brandId)).map((to) => sendAccessRequestEmail(to, { title, from, message: message || null, url }).catch((error) => console.error('Access request email failed', { error: String(error) }))))
   return { ok: true }

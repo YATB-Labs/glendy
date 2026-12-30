@@ -499,6 +499,14 @@ try {
     await question.getByLabel('Your reply').waitFor({ state: 'detached' })
     await page.screenshot({ path: join(OUT, 'comments-2-team.png'), fullPage: true })
     expect((await question.getByText('Team only').count()) === 1, 'and so is a reply: the one for the team says that it is')
+    // Guests can't write on the page yet, so this is what the operation saves.
+    d1Rows(`INSERT INTO user (id, name, email, email_verified) VALUES ('gia', 'Gia M.', 'gia@example.com', 1)`)
+    d1Rows(`INSERT INTO video_comment (id, draft_id, author_user_id, from_guest, team_only, body, time_ms) SELECT 'vc_guest', draft_id, 'gia', 1, 0, 'Can it stay longer?', 4000 FROM video_comment WHERE body = 'Is the logo on long enough?'`)
+    await page.reload()
+    const fromGuest = inList.getByRole('listitem').filter({ hasText: 'Can it stay longer?' })
+    await fromGuest.getByText('Guest', { exact: true }).scrollIntoViewIfNeeded()
+    await page.screenshot({ path: join(OUT, 'comments-3-guest.png'), fullPage: true })
+    expect((await inList.getByText('Guest', { exact: true }).count()) === 1, 'the team sees which comment a guest wrote')
     await priya.goto(`${link}&v=1`)
     await plays(priya, 1)
     await hydrated(priya, 'main button')
@@ -519,7 +527,7 @@ try {
     expect(await small.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'and the list fits a phone')
     await small.context().close()
     // The checks below count the comments made before.
-    d1Rows(`DELETE FROM video_comment WHERE id IN ('${wrote('Is the logo on long enough?').id}', '${wrote('The client hates this logo.').id}')`)
+    d1Rows(`DELETE FROM video_comment WHERE id IN ('${wrote('Is the logo on long enough?').id}', '${wrote('The client hates this logo.').id}', 'vc_guest')`)
 
     settings(`access = 'invited', show_earlier_versions = 0, allow_download = 0`)
     await sharing('add_video_people', { emails: ['priya@example.com'] })
@@ -892,7 +900,7 @@ try {
     await page.waitForTimeout(500)
     await page.screenshot({ path: join(OUT, 'mcp-4-proof.png') })
     await page.getByRole('button', { name: /^Address \d+ comments? with AI$/ }).click()
-    await page.getByRole('dialog', { name: 'Address comments with AI' }).getByText('Address my comments on my video').waitFor()
+    await page.getByRole('dialog', { name: 'Address comments with AI' }).getByText('Address the review comments on my video').waitFor()
     await page.waitForTimeout(500)
     await page.screenshot({ path: join(OUT, 'mcp-5-prompt.png') })
     await page.keyboard.press('Escape')

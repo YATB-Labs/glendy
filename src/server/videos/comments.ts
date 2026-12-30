@@ -15,9 +15,9 @@ import { mayOpen, ownedVideo, videoIdInput, type VideoActor } from './videos'
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
 type CommentActor = VideoActor & { client?: McpClientInfo }
 
-const body = z.string().trim().min(1).max(5000)
-const requestId = z.uuid().optional().describe('Optional UUID. Send the same one when you retry, so it is not posted twice.')
-const commentId = z.string().min(1).describe('Comment id from list_video_comments.')
+export const body = z.string().trim().min(1).max(5000)
+export const requestId = z.uuid().optional().describe('Optional UUID. Send the same one when you retry, so it is not posted twice.')
+export const commentId = z.string().min(1).describe('Comment id from list_video_comments.')
 /** Omitted, it's true. */
 const teamOnly = z.boolean().optional()
 
@@ -41,6 +41,7 @@ async function threads(where: SQL | undefined, readerId: string | null) {
       authorUserId: videoComment.authorUserId,
       displayName: profile.displayName,
       name: user.name,
+      fromGuest: videoComment.fromGuest,
       teamOnly: videoComment.teamOnly,
       resolvedAt: videoComment.resolvedAt,
       createdAt: videoComment.createdAt,
@@ -75,7 +76,7 @@ async function threads(where: SQL | undefined, readerId: string | null) {
     id: row.id,
     body: row.body,
     agent: row.agent,
-    author: { name: authorName(row), you: row.authorUserId === readerId },
+    author: { name: authorName(row), you: row.authorUserId === readerId, guest: row.fromGuest },
     teamOnly: row.teamOnly,
     createdAt: row.createdAt,
     attachments: attachments(row.id),
@@ -152,9 +153,23 @@ async function ownedComment(actor: VideoActor, id: string) {
   return found && mayOpen(actor, found.videoId) ? found : undefined
 }
 
+type NewComment = Pick<typeof videoComment.$inferInsert, 'id' | 'draftId' | 'parentId' | 'authorUserId' | 'agent' | 'fromGuest' | 'teamOnly' | 'body' | 'timeMs' | 'momentDraftId'>
+
+/** Saves it once per id: a retry with other words is an edit. The rows are empty when the id is not this comment, also when its author left the team since. */
+export const saveComment = (row: NewComment) =>
+  db
+    .insert(videoComment)
+    .values({ ...row, createdAt: new Date() })
+    .onConflictDoUpdate({
+      target: videoComment.id,
+      set: { body: sql`excluded.body`, teamOnly: sql`excluded.team_only`, timeMs: sql`excluded.time_ms`, momentDraftId: sql`excluded.moment_draft_id` },
+      setWhere: sql`${videoComment.draftId} = excluded.draft_id and ${videoComment.parentId} is excluded.parent_id and ${videoComment.authorUserId} = excluded.author_user_id and ${videoComment.agent} is excluded.agent and ${videoComment.fromGuest} = excluded.from_guest`,
+    })
+    .returning({ id: videoComment.id })
+
 /**
- * Saves it once per `requestId`, a retry with other words as an edit, and returns its id and its thread. What an agent or
- * the holder of a review key writes stays with the team: nobody in it has read that yet.
+ * Saves what someone in the team wrote, and returns its id and its thread. What an agent or the holder of a review key
+ * writes stays with the team: nobody in it has read that yet.
  */
 async function post(
   actor: CommentActor,
@@ -163,19 +178,7 @@ async function post(
 ) {
   const row = { ...input, teamOnly: actor.via === 'mcp' || actor.onlyVideoId !== undefined || (input.teamOnly ?? true) }
   const agent = actor.via === 'mcp' ? actorPresentation({ kind: 'mcp', clientName: actor.client?.name ?? '' }).label : null
-  const [saved] = await db.batch([
-    db
-      .insert(videoComment)
-      .values({ id, ...row, authorUserId: actor.userId, agent, createdAt: new Date() })
-      .onConflictDoUpdate({
-        target: videoComment.id,
-        set: { body: sql`excluded.body`, teamOnly: sql`excluded.team_only`, timeMs: sql`excluded.time_ms`, momentDraftId: sql`excluded.moment_draft_id` },
-        // An id already used for something else is not this comment.
-        setWhere: sql`${videoComment.draftId} = excluded.draft_id and ${videoComment.parentId} is excluded.parent_id and ${videoComment.authorUserId} = excluded.author_user_id and ${videoComment.agent} is excluded.agent`,
-      })
-      .returning({ id: videoComment.id }),
-    touch(videoId),
-  ])
+  const [saved] = await db.batch([saveComment({ id, ...row, authorUserId: actor.userId, agent }), touch(videoId)])
   if (saved.length === 0) return NOT_FOUND
   const result = await threadResult(actor, row.parentId ?? id)
   return result.ok ? { ...result, commentId: id } : result
@@ -187,7 +190,7 @@ async function ownedVersion(actor: VideoActor, draftId: string) {
   const version = draft && (await db.select({ number: videoDraft.versionNumber }).from(videoDraft).where(eq(videoDraft.id, draft.id)).get())
   return version?.number ? draft : undefined
 }
-const pastEnd = (draft: { durationMs: number | null }, timeMs: number | null) =>
+export const pastEnd = (draft: { durationMs: number | null }, timeMs: number | null) =>
   timeMs !== null && draft.durationMs !== null && timeMs > draft.durationMs ? ({ ok: false, error: 'past_end', durationMs: draft.durationMs } as const) : undefined
 
 export const listVideoCommentsInput = videoIdInput.extend({
