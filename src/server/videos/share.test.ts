@@ -413,7 +413,7 @@ describe('asking for access', () => {
     must(await ask(priya, link, { message: 'See <b>https://evil.com</b>' }))
     expect(emails[0].subject).not.toMatch(/evil\.com|\n/)
     expect(emails[0].html).not.toMatch(/evil\.com|<b>/)
-    expect(emails[0].html.match(/href=/g)).toHaveLength(1)
+    expect(emails[0].html.match(/href=/g)).toHaveLength(2)
   })
 
   it('is answered by adding them, which emails them even if they were invited before', async () => {

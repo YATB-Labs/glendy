@@ -105,7 +105,7 @@ or in their AI chat, where the agent then calls `send_video_comment_replies`.
 ## Emails about replies
 
 A guest gets an email when someone in the team answers in a thread they wrote in, with a reply for everyone. What a guest
-writes goes to the team, as a [notification](notifications.md) that each person can turn off.
+writes goes to the team, as a [notification](notifications.md) that each person can turn off for this video.
 
 - `emailReplies` runs with the five-minute cron. It sends once the oldest reply that a guest hasn't been told of is five
   minutes old, so many answers make one email for each guest and video, and a reply deleted right away makes none.
@@ -123,7 +123,7 @@ writes goes to the team, as a [notification](notifications.md) that each person 
 ## The Share window
 
 **Share** on the video's page: add people by email, see who has access, choose the access level, copy the link, and set
-when it turns off, downloads and earlier versions. The last day counts until its end where the creator is. **Can view** or
+when it turns off, downloads and earlier versions. **Email me when** has the switches of the person's own emails about this video. The last day counts until its end where the creator is. **Can view** or
 **Can comment** is a choice for the people being added, for each person on the list, and for anyone with the link. It
 starts as **Can comment**, and **Allow** gives that too.
 

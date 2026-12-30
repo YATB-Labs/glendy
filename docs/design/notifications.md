@@ -43,8 +43,9 @@ What people typed is shown as their words: no link is made of a web address in i
 ## A new type
 
 1. Its entry in `NOTIFICATIONS`, and its row in `notification_type` with a migration.
-2. `recordEvent` in the operation.
-3. Its `tell`, in the feature's own folder and listed in `src/server/notifications/tell.ts`.
+2. Its switch, where people see the thing it is about, and its label in `src/i18n/locales/en`.
+3. `recordEvent` in the operation.
+4. Its `tell`, in the feature's own folder and listed in `src/server/notifications/tell.ts`.
 
 ## Operations
 
@@ -55,4 +56,7 @@ In `src/server/notifications/settings.ts`, for any member of the team, about the
 | `getNotificationSettings`: the types that the person hears about the video, and whether each is on | `get_notification_settings` |
 | `setNotificationEmail` | `set_notification_email` |
 
-They use no MCP calls, and MCP analytics record only their outcome.
+For videos the switches are in the Share window (`EmailMe` in `src/components/video-share.tsx`), and every email has a link that opens
+it. There is no page with the emails of all videos.
+
+The MCP tools use no MCP calls, and MCP analytics record only their outcome.

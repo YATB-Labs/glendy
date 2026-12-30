@@ -10,6 +10,9 @@ import { authorName } from './comments'
 
 type About = { subjectId: string; itemIds: string[] }
 
+/** The Share window, which also has the switches of these emails. */
+const sharePath = (videoId: string) => `/videos/${videoId}?share=1`
+
 /** What guests wrote on a video, with their words as they are now. */
 export async function tellGuestComments({ subjectId: videoId, itemIds }: About): Promise<Told | null> {
   const root = alias(videoComment, 'root')
@@ -43,6 +46,7 @@ export async function tellGuestComments({ subjectId: videoId, itemIds }: About):
     entries,
     action: 'Open the video',
     path: `/videos/${videoId}${rows.every((row) => row.version === version) ? `?v=${version}` : ''}`,
+    settingsPath: sharePath(videoId),
   }
 }
 
@@ -56,7 +60,8 @@ export async function tellAccessRequests({ subjectId: videoId, itemIds }: About)
     headline: `${one ? `${name} asks` : `${requests.length} people ask`} to see “${about.title}”`,
     entries: requests.map((request) => ({ who: request.name, address: request.email, words: request.message })),
     action: one ? 'Review request' : 'Review requests',
-    path: `/videos/${videoId}?share=1`,
+    path: sharePath(videoId),
+    settingsPath: sharePath(videoId),
     note: one ? `We checked that this address is theirs. If you don't know ${name}, you can ignore this email.` : "We checked that these addresses are theirs. If you don't know them, you can ignore this email.",
   }
 }
