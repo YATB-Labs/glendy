@@ -510,6 +510,26 @@ try {
       (await question.getByLabel('Your reply').inputValue()) === 'Legal wants it longer.' && (await question.getByRole('combobox', { name: 'Who can see it' }).innerText()).trim() === 'Team only',
       'a reply for the team is still for the team after its form was closed',
     )
+    const reopen = async () => {
+      await question.getByRole('button', { name: 'Reply', exact: true }).click()
+      await question.getByRole('button', { name: 'Reply', exact: true }).click()
+    }
+    await question.getByLabel('Your reply').fill('')
+    await reopen()
+    const chosen = async () => (await question.getByRole('combobox', { name: 'Who can see it' }).innerText()).trim()
+    expect((await chosen()) === 'Everyone', 'the choice goes with the words it was for')
+    const setAccess = async (access: string) => {
+      await page.getByRole('button', { name: 'Share', exact: true }).click()
+      await pickOption(share, 'Link access', access)
+      await page.waitForTimeout(500)
+      await button('Close').click()
+    }
+    await setAccess('Team only')
+    await question.getByRole('combobox', { name: 'Who can see it' }).waitFor({ state: 'detached' })
+    await question.getByLabel('Your reply').fill('Legal wants it longer.')
+    await setAccess('Anyone')
+    await question.getByRole('combobox', { name: 'Who can see it' }).waitFor()
+    expect((await chosen()) === 'Team only', 'what is written while only the team sees the thread stays for the team when the video is shared again')
     await question.getByRole('button', { name: 'Send reply' }).click()
     await question.getByText('Legal wants it longer.').waitFor()
     await question.getByRole('button', { name: 'Reply' }).click()

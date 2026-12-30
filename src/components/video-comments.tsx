@@ -59,7 +59,7 @@ function Audience({ teamOnly, emailsGuests = false, onChange }: { teamOnly: bool
 }
 
 /** What isn't posted yet, by the draft or thread it's for: a finished upload shows the new version in place of its form. */
-const unsent = new Map<string, { text?: string; requestId?: string; teamOnly?: boolean }>()
+const unsent = new Map<string, { text: string; requestId: string; teamOnly?: boolean }>()
 
 /** What came of sending it. Without a `message` it says to check the connection, and with null it says nothing. */
 export type Sent = { ok: boolean; message?: string | null }
@@ -74,11 +74,12 @@ function useSend(to: string, send: (body: string, requestId: string) => Promise<
   const [text, showText] = useState(() => unsent.get(to)?.text ?? '')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  function setText(value: string) {
+  function setText(value: string, teamOnly?: boolean) {
     const requestId = crypto.randomUUID()
     setRequestId(requestId)
     showText(value)
-    unsent.set(to, { ...unsent.get(to), text: value, requestId })
+    if (value.trim()) unsent.set(to, { text: value, requestId, teamOnly })
+    else unsent.delete(to)
   }
   async function submit() {
     setSending(true)
@@ -520,12 +521,20 @@ export function ReplyForm({
   onSaved: () => Promise<void>
 }) {
   const { t } = useI18n()
-  // Kept with the words, which would otherwise come back as words for everyone.
+  // Kept with the words, which would otherwise come back as words for everyone. Those typed while only the team sees the
+  // thread stay with the team when others can see it again.
   const [teamOnly, setTeamOnly] = useState(() => unsent.get(commentId)?.teamOnly ?? false)
   const { text, setText, sending, error, submit, ready } = useSend(commentId, (body, requestId) => send({ commentId, body, teamOnly: !shared || teamOnly, requestId }), onSaved)
-  function choose(teamOnly: boolean) {
-    setTeamOnly(teamOnly)
-    unsent.set(commentId, { ...unsent.get(commentId), teamOnly })
+  function write(value: string) {
+    const forTeam = !shared || teamOnly
+    setTeamOnly(forTeam)
+    setText(value, forTeam)
+  }
+  // With the same id, because the words may have been saved already, and only their answer lost.
+  function choose(forTeam: boolean) {
+    setTeamOnly(forTeam)
+    const kept = unsent.get(commentId)
+    if (kept) unsent.set(commentId, { ...kept, teamOnly: forTeam })
   }
   return (
     <form
@@ -535,7 +544,7 @@ export function ReplyForm({
         void submit()
       }}
     >
-      <textarea name="reply" dir="auto" rows={2} maxLength={5000} autoFocus aria-label={t('videos.yourReply')} value={text} readOnly={sending} onChange={(e) => setText(e.target.value)} className={TEXTAREA} />
+      <textarea name="reply" dir="auto" rows={2} maxLength={5000} autoFocus aria-label={t('videos.yourReply')} value={text} readOnly={sending} onChange={(e) => write(e.target.value)} className={TEXTAREA} />
       <FormError message={error} />
       <div className="flex items-center gap-2">
         {shared && <Audience teamOnly={teamOnly} emailsGuests={toGuest} onChange={choose} />}
