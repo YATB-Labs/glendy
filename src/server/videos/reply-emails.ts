@@ -16,6 +16,8 @@ const MINUTE = 60_000
 const DAY_MS = 24 * 60 * MINUTE
 /** How long the first of a guest's replies waits for others. */
 const WAIT_MS = 5 * MINUTE
+/** The most emails one run sends. Each takes about 10 queries, and D1 allows a Worker 1,000 a run. The others go with the next. */
+const MAX_A_RUN = 50
 const STOP_PURPOSE = 'video-reply-emails-stop'
 const YEAR_S = 365 * 86_400
 
@@ -58,6 +60,9 @@ async function untold(now: number) {
         eq(videoComment.teamOnly, false),
         eq(videoComment.fromGuest, false),
         isNull(videoComment.agent),
+        // Closed to every guest, so they must not take the places of those who can open theirs.
+        ne(videoShare.access, 'team'),
+        or(isNull(videoShare.offAt), gt(videoShare.offAt, new Date(now))),
         notExists(told),
         notExists(stopped),
         or(isNull(videoShare.replacedAt), exists(added), exists(wroteSince)),
@@ -71,7 +76,7 @@ type Untold = Awaited<ReturnType<typeof untold>>[number]
 export async function emailReplies(now = Date.now()) {
   const guests = new Map<string, Untold[]>()
   for (const row of await untold(now)) guests.set(`${row.videoId}/${row.userId}`, [...(guests.get(`${row.videoId}/${row.userId}`) ?? []), row])
-  const due = [...guests.values()].filter(([first]) => first.repliedAt.getTime() <= now - WAIT_MS)
+  const due = [...guests.values()].filter(([first]) => first.repliedAt.getTime() <= now - WAIT_MS).slice(0, MAX_A_RUN)
   // Side by side, so that a slow or failed one holds up nobody else.
   await Promise.all(due.map((rows) => emailGuest(rows).catch((error) => console.error('Reply email failed', { error: String(error) }))))
 }

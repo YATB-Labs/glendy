@@ -198,6 +198,20 @@ describe('the email about a reply', () => {
     expect(emails[0].text).toContain('Answer 9.\n\nAnd 110 more.')
   })
 
+  it('goes to 50 guests a run, and to the others with the next', async () => {
+    asked()
+    for (let i = 0; i < 59; i++) {
+      sql(`INSERT INTO user (id, name, email, email_verified) VALUES ('g${i}', 'G', 'g${i}@guest.co', 1)`)
+      write(`g${i}`, `g${i}`, 30, { parent: 'q', guest: true })
+    }
+    answered()
+    await sweep()
+    expect(emails).toHaveLength(50)
+    await sweep(5)
+    expect(new Set(to()).size).toBe(60)
+    expect(emails).toHaveLength(60)
+  })
+
   it('says how to answer only to someone who can', async () => {
     asked()
     answered()
