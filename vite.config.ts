@@ -57,6 +57,8 @@ export default defineConfig(({ command }) => ({
         return {
           secrets: { required: OPTIONAL_SECRETS },
           ...(Object.keys(vars).length ? { vars } : {}),
+          // Changelog (and other) verify on hosts without Docker: skip the media ffmpeg image.
+          ...(process.env.GLENDY_DISABLE_CONTAINERS === '1' ? { dev: { enable_containers: false } } : {}),
         }
       },
     }),

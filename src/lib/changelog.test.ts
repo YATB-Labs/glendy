@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { isExternal, parseBody, parseRelease, videoEmbed, type Span } from './changelog'
+import {
+  changelogImageR2Key,
+  changelogImageRef,
+  changelogImageSrc,
+  isExternal,
+  parseBody,
+  parseRelease,
+  rewriteChangelogImageUrls,
+  videoEmbed,
+  type Span,
+} from './changelog'
 import { siteConfig } from './site'
 
 const file = (fields: string, body = '- one') => `---\n${fields}\n---\n${body}\n`
@@ -35,6 +45,24 @@ describe('parseRelease', () => {
     expect(() => parseRelease('2026-12-19-x.md', file(FIELDS.replace('Editor', 'Billing')))).toThrow(/category/)
     expect(() => parseRelease('2026-12-19-x.md', file(FIELDS.replace('summary: short.', '')))).toThrow(/summary/)
     expect(() => parseRelease('notes.md', file(FIELDS))).toThrow(/yyyy-mm-dd/)
+  })
+})
+
+describe('changelog image URLs', () => {
+  it('maps public and draft prefixes to the same relative key', () => {
+    expect(changelogImageRef('/site/changelog/v1-6/a.webp')).toEqual({ relative: 'v1-6/a.webp' })
+    expect(changelogImageRef('/changelog-draft-media/v1-6/a.webp')).toEqual({ relative: 'v1-6/a.webp' })
+    expect(changelogImageRef('/site/founder/x.jpg')).toBeNull()
+    expect(changelogImageSrc('v1-6/a.webp', true)).toBe('/changelog-draft-media/v1-6/a.webp')
+    expect(changelogImageR2Key('v1-6/a.webp', true)).toBe('changelog-drafts/v1-6/a.webp')
+    expect(changelogImageR2Key('v1-6/a.webp', false)).toBe('site/changelog/v1-6/a.webp')
+  })
+
+  it('rewrites public image URLs to the draft prefix and back, without touching other paths', () => {
+    const body = '![a](/site/changelog/v1-6/a.webp =10x10)\n\nsee /site/founder/x.jpg'
+    const draft = rewriteChangelogImageUrls(body, true)
+    expect(draft).toBe('![a](/changelog-draft-media/v1-6/a.webp =10x10)\n\nsee /site/founder/x.jpg')
+    expect(rewriteChangelogImageUrls(draft, false)).toBe(body)
   })
 })
 

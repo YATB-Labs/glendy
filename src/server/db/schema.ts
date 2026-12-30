@@ -1878,6 +1878,7 @@ export const agentCallWeeklyAlert = sqliteTable(
 )
 
 // The public changelog and the app's What's new (src/server/changelog.ts), written by `npm run changelog:publish`.
+// `publishedAt` is null while the row is a staff-only draft. Existing rows were backfilled from `createdAt`.
 export const changelogEntry = sqliteTable('changelog_entry', {
   slug: text('slug').primaryKey(),
   title: text('title').notNull(),
@@ -1890,6 +1891,7 @@ export const changelogEntry = sqliteTable('changelog_entry', {
   prNumbers: text('pr_numbers', { mode: 'json' }).$type<number[]>().notNull(),
   inApp: integer('in_app', { mode: 'boolean' }).notNull(),
   body: text('body').notNull(),
+  publishedAt: integer('published_at', { mode: 'timestamp_ms' }).default(sql`(unixepoch() * 1000)`),
   ...timestamps,
 })
 

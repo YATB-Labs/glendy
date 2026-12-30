@@ -238,15 +238,33 @@ inApp: true
 ```
 
 ```sh
-npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md            # local D1 and R2
-npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md --remote   # production, live at once
+npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md --draft            # local staff-only draft
+npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md --draft --remote   # production draft
+npm run changelog:publish -- --release faster-exports                                         # publish that saved draft as stored
+npm run changelog:publish -- --release faster-exports --remote
+npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md                   # local, live at once
+npm run changelog:publish -- content/changelog/2026-12-22-faster-exports.md --remote          # production, live at once
 ```
+
+`--draft` writes the row with `published_at` null and puts images at `changelog-drafts/` in `glendy-media`, served only to internal staff at `/changelog-draft-media/`. It refuses to overwrite a live entry. `--release <slug>` copies those objects to `site/changelog/`, rewrites the stored body to `/site/changelog/` URLs, and sets `published_at` to now. What's new unread uses `published_at`, so a draft does not count as seen or unseen until that moment.
+
+Internal staff are the emails in the optional secret `INTERNAL_ADMIN_EMAILS` (comma-separated). Empty means nobody. This is not a brand admin: any customer can own a brand. Set it on the Worker (`npx wrangler secret put INTERNAL_ADMIN_EMAILS`) and locally in `.dev.vars`. Signed-in staff see labeled drafts on `/changelog` (English). Anonymous visitors, regular users, RSS, `/<lang>/changelog`, the sitemap, What's new, and `/site/` never see a draft or its images.
 
 `[label](url)` shows a link. The URL must start with `https://` or `http://`, or be a path on this site such as `/blog`, with no spaces or parentheses. Anything else stays text. For a bold link, put the `**` inside the label.
 
-A line of its own, `![alt](/site/changelog/v1-1/editor.webp =1600x1000)`, shows an image. The `=WIDTHxHEIGHT` size is optional and keeps the page from jumping as it loads. Images live in R2, not in this repository: put this one at `v1-1/editor.webp` beside the Markdown file, and the script uploads it to `site/changelog/v1-1/editor.webp` in `glendy-media` before it writes the entry. Browsers keep an image for a year, so give a changed image a new file name.
+A line of its own, `![alt](/site/changelog/v1-1/editor.webp =1600x1000)`, shows an image. The `=WIDTHxHEIGHT` size is optional and keeps the page from jumping as it loads. Images live in R2, not in this repository: put this one at `v1-1/editor.webp` beside the Markdown file. A live publish uploads it to `site/changelog/v1-1/editor.webp` in `glendy-media`. Browsers keep a public image for a year, so give a changed image a new file name.
 
 Publishing the same slug again updates the entry. `version` orders entries published on the same day, and only the launch entry (v1.0) shows it. The categories are `CATEGORIES` in `src/lib/changelog.ts`. `inApp: true` also shows the entry in What's new, with an unread dot. To remove an entry: `npx wrangler d1 execute DB --remote --config dist/server/wrangler.json --command "DELETE FROM changelog_entry WHERE slug = 'faster-exports'"`.
+
+When CLI credentials fail, the Cloudflare connector can do the same writes. Draft (do not put objects under `site/`):
+
+1. `R2 put` `glendy-media/changelog-drafts/<file>` (example: `changelog-drafts/v1-6/editor.webp`) with the image's content type.
+2. `INSERT INTO changelog_entry (slug, title, date, version, category, summary, short_video_url, long_video_url, pr_numbers, in_app, body, published_at, updated_at) VALUES ('…', '…', 'YYYY-MM-DD', 'v1.6', '["Editor"]', '…', NULL, NULL, '[]', 1, '…body with /changelog-draft-media/<file>…', NULL, unixepoch() * 1000) ON CONFLICT (slug) DO UPDATE SET title = excluded.title, date = excluded.date, version = excluded.version, category = excluded.category, summary = excluded.summary, short_video_url = excluded.short_video_url, long_video_url = excluded.long_video_url, pr_numbers = excluded.pr_numbers, in_app = excluded.in_app, body = excluded.body, updated_at = excluded.updated_at WHERE changelog_entry.published_at IS NULL;`
+
+Publish that draft:
+
+1. Copy each `changelog-drafts/<file>` object to `site/changelog/<file>`.
+2. `UPDATE changelog_entry SET body = replace(body, '/changelog-draft-media/', '/site/changelog/'), published_at = unixepoch() * 1000, updated_at = unixepoch() * 1000 WHERE slug = '…' AND published_at IS NULL;`
 
 Write entries in English. Their translations are in this repository, in `content/changelog/<slug>/<lang>.md`, and the localization workflow adds them after an entry is live (AGENTS.md, Languages). `/es/changelog` and the Spanish app's What's new show an entry in Spanish when it has one, and in English when it doesn't. The feed is English.
 

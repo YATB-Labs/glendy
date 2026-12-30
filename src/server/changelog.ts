@@ -1,13 +1,16 @@
 // The public changelog, read from D1. `npm run changelog:publish` writes it (scripts/publish-changelog.ts).
-import { and, eq, getTableColumns, gt, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { DEFAULT_LOCALE, LOCALE_CODES, type Locale } from '#/i18n/config'
 import { keepSizes } from '#/i18n/sizes'
 import { parseReleaseTranslation, type LocalizedRelease, type Release } from '#/lib/changelog'
 import { db } from '#/server/db/client'
 import { changelogEntry, profile } from '#/server/db/schema'
+import { isInternalAdminEmail } from '#/server/internal-admin'
 
 export const listReleasesInput = z.object({ inApp: z.boolean().optional(), limit: z.number().int().positive().optional(), lang: z.enum(LOCALE_CODES).default(DEFAULT_LOCALE) })
+
+export type PageRelease = LocalizedRelease & { draft?: true }
 
 // Built into the Worker, each loaded when a page in its language is. en.md is the English they were made from, for translators.
 const translations = import.meta.glob<string>(['/content/changelog/*/*.md', '!/content/changelog/*/en.md'], { query: '?raw', import: 'default' })
@@ -21,16 +24,29 @@ async function translate(release: Release, lang: Locale): Promise<LocalizedRelea
   return { ...release, title, summary, body, lang, langs }
 }
 
+function newestFirst<T extends { date: string; version: string }>(rows: T[], limit?: number) {
+  // Sorted here because SQL would put v0.9 above v0.10.
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || b.version.localeCompare(a.version, 'en', { numeric: true })).slice(0, limit)
+}
+
+async function loadRows(published: boolean, inApp: boolean | undefined, lang: Locale, limit?: number) {
+  const { createdAt: _c, updatedAt: _u, publishedAt: _p, ...fields } = getTableColumns(changelogEntry)
+  const status = published ? isNotNull(changelogEntry.publishedAt) : isNull(changelogEntry.publishedAt)
+  const rows = await db.select(fields).from(changelogEntry).where(inApp === undefined ? status : and(status, eq(changelogEntry.inApp, inApp)))
+  return Promise.all(newestFirst(rows, limit).map((row) => translate(row, lang)))
+}
+
 /** Published releases, newest first, each in `lang` or else in English. Public, so it takes no actor. */
 export async function listReleases({ inApp, limit, lang = DEFAULT_LOCALE }: z.input<typeof listReleasesInput> = {}) {
-  const { createdAt, updatedAt, ...fields } = getTableColumns(changelogEntry)
-  const rows = await db
-    .select(fields)
-    .from(changelogEntry)
-    .where(inApp === undefined ? undefined : eq(changelogEntry.inApp, inApp))
-  // Sorted here because SQL would put v0.9 above v0.10.
-  const newest = rows.sort((a, b) => b.date.localeCompare(a.date) || b.version.localeCompare(a.version, 'en', { numeric: true })).slice(0, limit)
-  return Promise.all(newest.map((row) => translate(row, lang)))
+  return loadRows(true, inApp, lang, limit)
+}
+
+/** `/changelog` for a visitor: published entries, plus unlabeled-elsewhere drafts only for internal staff on English. */
+export async function listChangelogPage(actor: { email: string } | null, { inApp, lang = DEFAULT_LOCALE }: z.input<typeof listReleasesInput> = {}): Promise<PageRelease[]> {
+  const published = await listReleases({ inApp, lang })
+  if (!isInternalAdminEmail(actor?.email) || lang !== DEFAULT_LOCALE) return published
+  const drafts = (await loadRows(false, inApp, lang)).map((release): PageRelease => ({ ...release, draft: true }))
+  return newestFirst<PageRelease>([...drafts, ...published])
 }
 
 export const whatsNewInput = listReleasesInput.pick({ lang: true })
@@ -44,19 +60,19 @@ export async function getWhatsNew(actor: { userId: string }, { lang }: z.input<t
     .select({ slug: changelogEntry.slug })
     .from(changelogEntry)
     .innerJoin(profile, eq(profile.userId, actor.userId))
-    .where(and(eq(changelogEntry.slug, releases[0].slug), gt(changelogEntry.createdAt, sql`coalesce(${profile.whatsNewSeenAt}, ${profile.onboardingCompletedAt})`)))
+    .where(and(eq(changelogEntry.slug, releases[0].slug), gt(changelogEntry.publishedAt, sql`coalesce(${profile.whatsNewSeenAt}, ${profile.onboardingCompletedAt})`)))
   return { releases, unread: rows.length > 0 }
 }
 
 export const markWhatsNewSeenInput = z.object({ slug: z.string() })
 
 export async function markWhatsNewSeen(actor: { userId: string }, { slug }: z.infer<typeof markWhatsNewSeenInput>) {
-  const [entry] = await db.select({ createdAt: changelogEntry.createdAt }).from(changelogEntry).where(eq(changelogEntry.slug, slug))
-  if (!entry) return { ok: false as const, error: 'not_found' as const }
+  const [entry] = await db.select({ publishedAt: changelogEntry.publishedAt }).from(changelogEntry).where(eq(changelogEntry.slug, slug))
+  if (!entry?.publishedAt) return { ok: false as const, error: 'not_found' as const }
   // The entry's publish time, not now: a release published after the page loaded stays unread.
   await db
     .update(profile)
-    .set({ whatsNewSeenAt: entry.createdAt })
-    .where(and(eq(profile.userId, actor.userId), or(isNull(profile.whatsNewSeenAt), lt(profile.whatsNewSeenAt, entry.createdAt))))
+    .set({ whatsNewSeenAt: entry.publishedAt })
+    .where(and(eq(profile.userId, actor.userId), or(isNull(profile.whatsNewSeenAt), lt(profile.whatsNewSeenAt, entry.publishedAt))))
   return { ok: true as const }
 }

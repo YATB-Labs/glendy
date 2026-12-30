@@ -8,8 +8,9 @@ vi.mock('#/server/db/client', () => ({
     return harness.current.db
   },
 }))
+vi.mock('cloudflare:workers', () => ({ env: { INTERNAL_ADMIN_EMAILS: 'staff@glendy.test' } }))
 
-const { getWhatsNew, listReleases, markWhatsNewSeen } = await import('./changelog')
+const { getWhatsNew, listChangelogPage, listReleases, markWhatsNewSeen } = await import('./changelog')
 const { Route } = await import('#/routes/changelog_.rss[.]xml')
 
 describe('listReleases', () => {
@@ -57,8 +58,8 @@ describe('listReleases in a language', () => {
 describe('What’s new', () => {
   const publish = (slug: string, at: number, inApp = 1) =>
     harness.current.sqlite.exec(`
-      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body, created_at) VALUES
-        ('${slug}', 't', '2026-12-01', 'v1.${at}', '["Editor"]', 's', '[]', ${inApp}, 'b', ${at});
+      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body, created_at, published_at) VALUES
+        ('${slug}', 't', '2026-12-01', 'v1.${at}', '["Editor"]', 's', '[]', ${inApp}, 'b', ${at}, ${at});
     `)
   const onboard = (userId: string, at: number) =>
     harness.current.sqlite.exec(`
@@ -107,6 +108,49 @@ describe('What’s new', () => {
 
   it('refuses a release that does not exist', async () => {
     expect(await mark('ada', 'gone')).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('ignores drafts until they are published, then counts from publish time, not created_at', async () => {
+    harness.current.sqlite.exec(`
+      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body, created_at, published_at) VALUES
+        ('drafty', 't', '2026-12-01', 'v9.1', '["Editor"]', 's', '[]', 1, 'b', 500, NULL);
+    `)
+    expect(await unread('ada')).toBe(false)
+    expect((await getWhatsNew({ userId: 'ada' }, {})).releases.map((r) => r.slug)).toEqual([])
+    expect(await mark('ada', 'drafty')).toEqual({ ok: false, error: 'not_found' })
+    harness.current.sqlite.exec(`UPDATE changelog_entry SET published_at = 4000 WHERE slug = 'drafty'`)
+    expect(await unread('ada')).toBe(true)
+  })
+})
+
+describe('listChangelogPage drafts', () => {
+  const insert = (slug: string, published: boolean) =>
+    harness.current.sqlite.exec(`
+      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body, published_at) VALUES
+        ('${slug}', '${slug}', '2026-12-01', 'v8.${slug === 'live' ? 1 : 2}', '["Editor"]', 's', '[]', 1, '![x](/changelog-draft-media/x.webp)', ${published ? 1 : 'NULL'});
+    `)
+
+  beforeEach(() => {
+    harness.current = migratedDrizzle()
+    insert('live', true)
+    insert('secret', false)
+  })
+
+  it('hides drafts from the public list, the page, localized pages, and a customer email', async () => {
+    expect((await listReleases()).map((r) => r.slug)).toEqual(['live'])
+    expect((await listChangelogPage(null, {})).map((r) => r.slug)).toEqual(['live'])
+    expect((await listChangelogPage({ email: 'owner@brand.test' }, {})).map((r) => r.slug)).toEqual(['live'])
+    expect((await listChangelogPage({ email: 'staff@glendy.test' }, { lang: 'es' })).map((r) => r.slug)).toEqual(['live'])
+    const feed = await (await (Route.options.server!.handlers as { GET: () => Promise<Response> }).GET()).text()
+    expect(feed).toContain('live')
+    expect(feed).not.toContain('secret')
+  })
+
+  it('shows labeled drafts on English /changelog only for an internal admin', async () => {
+    expect((await listChangelogPage({ email: 'staff@glendy.test' }, {})).map((r) => [r.slug, r.draft])).toEqual([
+      ['secret', true],
+      ['live', undefined],
+    ])
   })
 })
 

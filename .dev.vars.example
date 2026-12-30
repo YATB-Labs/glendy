@@ -58,6 +58,9 @@ COMMENT_AUTO_REPLY_ENABLED=true
 # Video projects (the /videos pages), still being built. Off by default; "true" turns them on for every user. Leave it out
 # of production, where the PostHog flag `video-editing` decides who sees them.
 # VIDEO_EDITING_ENABLED=true
+# Comma-separated emails of this deployment's operators. They can preview unpublished changelog drafts on /changelog.
+# Leave empty so nobody can. Never commit real addresses. Set the Worker secret the same way in production.
+INTERNAL_ADMIN_EMAILS=
 # Meta's webhook verification (GET /api/webhooks/instagram): the value you type as the callback's verify token in the
 # Meta app. Any value locally. Deliveries are signed with META_APP_SECRET; the fake Meta server signs with it too.
 META_WEBHOOK_VERIFY_TOKEN=fake-webhook-verify-token

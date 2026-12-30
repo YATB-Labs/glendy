@@ -7,6 +7,28 @@ export const CATEGORIES = ['MCP & Agents', 'Editor', 'Publishing', 'Performance'
 export type Category = (typeof CATEGORIES)[number]
 /** Only this release shows its version; later ones keep theirs to order releases of the same day. */
 export const LAUNCH_VERSION = 'v1.0'
+/** Public images on /changelog, stored under `site/changelog/` in the media bucket. */
+export const CHANGELOG_PUBLIC_IMAGE_PREFIX = '/site/changelog/'
+/** Staff-only draft images. The R2 key is `changelog-drafts/`, not under `site/`. */
+export const CHANGELOG_DRAFT_IMAGE_PREFIX = '/changelog-draft-media/'
+export const CHANGELOG_PUBLIC_R2_PREFIX = 'site/changelog/'
+export const CHANGELOG_DRAFT_R2_PREFIX = 'changelog-drafts/'
+
+export function changelogImageRef(src: string): { relative: string } | null {
+  if (src.startsWith(CHANGELOG_PUBLIC_IMAGE_PREFIX)) return { relative: src.slice(CHANGELOG_PUBLIC_IMAGE_PREFIX.length) }
+  if (src.startsWith(CHANGELOG_DRAFT_IMAGE_PREFIX)) return { relative: src.slice(CHANGELOG_DRAFT_IMAGE_PREFIX.length) }
+  return null
+}
+
+export const changelogImageSrc = (relative: string, draft: boolean) => `${draft ? CHANGELOG_DRAFT_IMAGE_PREFIX : CHANGELOG_PUBLIC_IMAGE_PREFIX}${relative}`
+export const changelogImageR2Key = (relative: string, draft: boolean) => `${draft ? CHANGELOG_DRAFT_R2_PREFIX : CHANGELOG_PUBLIC_R2_PREFIX}${relative}`
+
+/** Draft rows store draft image URLs; publishing rewrites them to the public prefix. */
+export function rewriteChangelogImageUrls(body: string, draft: boolean) {
+  const from = draft ? CHANGELOG_PUBLIC_IMAGE_PREFIX : CHANGELOG_DRAFT_IMAGE_PREFIX
+  const to = draft ? CHANGELOG_DRAFT_IMAGE_PREFIX : CHANGELOG_PUBLIC_IMAGE_PREFIX
+  return body.replaceAll(from, to)
+}
 
 const frontmatter = z.object({
   title: z.string().min(1),
