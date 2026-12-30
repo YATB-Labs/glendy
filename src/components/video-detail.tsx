@@ -34,10 +34,13 @@ type Draft = VideoDraftView & OnDisk
 type Version = Draft & { versionNumber: number }
 type Asset = VideoAssetView & OnDisk
 
-/** Reloads what the Videos pages show, whichever is open when an upload ends, and leaves the rest of the app alone. */
+/**
+ * Reloads what the Videos pages show, whichever is open when an upload ends, and leaves the rest of the app alone. With
+ * `sync` it waits until the new data shows. Otherwise what was just saved shows its old words for a moment.
+ */
 function useRefresh() {
   const router = useRouter()
-  return useCallback(() => router.invalidate({ filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) }), [router])
+  return useCallback((sync = false) => router.invalidate({ sync, filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) }), [router])
 }
 
 type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; thumbnails?: VideoThumbnails[]; version?: number; tab?: Tab; now: number; review?: boolean; shared: boolean; requestCount?: number; sharing?: VideoSharing | null }
@@ -59,7 +62,7 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
   const [wide, setWide] = useState(false)
   const [picked, setPicked] = useState<Tab>(initialTab)
   const { draft: upload } = useVideoUploads(video.id)
-  const replies = useWaitingReplies(video.id, refresh)
+  const replies = useWaitingReplies(video.id, () => refresh(true))
   /** The replies in the window, by id: all that wait, or the one being edited. */
   const [reviewing, setReviewing] = useState<string[]>([])
   // One still uploading, or left unfinished, has no version to show.
