@@ -13,16 +13,16 @@ const gets = (...args: Parameters<typeof whatAccountGets>) => {
 // The board's "what each platform gets" table: one row per set of files, one column per platform.
 describe('what each platform gets', () => {
   it.each([
-    ['one photo', [photo()], 'photo', 'photo', 'photo_post'],
-    ['2 to 20 photos', photos(6), 'carousel', 'multi_photo', 'photo_post'],
-    ['21 to 35 photos', photos(28), '✕ too_many_files', '✕ too_many_files', 'photo_post'],
-    ['36 photos', photos(36), '✕ too_many_files', '✕ too_many_files', '✕ too_many_files'],
-    ['one video', [video(161_000)], 'reel', '✕ video_too_long', 'video'],
-    ['one 30-second video', [video()], 'reel', 'reel', 'video'],
-    ['photos and videos', [photo(), video(), photo(), video()], 'carousel', '✕ unsupported_media', '✕ unsupported_media'],
-    ['2 or more videos', [video(), video(), video()], 'carousel', '✕ unsupported_media', '✕ unsupported_media'],
-  ])('%s', (_, media, instagram, facebook, tiktok) => {
-    expect([gets('instagram', media), gets('facebook', media), gets('tiktok', media)]).toEqual([instagram, facebook, tiktok])
+    ['one photo', [photo()], 'photo', 'photo', 'photo_post', '✕ unsupported_media'],
+    ['2 to 20 photos', photos(6), 'carousel', 'multi_photo', 'photo_post', '✕ unsupported_media'],
+    ['21 to 35 photos', photos(28), '✕ too_many_files', '✕ too_many_files', 'photo_post', '✕ unsupported_media'],
+    ['36 photos', photos(36), '✕ too_many_files', '✕ too_many_files', '✕ too_many_files', '✕ unsupported_media'],
+    ['one video', [video(161_000)], 'reel', '✕ video_too_long', 'video', 'short'],
+    ['one 30-second video', [video()], 'reel', 'reel', 'video', 'short'],
+    ['photos and videos', [photo(), video(), photo(), video()], 'carousel', '✕ unsupported_media', '✕ unsupported_media', '✕ unsupported_media'],
+    ['2 or more videos', [video(), video(), video()], 'carousel', '✕ unsupported_media', '✕ unsupported_media', '✕ unsupported_media'],
+  ])('%s', (_, media, instagram, facebook, tiktok, youtube) => {
+    expect([gets('instagram', media), gets('facebook', media), gets('tiktok', media), gets('youtube', media)]).toEqual([instagram, facebook, tiktok, youtube])
   })
 })
 
@@ -45,6 +45,12 @@ describe('file limits', () => {
     ['TikTok: a 1080x1920 photo', 'tiktok', [photo(1080, 1920)], 'photo_post'],
     ['TikTok: a 1920x1080 photo', 'tiktok', [photo(1920, 1080)], 'photo_post'],
     ['TikTok: a photo over 1080p', 'tiktok', [photo(1440, 1800)], '✕ photo_too_large'],
+    ['TikTok: a video over 4 GB', 'tiktok', [video(30_000, 4 * 1024 ** 3 + 1)], '✕ file_too_large'],
+    ['YouTube: a 3-minute video', 'youtube', [video(180_000)], 'short'],
+    ['YouTube: a video over 3 minutes', 'youtube', [video(180_001)], '✕ video_too_long'],
+    ['YouTube: a square video', 'youtube', [{ ...video(), height: 1080 }], 'short'],
+    ['YouTube: a landscape video', 'youtube', [{ ...video(), height: 1079 }], '✕ not_vertical'],
+    ['YouTube: a video of any size', 'youtube', [video(30_000, 200 * 1024 ** 3)], 'short'],
   ] as const)('%s', (_, platform, media, expected) => {
     expect(gets(platform, media)).toBe(expected)
   })
@@ -69,7 +75,17 @@ describe('captions', () => {
       gets('tiktok', [photo()], { caption: caption(4001) }),
     ]).toEqual(['photo', '✕ caption_too_long', '✕ caption_too_long', 'photo_post', '✕ caption_too_long'])
     expect(whatAccountGets('tiktok', [photo()])).toEqual({ ok: true, format: 'photo_post', captionMax: 4000 })
-    expect(LONGEST_CAPTION).toBe(4000)
+    expect(LONGEST_CAPTION).toBe(5000)
+  })
+
+  it("counts YouTube's in bytes, and refuses angle brackets there only", () => {
+    const youtube = (caption: string) => gets('youtube', [video()], { caption })
+    expect([youtube('é'.repeat(2500)), youtube('é'.repeat(2501)), youtube('I <3 this'), gets('tiktok', [video()], { caption: 'I <3 this' })]).toEqual([
+      'short',
+      '✕ caption_too_long',
+      '✕ angle_brackets',
+      'video',
+    ])
   })
 })
 

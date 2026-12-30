@@ -1,17 +1,23 @@
+import { createHash } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { env } from 'cloudflare:workers'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { startFakeYoutube, type FAKE_YOUTUBE_CHANNELS } from '../../../scripts/fake-youtube'
+import { startFakeYoutube, type FAKE_YOUTUBE_CHANNELS, type FakeYoutubeVideo } from '../../../scripts/fake-youtube'
 import {
   durationMs,
   YOUTUBE_ANALYTICS_SCOPE,
   YOUTUBE_READ_SCOPE,
+  YOUTUBE_UPLOAD_SCOPE,
   youtubeAuthorizeUrl,
   youtubeExchangeCode,
   youtubeListPosts,
   youtubeProfile,
   youtubeRefresh,
   youtubeRevoke,
+  youtubeSetThumbnail,
+  youtubeStartUpload,
+  youtubeUploadUntil,
+  youtubeVideoStatus,
 } from './youtube'
 
 const server = await startFakeYoutube(0)
@@ -145,6 +151,59 @@ describe('youtubeListPosts', () => {
   ])('maps %i %s to %s', async (status, reason, kind) => {
     refuseWith(status, reason)
     await expect(youtubeListPosts('t', null)).rejects.toMatchObject({ kind })
+  })
+})
+
+describe('uploading a video', () => {
+  const PART = 256 * 1024
+  const file = Buffer.from(Array.from({ length: PART * 2 + 10 }, (_, i) => i % 251))
+  const about = { sizeBytes: file.length, contentType: 'video/mp4' }
+  const video = { title: 'A Short', description: 'With words', privacyStatus: 'unlisted', madeForKids: false }
+  const token = () => tokenFor('dana', [...SCOPES, YOUTUBE_UPLOAD_SCOPE])
+  const from = (end: number) => vi.fn(async (offset: number) => new Uint8Array(file.subarray(offset, end)).buffer)
+  const stored = async (id: string) => ((await (await fetch(`${origin}/__fake/videos`)).json()) as FakeYoutubeVideo[]).find((v) => v.id === id)
+
+  it('sends the file in parts, goes on where Google has it, and never makes a second video', async () => {
+    const access = await token()
+    const session = await youtubeStartUpload(access, video, about)
+    expect(await youtubeUploadUntil(access, session, about, PART, from(PART))).toBeNull()
+    // The answer to the first part was lost: Google has it, so nothing is read or sent again.
+    const again = from(PART)
+    expect(await youtubeUploadUntil(access, session, about, PART, again)).toBeNull()
+    expect(again).not.toHaveBeenCalled()
+    const id = await youtubeUploadUntil(access, session, about, file.length, from(file.length))
+    // So was the answer to the last one.
+    expect(await youtubeUploadUntil(access, session, about, file.length, from(file.length))).toBe(id)
+    expect(await stored(id!)).toMatchObject({ ...video, parts: 2, sha256: createHash('sha256').update(file).digest('hex') })
+  })
+
+  it('reads the status until YouTube has processed it, and sets the thumbnail', async () => {
+    const access = await token()
+    const id = (await youtubeUploadUntil(access, await youtubeStartUpload(access, video, about), about, file.length, from(file.length)))!
+    expect([await youtubeVideoStatus(access, id), await youtubeVideoStatus(access, id)]).toMatchObject([{ uploadStatus: 'uploaded' }, { uploadStatus: 'processed' }])
+    expect(await youtubeVideoStatus(access, 'unknown')).toBeNull()
+    await youtubeSetThumbnail(access, id, new ArrayBuffer(7))
+    expect(await stored(id)).toMatchObject({ thumbnailBytes: 7 })
+  })
+
+  it('tries again when Google keeps less than it was sent', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 308, headers: { range: 'bytes=0-9' } }))
+    await expect(youtubeUploadUntil('t', `${origin}/upload`, about, PART, from(PART))).rejects.toMatchObject({ kind: 'transient' })
+  })
+
+  it("says nothing definite about an upload Google no longer knows, since it may have become a video", async () => {
+    refuseWith(404, 'notFound')
+    await expect(youtubeUploadUntil('t', `${origin}/upload`, about, PART, from(PART))).rejects.toHaveProperty('detail', { httpStatus: 404 })
+  })
+
+  it.each([
+    [403, 'insufficientPermissions', 'scope_missing'],
+    [403, 'quotaExceeded', 'rate_limited'],
+    [400, 'uploadLimitExceeded', 'rate_limited'],
+    [400, 'invalidTitle', 'bad_response'],
+  ])('maps %i %s to %s', async (status, reason, kind) => {
+    refuseWith(status, reason)
+    await expect(youtubeStartUpload('t', video, about)).rejects.toMatchObject({ kind, detail: { code: reason } })
   })
 })
 

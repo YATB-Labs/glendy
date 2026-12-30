@@ -51,10 +51,10 @@ export function restoreDevVarsAfterVerify() {
 
 /** `authUrl` serves the Worker on a port of its own: Better Auth and the MCP resource URL follow BETTER_AUTH_URL. `extra` turns on what the example leaves empty. */
 export function installFakeDevVarsForVerify(authUrl?: string, extra: Record<string, string> = {}) {
+  // First, so that a second call in one run keeps what the script changed in the fake file.
+  if (existsSync(DEV_VARS) && isFakeDevVars(parseEnv(readFileSync(DEV_VARS, 'utf8')) as Record<string, string | undefined>, authUrl, extra)) return
   if (existsSync(BACKUP)) restoreDevVarsAfterVerify()
   if (existsSync(DEV_VARS)) {
-    const current = parseEnv(readFileSync(DEV_VARS, 'utf8')) as Record<string, string | undefined>
-    if (isFakeDevVars(current, authUrl, extra)) return
     copyFileSync(DEV_VARS, BACKUP)
     chmodSync(BACKUP, 0o600)
   } else created = true

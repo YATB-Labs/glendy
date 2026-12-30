@@ -21,6 +21,7 @@ import {
   UPLOAD_ERROR,
   choicesFor,
   composerReducer,
+  coverAsJpeg,
   cropOf,
   emptyComposer,
   fromPost,
@@ -351,7 +352,7 @@ export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { bran
   const [coverFor, setCoverFor] = useState<string | null>(null)
   const coverChoice = coverFor === 'all' ? null : active.find((c) => c.target.accountId === coverFor)
   const showCover = video && videoSrc && (coverFor === 'all' || coverChoice) ? { src: videoSrc, durationMs: video.durationMs } : null
-  // The JPEG cut from each frame for Facebook, by video and moment, so a retried Post doesn't cut and upload again.
+  // The JPEG cut from each frame for Facebook and YouTube, by video and moment, so a retried Post doesn't cut and upload again.
   const frameJpegs = useRef(new Map<string, string>())
 
   function addFiles(files: File[]) {
@@ -385,11 +386,11 @@ export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { bran
       }
       const jpegs: Record<number, string> = {}
       for (const c of active) {
-        if (c.target.platform !== 'facebook' || c.cover?.kind !== 'frame' || !video || !videoSrc) continue
+        if (!coverAsJpeg(c.target.platform) || c.cover?.kind !== 'frame' || !video || !videoSrc) continue
         const { ms } = c.cover
         const cut = `${video.item.key}:${ms}`
         if (!frameJpegs.current.has(cut)) {
-          // A frame the browser can't cut leaves the Page on Meta's default cover.
+          // A frame the browser can't cut leaves the video on the platform's own cover.
           const jpeg = await frameJpeg(videoSrc, ms).catch(() => null)
           if (jpeg) {
             const meta = { fileName: `cover-${ms}.jpg`, contentType: 'image/jpeg' as const, durationMs: null, width: jpeg.width, height: jpeg.height }
@@ -475,7 +476,7 @@ export function ComposerDialog({ brandId, prefill, initialDay, onClose }: { bran
               }}
             />
           )}
-          {/* Hidden, not unmounted, under the cover step, so TikTok's forms keep their choices. */}
+          {/* Hidden, not unmounted, under the cover step, so TikTok's and YouTube's forms keep their choices. */}
           <div hidden={showCover !== null}>
             <h2 id="share-heading" className="text-xl font-semibold tracking-tight">
               {t('publishing.composerNewPost')}

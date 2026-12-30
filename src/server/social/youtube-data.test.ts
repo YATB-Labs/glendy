@@ -51,17 +51,51 @@ it("deletes a disconnected channel with its videos and files, and keeps one anot
   harness.current.sqlite.exec(`
     INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
       VALUES ('c-other', 'b2', 'shared', 'youtube', 'needs_reauth', '', 'u1', 0)`)
-  await forgetChannel('gone' as SocialAccountId)
-  await forgetChannel('shared' as SocialAccountId)
+  await forgetChannel('b1', 'gone' as SocialAccountId)
+  await forgetChannel('b1', 'shared' as SocialAccountId)
   expect(rows('social_account')).toEqual(['shared'])
   expect(rows('post')).toEqual(['shared-new', 'shared-old'])
   expect([...files].some((key) => key.startsWith('accounts/gone/'))).toBe(false)
   expect(files.size).toBe(3)
 })
 
+it('deletes the posts that went only to the channel, and keeps one that went to another account too', async () => {
+  account('gone', 'youtube', 'disconnected')
+  account('tt', 'tiktok', 'active')
+  harness.current.sqlite.exec(`
+    INSERT INTO publish_post (id, brand_id, source, caption, created_by_user_id) VALUES ('only', 'b1', 'upload', '', 'u1'), ('both', 'b1', 'upload', '', 'u1'), ('none', 'b1', 'upload', '', 'u1');
+    INSERT INTO publish_job (id, post_id, brand_id, social_account_id, platform, created_by_user_id, caption, settings, status) VALUES
+      ('j1', 'only', 'b1', 'gone', 'youtube', 'u1', '', '{}', 'scheduled'),
+      ('j2', 'both', 'b1', 'gone', 'youtube', 'u1', '', '{}', 'published'),
+      ('j3', 'both', 'b1', 'tt', 'tiktok', 'u1', '', '{}', 'published');
+  `)
+  await forgetChannel('b1', 'gone' as SocialAccountId)
+  expect([rows('publish_post'), rows('publish_job')]).toEqual([['both', 'none'], ['j3']])
+})
+
+it("deletes only the leaving brand's posts to a channel another brand still uses", async () => {
+  account('shared', 'youtube', 'disconnected')
+  account('tt', 'tiktok', 'active')
+  harness.current.sqlite.exec(`
+    INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+      VALUES ('c-other', 'b2', 'shared', 'youtube', 'active', '', 'u1', 0);
+    INSERT INTO publish_post (id, brand_id, source, caption, created_by_user_id) VALUES ('only', 'b1', 'upload', '', 'u1'), ('both', 'b1', 'upload', '', 'u1'), ('theirs', 'b2', 'upload', '', 'u1');
+    INSERT INTO publish_job (id, post_id, brand_id, social_account_id, platform, created_by_user_id, caption, settings, status) VALUES
+      ('j1', 'only', 'b1', 'shared', 'youtube', 'u1', '', '{}', 'scheduled'),
+      ('j2', 'both', 'b1', 'shared', 'youtube', 'u1', '', '{}', 'scheduled'),
+      ('j3', 'both', 'b1', 'tt', 'tiktok', 'u1', '', '{}', 'scheduled'),
+      ('j4', 'theirs', 'b2', 'shared', 'youtube', 'u1', '', '{}', 'scheduled');
+  `)
+  await forgetChannel('b1', 'shared' as SocialAccountId)
+  expect([rows('publish_post'), rows('publish_job')]).toEqual([['both', 'theirs'], ['j3', 'j4']])
+  // A brand that is connected keeps its posts, as after a reconnect during the disconnect.
+  await forgetChannel('b2', 'shared' as SocialAccountId)
+  expect(rows('publish_post')).toEqual(['both', 'theirs'])
+})
+
 it("never deletes another platform's account", async () => {
   account('tt', 'tiktok', 'disconnected', STALE)
-  await forgetChannel('tt' as SocialAccountId)
+  await forgetChannel('b1', 'tt' as SocialAccountId)
   await pruneYoutubeData(NOW)
   expect(rows('social_account')).toEqual(['tt'])
   expect(rows('post')).toEqual(['tt-new', 'tt-old'])

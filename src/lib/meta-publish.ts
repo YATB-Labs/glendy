@@ -11,8 +11,9 @@ export type Cover = z.infer<typeof cover>
 
 /** Instagram's reel cover photo: a JPEG of up to 8 MB. Facebook's video thumbnail: up to 10 MB.
  *  https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media#reels-specs
- *  https://developers.facebook.com/docs/graph-api/reference/video/thumbnails */
-export const COVER_MAX_BYTES = { instagram: 8 * 1024 ** 2, facebook: 10 * 1024 ** 2 } as const
+ *  https://developers.facebook.com/docs/graph-api/reference/video/thumbnails
+ *  YouTube's thumbnail: up to 50 MB. https://developers.google.com/youtube/v3/docs/thumbnails/set */
+export const COVER_MAX_BYTES = { instagram: 8 * 1024 ** 2, facebook: 10 * 1024 ** 2, youtube: 50 * 1024 ** 2 } as const
 
 /** A trial reel shows to non-followers first; `shareIfGood` has Instagram share it with followers if it does well. */
 export const trial = z.object({ shareIfGood: z.boolean() })

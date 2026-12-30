@@ -22,6 +22,7 @@ vi.mock('#/server/posthog', async (original) => ({
 }))
 
 const { completeConnect, connectOptions, connectStep, startConnect, startSync } = await import('./connect')
+const { availableCombos } = await import('./features')
 const { listAccounts, setFeature, startReconnect } = await import('./accounts')
 const { listPublishTargets } = await import('#/server/publish/jobs')
 
@@ -233,6 +234,10 @@ describe('the picker', () => {
 })
 
 describe('YouTube', () => {
+  it('always includes viewing, because a channel no sync refreshes is deleted after 30 days', () => {
+    expect(availableCombos('youtube', true)).toEqual([['view'], ['view', 'publish']])
+  })
+
   it('can be connected only by a user whose PostHog flag is on', async () => {
     Object.assign(env, { GOOGLE_CLIENT_ID: 'google', GOOGLE_CLIENT_SECRET: 'secret', YOUTUBE_CONNECT_ENABLED: 'false' })
     harness.current.sqlite.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b2', 'u2', 'Eve')`)

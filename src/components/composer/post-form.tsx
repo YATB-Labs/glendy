@@ -1,6 +1,6 @@
 // The form both the composer and the Share sheet's Post tab post with: a chip per account saying what it gets (or why
 // it can't, greyed), then Buffer-style tabs: All holds the shared caption, and each picked account can have its own
-// caption and, for TikTok, the settings its guidelines require. A single video also has a cover (shared on All, or an
+// caption and, for TikTok and YouTube, the settings they require. A single video also has a cover (shared on All, or an
 // account's own) and, on Instagram, a trial switch. It reads plain media facts, so it doesn't care whether the files are
 // uploads or a carousel's slides.
 import { useCallback, useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type ReactNode } from 'react'
@@ -12,6 +12,7 @@ import { rowStep } from '#/lib/direction'
 import { tiktokSettings } from '#/lib/tiktok-publish'
 import { NOTICE, PostNotices } from '#/components/publish-notice'
 import { LockGlyph, TiktokConsent, TiktokReviewBubble, TiktokSettingsForm } from '#/components/publish-tiktok'
+import { YoutubeConsent, YoutubeSettingsForm } from '#/components/publish-youtube'
 import { buttonClass, Field, FormError, SWITCH, TEXTAREA } from '#/components/ui'
 import { defaultScheduleAt, localTimeZoneShort } from '#/lib/calendar'
 import { clock } from '#/lib/format'
@@ -20,7 +21,7 @@ import { noticesFor, PLATFORM_RULES, type MediaFacts } from '#/lib/publish-rules
 import { getShareTargets } from '#/server/publish/functions'
 import type { PublishTarget } from '#/server/publish/jobs'
 import type { Platform } from '#/server/social/types'
-import { FORMAT_LABEL, parseSchedule, shownTab, type Choice, type ComposerAction, type ComposerState, type PostBlock } from './composer-state'
+import { FORMAT_LABEL, hasSettings, parseSchedule, shownTab, type Choice, type ComposerAction, type ComposerState, type PostBlock } from './composer-state'
 import { Avatar, LINK } from './post-progress'
 
 export type Targets = { at: 'loading' } | { at: 'ready'; targets: PublishTarget[] } | { at: 'failed' }
@@ -79,7 +80,7 @@ function reasonText(t: I18n['t'], platform: Platform, block: PostBlock, files: n
     case 'unsupported':
       return t(BLOCKED[block])
     case 'unsupported_media':
-      return t(platform === 'facebook' ? 'publishing.formFacebookPhotosOnly' : 'publishing.formTiktokOneVideo')
+      return t(platform === 'facebook' ? 'publishing.formFacebookPhotosOnly' : platform === 'youtube' ? 'publishing.formYoutubeOneVideo' : 'publishing.formTiktokOneVideo')
     case 'too_many_files': {
       const max = PLATFORM_RULES[platform].maxItems
       return t('publishing.formRemoveExtra', { max, extra: files - max })
@@ -89,7 +90,13 @@ function reasonText(t: I18n['t'], platform: Platform, block: PostBlock, files: n
   }
 }
 
-const NEEDS = { settings: 'publishing.formNeedsSettings', caption_too_long: 'publishing.formNeedsCaption' } as const satisfies Record<NonNullable<Choice['needs']>, PlainKey>
+/** The words beside an account that isn't ready to post. */
+const NEEDS = {
+  settings: 'publishing.formNeedsSettings',
+  caption_too_long: 'publishing.formNeedsCaption',
+  angle_brackets: 'publishing.formNeedsNoBrackets',
+} as const satisfies Record<NonNullable<Choice['needs']>, PlainKey>
+const needsText = (t: I18n['t'], { needs, target }: Choice) => t(needs === 'settings' && target.platform === 'youtube' ? 'publishing.formNeedsYoutubeSettings' : NEEDS[needs!])
 
 /** A single video's cover choices: the video to show a frame of, and the cover step to open for a tab. */
 export type ReelCover = { src: string; poster: string | null; onChoose: (tab: string) => void }
@@ -209,8 +216,8 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
   const active = choices.filter((c) => c.active)
   const notices = [...new Set(active.flatMap((c) => noticesFor(c.target.platform, c.format)))]
   const tab = shownTab(state, choices)
-  // TikTok's forms stay mounted while their accounts are picked, so a tab switch or a greyed spell keeps their choices.
-  const tiktoks = choices.filter((c) => c.target.platform === 'tiktok' && !c.target.blocked && !state.off.includes(c.target.accountId))
+  // The settings forms stay mounted while their accounts are picked, so a tab switch or a greyed spell keeps their choices.
+  const withSettings = choices.filter((c) => hasSettings(c.target.platform) && !c.target.blocked && !state.off.includes(c.target.accountId))
   return (
     <div>
       <div role="group" aria-label={t('publishing.formAccounts')} className="flex flex-wrap gap-2">
@@ -285,9 +292,9 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
         ) : (
           <AccountTab choice={active.find((c) => c.target.accountId === tab)!} dispatch={dispatch} reel={reel} captionDraft={captionDraft} />
         )}
-        {tiktoks.map((c) => (
+        {withSettings.map((c) => (
           <div key={c.target.accountId} hidden={tab !== c.target.accountId} className="mt-5 border-t border-zinc-100 pt-5">
-            <TiktokSlot brandId={brandId} target={c.target} media={media} dispatch={dispatch} />
+            <SettingsSlot brandId={brandId} target={c.target} media={media} dispatch={dispatch} />
           </div>
         ))}
       </div>
@@ -296,6 +303,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
       {active.some((c) => c.target.platform === 'tiktok') && (
         <TiktokConsent branded={active.some((c) => tiktokSettings.safeParse(c.settings).data?.brandedContent)} />
       )}
+      {active.some((c) => c.target.platform === 'youtube') && <YoutubeConsent />}
     </div>
   )
 }
@@ -455,7 +463,9 @@ function DraftCaptionButton({ drafting, disabled, hasText, onClick }: { drafting
 function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choice[]; state: ComposerState; dispatch: Dispatch<ComposerAction>; reel?: ReelCover; captionDraft?: CaptionDraftControl }) {
   const { t } = useI18n()
   const shared = active.filter((c) => !c.ownCaption)
-  const max = shared.length ? Math.min(...shared.map((c) => c.captionMax)) : 2200
+  // The account with the least room left sets the count.
+  const [tightest] = [...shared].sort((a, b) => a.captionMax - a.captionLength - (b.captionMax - b.captionLength))
+  const max = tightest?.captionMax ?? 2200
   const customized = active.filter((c) => c.customized).length
   const needing = active.filter((c) => c.needs)
   const drafting = captionDraft?.draftingTab === 'all'
@@ -486,7 +496,7 @@ function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choic
         }}
         className={`mt-1.5 resize-y ${TEXTAREA}`}
       />
-      {counter(state.caption.length, max)}
+      {counter(tightest?.captionLength ?? state.caption.length, max)}
       {error && (
         <div className="mt-2">
           <FormError message={error} />
@@ -508,7 +518,7 @@ function AllTab({ active, state, dispatch, reel, captionDraft }: { active: Choic
               className="inline-flex h-6 cursor-pointer items-center rounded-full bg-amber-100 px-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-brand-500"
             >
               <span>
-                <bdi>{targetName(c.target, t('publishing.account'))}</bdi> · {t(NEEDS[c.needs!])}
+                <bdi>{targetName(c.target, t('publishing.account'))}</bdi> · {needsText(t, c)}
               </span>
             </button>
           ))}
@@ -560,7 +570,7 @@ function AccountTab({ choice, dispatch, reel, captionDraft }: { choice: Choice; 
         }}
         className={`mt-1.5 resize-y ${TEXTAREA} ${choice.ownCaption ? '' : 'bg-zinc-50 text-zinc-500'}`}
       />
-      {counter(choice.caption.length, choice.captionMax)}
+      {counter(choice.captionLength, choice.captionMax)}
       {error && (
         <div className="mt-2">
           <FormError message={error} />
@@ -614,9 +624,10 @@ function Switch({ label, hint, checked, onChange }: { label: string; hint?: stri
   )
 }
 
-/** One TikTok account's settings form, which reports them into the composer's state. */
-function TiktokSlot({ brandId, target, media, dispatch }: { brandId: string; target: PublishTarget; media: readonly MediaFacts[]; dispatch: Dispatch<ComposerAction> }) {
+/** One TikTok or YouTube account's settings form, which reports them into the composer's state. */
+function SettingsSlot({ brandId, target, media, dispatch }: { brandId: string; target: PublishTarget; media: readonly MediaFacts[]; dispatch: Dispatch<ComposerAction> }) {
   const onChange = useCallback((settings: unknown | null) => dispatch({ type: 'settings', accountId: target.accountId, settings }), [dispatch, target.accountId])
+  if (target.platform === 'youtube') return <YoutubeSettingsForm onChange={onChange} />
   const first = media[0]
   const file = first ? { kind: first.kind, durationMs: media.length === 1 ? first.durationMs : null } : null
   return <TiktokSettingsForm brandId={brandId} target={target} media={file} onChange={onChange} />

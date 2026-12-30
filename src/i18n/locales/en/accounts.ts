@@ -35,7 +35,8 @@ export default {
   sheetChangeAccess: 'Change access',
   sheetChooseAccess: 'Reconnect: choose access',
   sheetConfirm: `Disconnect {account}? ${siteConfig.name} stops syncing it and its posts leave your Posts page. They're tucked away if you ever reconnect.`,
-  sheetConfirmYoutube: `Disconnect {account}? ${siteConfig.name} stops syncing it and deletes the videos and analytics it imported.`,
+  // For YouTube.
+  sheetConfirmForget: `Disconnect {account}? ${siteConfig.name} stops syncing it, cancels its scheduled posts, and deletes its posts, imported videos and analytics here. Videos on YouTube stay.`,
   sheetKeep: 'Keep it',
   disconnect: 'Disconnect',
   disconnecting: 'Disconnecting…',
@@ -53,6 +54,7 @@ export default {
   featureViewDetail: 'Your profile, posts and analytics.',
   featurePublish: 'Publish posts',
   featurePublishDetail: 'Post the videos and photos you upload here.',
+  featurePublishShortsDetail: 'Post the Shorts you upload here.',
   featureReplies: 'Manage comments',
   featureRepliesDetail: 'Auto-reply to comments with a reply and a private message.',
   pickerTitle: `What can ${siteConfig.name} do?`,
@@ -90,4 +92,5 @@ export default {
   postingOffTiktok: `Posting is off: TikTok didn't allow it. Reconnect and leave posting on to publish from ${siteConfig.name}.`,
   postingOffInstagram: `Posting is off: Instagram didn't allow it. Reconnect and allow publishing to post from ${siteConfig.name}.`,
   postingOffFacebook: `Posting is off: Facebook didn't allow it. Reconnect and allow publishing to post from ${siteConfig.name}.`,
+  postingOffYoutube: `Posting is off: YouTube didn't allow it. Reconnect and allow it to post from ${siteConfig.name}.`,
 } as const
