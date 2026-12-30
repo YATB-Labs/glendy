@@ -16,21 +16,26 @@ type Video = { id: string; title: string }
 type Settings = Omit<Parameters<typeof updateVideoSharingFn>[0]['data'], 'videoId'>
 type Added = Awaited<ReturnType<typeof addVideoPeopleFn>>
 
+/** What the page around the window shows of the sharing. */
+const pageOf = ({ access, requests }: VideoSharing) => ({ shared: access !== 'team', requestCount: requests.length })
+
 /**
- * `requestCount` is how many ask for access, and `onRefresh` reads it again. Without a version to share (`ready`), the button
+ * `shared` and `requestCount`, how many ask for access, are what the page around the window shows, and `onRefresh` reads them again. Without a version to share (`ready`), the button
  * is there only for them. `opened` starts with the window open: the sharing, or null when it didn't load.
  */
-export function ShareVideo({ video, ready, requestCount, opened, onRefresh, onClose }: { video: Video; ready: boolean; requestCount: number; opened?: VideoSharing | null; onRefresh: () => Promise<void>; onClose: () => void }) {
+export function ShareVideo({ video, ready, shared, requestCount, opened, onRefresh, onClose }: { video: Video; ready: boolean; shared: boolean; requestCount: number; opened?: VideoSharing | null; onRefresh: () => Promise<void>; onClose: () => void }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(opened !== undefined)
   const [sharing, setSharing] = useState<VideoSharing | null>(opened ?? null)
   const [failed, setFailed] = useState(opened === null)
   const count = open && sharing ? sharing.requests.length : requestCount
 
-  /** The page around the window counts the requests too, so it reads them again when the window knows better. */
+  /** The page reads them again when the window knows better, or changes them: another answer may still be on its way to it. */
   function show(now: VideoSharing) {
     setSharing(now)
-    if (now.requests.length !== requestCount) void onRefresh()
+    const is = pageOf(now)
+    const was = [{ shared, requestCount }, ...(sharing ? [pageOf(sharing)] : [])]
+    if (was.some((seen) => seen.shared !== is.shared || seen.requestCount !== is.requestCount)) void onRefresh()
   }
 
   /** What it is now: someone else in the team may have changed it since it was last open. */

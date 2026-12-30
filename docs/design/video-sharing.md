@@ -32,6 +32,7 @@ Each video has one link and one access level. A video that nobody has shared is 
 
 The title, the brand's name, and the newest cut whose file is here. With `showEarlierVersions`, the cuts before it too.
 Never the assets, the file names, the description, the change notes, or anything a version still uploading would tell.
+Of the comments, those written for everyone (see [Comments](#comments)).
 
 A guest's request for a file names the link, `/api/video-files/draft/<id>?link=<token>`, and passes the same check again,
 so a change of access counts from the next request, and nothing is kept in the browser. A guest never gets the signed URLs
@@ -45,6 +46,17 @@ they can watch.
 link. Its own address goes to nobody: no referrer, no cache, no frames. Someone without access enters their email and the
 code, and sees the video if it is shared with them, or can ask for access. A member of the team sees what guests see, with a bar that says who
 can open the link, and turns it back on when it is off.
+
+## Comments
+
+- A comment is for the team only unless its author chooses **Everyone** as they write it, and so is each reply. A reply in
+  a team-only thread is always team only, so the comment that starts a thread decides who can be in it at most.
+- What an agent writes over MCP, or the holder of a review key on the review page, is always team only.
+- The choice and the "Team only" label show only while the link is for more people than the team (`shared` in `getVideo`).
+- The page behind the link shows the comments for everyone on each version whose file is here, also one that the link
+  doesn't open, whose time is then plain text. Resolved ones stay in the list. Attached files are left out.
+- Each names its author by their profile, or as "Team member" when the only name we have is an email address.
+- Deleting a user deletes their comments, with every reply in the threads they started.
 
 ## The Share window
 
@@ -100,12 +112,14 @@ are closed, someone new can watch but not confirm an email.
   bytes), `access`, `link_role`, `off_at`, `allow_download`, `show_earlier_versions`.
 - `video_share_person`: `video_id` and `email` (the key, lower case), `role`, `invited_by_user_id`, `emailed_at`.
 - `video_access_request`: `video_id` and `user_id` (the key), `message`, `declined_at`.
+- `video_comment.team_only`, true unless its author chose everyone.
 - `video_invite_email`: `sent_by_user_id`, `email`, `created_at`, one row an email, for the daily limits. A sender's rows
   older than a day go when they send again.
 
 The token is saved as it is, not as a hash, because the team copies the link again and again. It is its own table, so that
 reading a video never reads its link. The link is `/watch?link=<token>`: analytics drops queries from every URL. The
-sharing tools' arguments and answers stay out of MCP analytics too.
+sharing tools' arguments and answers stay out of MCP analytics too, and so do those of the comment tools and of
+`request_video_review`, whose answer holds a key.
 
 ## Operations
 
