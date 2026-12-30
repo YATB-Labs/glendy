@@ -83,7 +83,7 @@ in `webhooks.ts`, for owners and admins.
 | `setNotificationWebhook`: one type, on or off | `set_notification_webhook` |
 | `deleteNotificationWebhook` | `delete_notification_webhook` |
 
-The web app has them at `/notifications`, from the account menu and from every email. `?brand=` picks the team and makes it the one
+The web app has them at `/notifications`, with the webhooks for owners and admins, from the account menu and from every email. `?brand=` picks the team and makes it the one
 the app shows. Someone with nothing to choose has no menu entry, and the page isn't found.
 
 The MCP tools use no MCP calls, and MCP analytics record only their outcome.

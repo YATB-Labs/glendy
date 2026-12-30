@@ -9,6 +9,7 @@ paths:
   - 'src/server/notifications/**'
   - 'src/lib/notifications.ts'
   - 'src/routes/_app/notifications.tsx'
+  - 'src/components/notification-webhooks.tsx'
   - 'src/server/mcp/notification-tools.ts'
   - 'src/routes/_app/videos*'
   - 'src/routes/review.videos*'
