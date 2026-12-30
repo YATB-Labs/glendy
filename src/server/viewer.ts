@@ -1,15 +1,13 @@
 import { env } from 'cloudflare:workers'
 import { createServerFn } from '@tanstack/react-start'
-import { getRequestHeaders } from '@tanstack/react-start/server'
-import { APIError } from 'better-auth/api'
-import { z } from 'zod'
 import type { Viewer } from '#/lib/access'
-import { auth, googleEnabled, MIN_PASSWORD_LENGTH } from './auth'
+import { googleEnabled } from './auth'
 import { onboardingStatus } from './onboarding-progress'
-import { requireVerifiedUser, verifiedUser } from './session'
+import { verifiedUser } from './session'
 
 async function loadViewer(): Promise<Viewer> {
-  const user = await verifiedUser()
+  // Fresh, so a session that a new password ended is signed out on its next page, not when its cookie cache runs out.
+  const user = await verifiedUser({ fresh: true })
   if (!user) return { status: 'anonymous' }
   const status = await onboardingStatus({ userId: user.id })
   if (status.finished) return { status: 'ready', agentConnected: status.agentConnected, userId: user.id, email: user.email, displayName: status.displayName }
@@ -26,17 +24,3 @@ export const getPublicConfig = createServerFn({ method: 'GET' }).handler(() => (
   turnstileSiteKey: env.TURNSTILE_SITE_KEY,
   googleEnabled,
 }))
-
-/** Attaches a password to the just-verified account. Accounts that already have one keep it. */
-export const setInitialPassword = createServerFn({ method: 'POST' })
-  .validator(z.object({ password: z.string().min(MIN_PASSWORD_LENGTH).max(128) }))
-  .handler(async ({ data }) => {
-    await requireVerifiedUser()
-    try {
-      await auth.api.setPassword({ body: { newPassword: data.password }, headers: getRequestHeaders() })
-      return { passwordSet: true }
-    } catch (error) {
-      if (error instanceof APIError && error.body?.code === 'PASSWORD_ALREADY_SET') return { passwordSet: false }
-      throw error
-    }
-  })

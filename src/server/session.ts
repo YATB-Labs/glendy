@@ -1,17 +1,19 @@
 import { getCookie, getRequestHeaders } from '@tanstack/react-start/server'
 import { ExpectedError } from '#/server/expected-error'
 import { auth } from './auth'
+import type { SessionActor } from './password'
 
 /**
  * The signed-in user from raw request headers, or null. Used by Worker handlers outside TanStack Start's
  * AsyncLocalStorage context (such as WebSocket upgrades).
  */
 export async function verifiedUserFromHeaders(headers: Headers, { fresh = false } = {}) {
-  const session = await auth.api.getSession({
-    headers,
-    query: { disableCookieCache: fresh },
-  })
-  return session?.user.emailVerified ? session.user : null
+  return (await verifiedSession(headers, fresh))?.user ?? null
+}
+
+async function verifiedSession(headers: Headers, fresh: boolean) {
+  const found = await auth.api.getSession({ headers, query: { disableCookieCache: fresh } })
+  return found?.user.emailVerified ? found : null
 }
 
 /**
@@ -33,6 +35,13 @@ export async function requireVerifiedUser() {
   const user = await verifiedUser({ fresh: true })
   if (!user) throw new ExpectedError('Not signed in')
   return user
+}
+
+/** The signed-in user and their session, for operations on the account itself. */
+export async function sessionActor(): Promise<SessionActor> {
+  const found = await verifiedSession(getRequestHeaders(), true)
+  if (!found) throw new ExpectedError('Not signed in')
+  return { userId: found.user.id, sessionId: found.session.id, signedInAt: found.session.createdAt }
 }
 
 /** Holds the id of the brand the web app shows. Operations check the user is in it, so it can hold anything. */

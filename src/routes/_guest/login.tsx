@@ -99,7 +99,12 @@ function PasswordForm({ next }: { next?: string }) {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <Field label={t('auth.email')} name="email" type="email" autoComplete="email" required />
-      <Field label={t('auth.password')} name="password" type="password" autoComplete="current-password" required />
+      <div className="space-y-2">
+        <Field label={t('auth.password')} name="password" type="password" autoComplete="current-password" required />
+        <Link to="/forgot-password" className="block text-end text-sm font-medium text-brand-600 hover:text-brand-700">
+          {t('auth.forgotPassword')}
+        </Link>
+      </div>
       {turnstile.widget}
       <FormError message={error} />
       <Button type="submit" disabled={pending || !turnstile.token}>

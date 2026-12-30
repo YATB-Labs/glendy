@@ -17,7 +17,8 @@ import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3150'}`
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-installFakeDevVarsForVerify(BASE)
+// No AI server answers here. The usual port may belong to another verify run's fake one, and then `describe` never fails.
+installFakeDevVarsForVerify(BASE, { AI_GATEWAY_BASE_URL: 'http://localhost:1' })
 const stateDir = (process.env.VERIFY_STATE ??= freshState(Date.now()))
 
 const receiver = await startReceiver()
@@ -105,9 +106,9 @@ try {
   expect(leaks.length === 0, 'the query and fragment are in no event', leaks)
   // A server function's bad input, sent from the page the way its client stub would: vite dev serves the module.
   const refused = await page.evaluate(async () => {
-    const viewer = '/src/server/viewer.ts'
-    const { setInitialPassword } = (await import(/* @vite-ignore */ viewer)) as { setInitialPassword: (a: { data: { password: string } }) => Promise<unknown> }
-    return setInitialPassword({ data: { password: 'pw-verify' } }).then(() => false, () => true)
+    const passwords = '/src/server/password-functions.ts'
+    const { saveFirstPassword } = (await import(/* @vite-ignore */ passwords)) as { saveFirstPassword: (a: { data: { newPassword: string } }) => Promise<unknown> }
+    return saveFirstPassword({ data: { newPassword: 'pw-verify' } }).then(() => false, () => true)
   })
   await new Promise((r) => setTimeout(r, 1500))
   expect(refused && serverExceptions().length === 0, 'bad input to a server function is refused without an $exception')
@@ -157,7 +158,7 @@ try {
     return { status: res.status, answer: res.ok ? ((await res.json()) as { result: { structuredContent: Record<string, unknown> } }).result.structuredContent : null }
   }
   const brandId = d1Rows(`SELECT id FROM brand WHERE owner_user_id = '${userId}'`)[0].id
-  // Starts the library analysis Workflow with no AI server running: `describe` fails, is retried after 10, 20 and 40 seconds,
+  // Starts the library analysis Workflow with no AI server to reach: `describe` fails, is retried after 10, 20 and 40 seconds,
   // then gives up. The other checks run meanwhile.
   const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
   const analyses = `${BASE}/cdn-cgi/local/explorer/api/workflows/glendy-asset-analyze/instances`
