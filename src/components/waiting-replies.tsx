@@ -40,7 +40,7 @@ type Kept = { words: Record<string, string | undefined>; error: PlainKey | null 
 const NOTHING: Kept = { words: {}, error: null }
 const isWritten = ([, text]: [string, string | undefined]) => text !== undefined && text.trim() !== ''
 
-export function useWaitingReplies(videoId: string, onChange: () => Promise<void>) {
+export function useWaitingReplies(videoId: string, comments: VideoCommentThread[], onChange: () => Promise<void>) {
   const [{ words, error }, setKept] = useState(NOTHING)
   /** The same, for a write that runs later than the render it began in. */
   const kept = useRef(NOTHING)
@@ -104,8 +104,11 @@ export function useWaitingReplies(videoId: string, onChange: () => Promise<void>
     const ids = batch.map((reply) => reply.commentId)
     setLeaving((others) => [...others, ...ids])
     return inOrder(async () => {
-      // One's own reply, sent since these were read, is no news in the thread.
-      const newest = (id: string): string => (sentAfter.current.has(id) ? newest(sentAfter.current.get(id)!) : id)
+      // One's own reply, sent since these were read, is no news in the thread, unless it was deleted again.
+      const newest = (id: string): string => {
+        const next = sentAfter.current.get(id)
+        return next && comments.some(({ replies }) => replies.some((reply) => reply.id === next)) ? newest(next) : id
+      }
       const replies = batch.map((reply) => ({ ...reply, lastCommentId: newest(reply.lastCommentId) }))
       const result = await sendVideoRepliesFn({ data: { videoId, replies } }).catch(() => null)
       if (result?.ok) for (const { commentId, lastCommentId } of replies) sentAfter.current.set(lastCommentId, commentId)

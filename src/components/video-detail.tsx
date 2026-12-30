@@ -61,7 +61,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
   const [wide, setWide] = useState(false)
   const [picked, setPicked] = useState<Tab>('comments')
   const { draft: upload } = useVideoUploads(video.id)
-  const replies = useWaitingReplies(video.id, () => refresh(true))
+  const replies = useWaitingReplies(video.id, comments, () => refresh(true))
   /** The replies in the window: all that wait, or the one being edited. */
   const [reviewing, setReviewing] = useState<Waiting[]>([])
   // One still uploading, or left unfinished, has no version to show.
