@@ -417,7 +417,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
 
     // One verb per kind of call: reads are get_ (one, by id) or list_ (many, filtered); writes are create_, update_,
     // delete_; anything else is a named action. A new tool picks from these, or this list grows on purpose.
-    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import', 'sync', 'set', 'verify', 'add', 'reply', 'edit', 'resolve', 'invite', 'resend', 'revoke', 'change', 'transfer', 'accept', 'decline'])
+    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import', 'sync', 'set', 'verify', 'add', 'reply', 'edit', 'resolve', 'invite', 'resend', 'revoke', 'change', 'transfer', 'accept', 'decline', 'replace'])
     for (const name of mcpNames) expect(VERBS.has(name.split('_')[0]), name).toBe(true)
 
     // update_carousel advertises exactly the ops it accepts, and its description names each of them.
@@ -1207,6 +1207,11 @@ describe('video project MCP tools', () => {
     'create_video_comment_reply',
     'set_video_comment_resolved',
     'delete_video_comment',
+    'get_video_sharing',
+    'update_video_sharing',
+    'replace_video_link',
+    'add_video_people',
+    'remove_video_person',
   ]
 
   it('exist only for a user with the video-editing flag, which opens no other flagged tool', async () => {

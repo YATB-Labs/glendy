@@ -4,13 +4,16 @@ import { POSTER_MAX_BYTES } from '#/server/publish/media'
 import { isSameOrigin, verifiedUser } from '#/server/session'
 import { saveDraftPoster, serveDraftPoster } from '#/server/videos/files'
 import { reviewKeyActor } from '#/server/videos/review'
+import { serveSharedDraft } from '#/server/videos/share'
 
-// A draft's poster frame: PUT by the browser that uploads the draft, GET by its owner, a review key for its video, or a signed URL.
+// A draft's poster frame: PUT by the browser that uploads the draft, GET by its owner, a review key for its video, a signed URL, or whoever its video's `?link=` lets in.
 export const Route = createFileRoute('/api/video-files/draft/$draftId/poster')({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
         const user = await verifiedUser()
+        const link = new URL(request.url).searchParams.get('link')
+        if (link) return serveSharedDraft(user && { userId: user.id }, link, params.draftId, request, 'poster')
         const reader = (await reviewKeyActor(request.headers.get(REVIEW_KEY_HEADER))) ?? (user && { userId: user.id })
         return serveDraftPoster(reader, params.draftId, request)
       },
