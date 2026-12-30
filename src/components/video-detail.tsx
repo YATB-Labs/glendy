@@ -1,7 +1,7 @@
 // One video project: a version of the cut in the player, with its comments, the project's files and the versions as tabs in a
 // panel beside it. In the wide view the player takes the full width and the panel goes underneath.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { WhenConnected } from '#/components/agent-handoff'
 import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
 import { VIEWER_BUTTON } from '#/components/full-screen-viewer'
@@ -11,6 +11,7 @@ import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
 import { uploadAssets, uploadDraft, useVideoUploads, type VideoUploads } from '#/components/video-upload'
 import { AddressWithAi, CommentForm, VideoComments, type MomentIn } from '#/components/video-comments'
 import { VideoPlayer } from '#/components/video-player'
+import { Thumbnails } from '#/components/video-thumbnails'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
@@ -21,9 +22,9 @@ import { ago, clock, fileSize } from '#/lib/format'
 import { videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
 import { deleteAssetFn } from '#/server/videos/functions'
 import type { VideoCommentThread } from '#/server/videos/comments'
-import type { VideoAssetView, VideoDraftView } from '#/server/videos/videos'
+import type { VideoAssetView, VideoDraftView, VideoThumbnails } from '#/server/videos/videos'
 
-type Video = { id: string; title: string; description: string | null }
+type Video = { id: string; brandId: string; title: string; description: string | null }
 /** Set on a file that plays from the reader's own computer and isn't uploaded yet (getVideoReview). */
 type OnDisk = { onDisk?: boolean }
 type Draft = VideoDraftView & OnDisk
@@ -33,17 +34,17 @@ type Asset = VideoAssetView & OnDisk
 /** Reloads what the Videos pages show, whichever is open when an upload ends, and leaves the rest of the app alone. */
 function useRefresh() {
   const router = useRouter()
-  return () => router.invalidate({ filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) })
+  return useCallback(() => router.invalidate({ filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) }), [router])
 }
 
-type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; version?: number; now: number; review?: boolean }
-type Tab = 'comments' | 'files' | 'versions'
-const TAB = { comments: 'videos.comments', files: 'videos.assets', versions: 'videos.versions' } as const satisfies Record<Tab, PlainKey>
+type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; thumbnails?: VideoThumbnails[]; version?: number; tab?: Tab; now: number; review?: boolean }
+type Tab = 'comments' | 'files' | 'versions' | 'thumbnails'
+const TAB = { comments: 'videos.comments', files: 'videos.assets', versions: 'videos.versions', thumbnails: 'videos.thumbnails' } as const satisfies Record<Tab, PlainKey>
 /** The page's column. In the wide view the player leaves it for the full width. */
 const COLUMN = 'mx-auto w-full max-w-7xl px-4'
 
 /** `review` leaves only what a review key may do: watch, download and comment. */
-export function VideoDetail({ video, assets, drafts, comments, version, now, review = false }: Props) {
+export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], version, tab: initialTab = 'comments', now, review = false }: Props) {
   const { t } = useI18n()
   const refresh = useRefresh()
   const navigate = useNavigate()
@@ -53,7 +54,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
   const [adding, setAdding] = useState(false)
   const [prompting, setPrompting] = useState(false)
   const [wide, setWide] = useState(false)
-  const [picked, setPicked] = useState<Tab>('comments')
+  const [picked, setPicked] = useState<Tab>(initialTab)
   const { draft: upload } = useVideoUploads(video.id)
   // One still uploading, or left unfinished, has no version to show.
   const versions = drafts.filter((d): d is Version => d.versionNumber !== null)
@@ -62,9 +63,9 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
   const open = threads.filter((thread) => !thread.resolvedAt)
   const earlier = comments.filter((c) => shown && !c.resolvedAt && (c.versionNumber ?? 0) < shown.versionNumber)
   const files = !(review && assets.length === 0)
-  const tabs = [...(shown ? (['comments'] as const) : []), ...(files ? (['files'] as const) : []), ...(shown ? (['versions'] as const) : [])]
+  const tabs = [...(shown ? (['comments'] as const) : []), ...(files ? (['files'] as const) : []), ...(shown ? (['versions'] as const) : []), ...(review ? [] : (['thumbnails'] as const))]
   const tab = tabs.includes(picked) ? picked : tabs[0]
-  const counts = { comments: open.length, files: assets.length, versions: versions.length }
+  const counts = { comments: open.length, files: assets.length, versions: versions.length, thumbnails: thumbnails.reduce((sum, board) => sum + board.slides.length, 0) }
 
   function show(ms: number) {
     if (!player.current) return
@@ -190,6 +191,7 @@ export function VideoDetail({ video, assets, drafts, comments, version, now, rev
                 />
               )}
               {tab === 'versions' && <Versions versions={versions} shown={shown} now={now} />}
+              {tab === 'thumbnails' && <Thumbnails video={video} boards={thumbnails} onChange={refresh} />}
             </div>
           </div>
         )}
@@ -226,7 +228,7 @@ function Tabs({ tabs, tab, counts, onTab }: { tabs: Tab[]; tab: Tab; counts: Rec
   const { t, locale } = useI18n()
   if (tabs.length === 1) return <p className="text-lg font-semibold tracking-tight">{t(TAB[tab])}</p>
   return (
-    <div role="tablist" className="flex w-full max-w-md flex-none gap-1 rounded-full bg-zinc-100 p-1">
+    <div role="tablist" className="flex w-full max-w-md flex-none gap-1 overflow-x-auto rounded-full bg-zinc-100 p-1 [scrollbar-width:none]">
       {tabs.map((id, at) => (
         <button
           key={id}
@@ -244,7 +246,7 @@ function Tabs({ tabs, tab, counts, onTab }: { tabs: Tab[]; tab: Tab; counts: Rec
             onTab(other)
             document.getElementById(`video-tab-${other}`)?.focus()
           }}
-          className="h-11 min-w-0 flex-auto cursor-pointer truncate rounded-full px-3 text-sm font-medium text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm sm:h-9"
+          className="h-11 flex-[1_0_auto] cursor-pointer rounded-full px-2 text-[13px] font-medium whitespace-nowrap text-zinc-600 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 aria-selected:bg-white aria-selected:text-zinc-900 aria-selected:shadow-sm sm:h-9"
         >
           {t(TAB[id])}
           {counts[id] > 0 && (

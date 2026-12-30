@@ -6,7 +6,7 @@ import { env } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { baseName } from '#/lib/format'
-import { MEDIA_TYPES } from '#/lib/publish'
+import { AGENT_VIDEO_MAX_BYTES } from '#/lib/publish'
 import { videoFilePath, type VideoFileRef } from '#/lib/videos'
 import { db } from '#/server/db/client'
 import { videoAsset, videoDraft } from '#/server/db/schema'
@@ -41,7 +41,7 @@ const PART_PURPOSE = 'glendy video file part put v1'
 /** Names the object too, which is new for another file in the same place: a command still sending the old one stops there. */
 const signedText = (file: { type: VideoFileRef['type']; id: string; objectKey: string }) => `${file.type}/${file.id}/${file.objectKey}`
 /** The media container downloads a whole video to its own disk, which holds a published one's size. */
-const MAX_READ_BYTES = MEDIA_TYPES.video.maxBytes
+const MAX_READ_BYTES = AGENT_VIDEO_MAX_BYTES
 
 const localPath = z.string().trim().min(1).max(1024).describe('The local path of the file, or its name. uploadCommand uses it as the path to upload.')
 

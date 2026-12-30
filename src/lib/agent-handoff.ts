@@ -116,7 +116,37 @@ Use the ${name} tools:
 6. request_video_draft_upload adds the cut as a version for me to review. Say what is in it in changeNote. Send the edit's project files with request_video_asset_upload too, also unzipped.
 7. request_video_review with the cut and the files you sent, and open its page, so I can watch and comment while they upload.
 Run the uploads in the background, and call finalize_video_upload as each one ends.
-When the uploads are done, send me the url again.`
+When the uploads are done, send me the url again.
+Once I approve the cut, ask me if I want a thumbnail or cover photo. Make one only if I say yes: ask which shape, then create_video_thumbnail makes its board and says how to go on.`
+}
+
+/** New thumbnails for a video, on a board of their own. The app starts nothing. A second paste finds the same board, since `requestId` names it. */
+export function thumbnailPrompt(p: { video: { id: string; title: string }; requestId: string; aspect: Aspect; style: Handoff['style'] }): string {
+  return `Make a thumbnail for my video “${oneLine(p.video.title, 120)}” in ${name}, ${look(p.style, 'video')}
+
+Use the ${name} tools:
+1. get_video ${JSON.stringify({ videoId: p.video.id })}, then look through its newest draft. If the file isn't on this computer, get_video_file_url gives a link to download it. If there is no draft yet, use the raw footage, or ask me what the video is about.
+2. create_video_thumbnail ${JSON.stringify({ videoId: p.video.id, aspect: p.aspect, requestId: p.requestId })}, with a short title added that says what these thumbnails are. It makes a blank board and answers with its url.
+3. Show me the board before you design, so I can watch you work. If you can open a browser, open the url there. If you can't, send me the url as a link now. Then go on without waiting for my answer.
+4. Cut a few sharp stills from the video and upload them with request_media_upload and finalize_media_upload. list_uploads finds my other photos.
+5. create_frame with three different ideas in one call. Few words, big type, readable on a phone.
+6. get_frame each one and fix any text that overflows.
+7. Show me your ideas, ask which I want to keep, and wait for my answer. I can keep several.
+8. update_carousel to put the ones I keep on the video: slide.link each with swap false at toIndex 0, 1, 2…, then slide.remove the empty slide that was already there.
+When you're done, send me the url again.`
+}
+
+/** Has the agent change a video's thumbnails, or add to them, on the board they are on. It asks what to do itself. */
+export function editThumbnailsPrompt(video: { title: string }, board: { carouselId: string; title: string }): string {
+  return `Work on “${oneLine(board.title, 120)}” with me, a board of thumbnails for my video “${oneLine(video.title, 120)}” in ${name}.
+
+Use the ${name} tools:
+1. get_carousel ${JSON.stringify({ carouselId: board.carouselId })}. Each slide in the Final Carousel is one thumbnail of the video. If you can open a browser, open its url there, so I can watch you work.
+2. Ask me what I want to change or add, unless I already told you, and wait for my answer.
+3. To change a thumbnail, use update_frame. For new ideas, use create_frame with all of them in one call. list_uploads finds my photos.
+4. get_frame each one you made or changed and fix any text that overflows.
+5. Show me the new ideas, ask which I want to keep, and wait for my answer. I can keep several.
+6. update_carousel to add the ones I keep: slide.link each with swap false after the thumbnails already there, then slide.remove the empty slide if there is one.`
 }
 
 /** Has the agent address the review comments on a video and answer each with proof. */
@@ -150,6 +180,7 @@ When we edit:
 - Edit on this computer, starting from the newest draft. If there is no draft yet, make the first cut from the assets, and ask me for footage if there are none. Watch each new cut to check it.
 - request_video_draft_upload adds a cut as the next version. Say what changed in changeNote. Send new raw media and new or changed project files with request_video_asset_upload too, each file on its own. Don't zip files unless I ask.
 - request_video_review with the new cut, and open its page, so I can watch it before it is uploaded.
+- If I ask for a thumbnail or cover photo, ask which shape, unless I said. create_video_thumbnail makes a board for it and says how to go on.
 - When a cut addresses a comment, say so with create_video_comment_reply. Don't resolve or delete my comments.
 - Run the uploads in the background, and call finalize_video_upload as each one ends.`
 }

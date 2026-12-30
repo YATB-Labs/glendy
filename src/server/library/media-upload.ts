@@ -16,7 +16,7 @@ import { startAnalysis } from './analysis'
 import { brandAssetRow, MAX_BRAND_ASSET_BYTES } from './assets'
 import { signUntil, verifyUntil } from '#/server/signing'
 import { baseName, shellQuote } from '#/lib/format'
-import { MEDIA_TYPES } from '#/lib/publish'
+import { AGENT_VIDEO_MAX_BYTES, MEDIA_TYPES } from '#/lib/publish'
 import { finalizeVideoUpload, requestVideoUpload, type FinalizeVideoResult, type VideoSlot } from '#/server/publish/agent-upload'
 import { startVideoImports, type VideoContentType } from '#/server/publish/import-video'
 import { canFetchRemoteUrl } from '#/server/remote-file'
@@ -48,7 +48,7 @@ export const requestMediaUploadInput = z.object({
         .object({
           fileName: z.string().trim().min(1).max(1024).describe('The local path of the file, or its name. The upload commands use it as the path to upload.'),
           contentType: z.enum([...MCP_IMAGE_TYPES, ...VIDEO_TYPES]).describe("The file's type. A video (MP4 or MOV) is for publishing with schedule_post; an image joins the Uploads library."),
-          size: z.number().int().min(1).max(MEDIA_TYPES.video.maxBytes).describe("The file's exact size in bytes (max 10 MiB for an image, 1 GiB for a video)."),
+          size: z.number().int().min(1).max(AGENT_VIDEO_MAX_BYTES).describe("The file's exact size in bytes (max 10 MiB for an image, 1 GiB for a video)."),
           name: z.string().trim().min(1).max(120).optional().describe('Optional display name for an image. Omit to let Glendy name it automatically.'),
         })
         .refine((file) => isVideo(file.contentType) || file.size <= MAX_BRAND_ASSET_BYTES, { message: 'An image can be at most 10 MiB', path: ['size'] }),

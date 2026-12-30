@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Aspect } from '#/lib/carousel-doc'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -19,6 +20,10 @@ const files = await import('./files')
 const agent = await import('./agent-upload')
 const comments = await import('./comments')
 const review = await import('./review')
+const { createVideoThumbnail } = await import('./thumbnails')
+const { applyCarouselOps, createScratchCarousel, deleteCarousel, duplicateCarousel, listCarousels, planCarousel } = await import('#/server/carousel/carousels')
+const { listConversions } = await import('#/server/carousel/conversions')
+const { defaultTextLayer } = await import('#/lib/carousel-doc')
 const library = await import('#/server/library/files')
 const { deleteBrandAssets, listBrandAssets } = await import('#/server/library/assets')
 const { PART_BYTES } = await import('#/server/publish/media')
@@ -145,6 +150,7 @@ describe('the video-editing flag', () => {
         () => listVideoAssets(actor, { videoId }),
         () => listVideoDrafts(actor, { videoId }),
         () => updateVideo(actor, { videoId, title: 'X' }),
+        () => createVideoThumbnail(actor, { videoId, aspect: '16:9', title: 'X' }),
         () => files.startAssetUpload(actor, files.startAssetUploadInput.parse(file)),
         () => files.startDraftUpload(actor, files.startDraftUploadInput.parse(file)),
         () => files.uploadVideoPart(actor, { ...draft, partNumber: 1, contentLength: 1 }, new Response('x').body!),
@@ -284,6 +290,95 @@ describe('videos', () => {
     must(await updateVideo(dana, { videoId, status: 'archived' }))
     expect(must(await list()).videos).toEqual([])
     expect(must(await listVideos(dana, { status: 'archived' })).videos.map((v) => v.id)).toEqual([videoId])
+  })
+})
+
+describe('thumbnails', () => {
+  const board = async (videoId: string, title: string, aspect: Aspect = '16:9', requestId?: string) => must(await createVideoThumbnail(dana, { videoId, aspect, title, requestId })).carousel
+  const slide = (id: string, text: string) => ({ id, layers: [defaultTextLayer({ id: `ly_${id.slice(3)}`, text })] })
+  /** Puts a thumbnail with these words on the board, before its blank slide. */
+  const design = async (carouselId: string, id: string, text = 'Hook') =>
+    must(await applyCarouselOps(dana, { carouselId, batchId: crypto.randomUUID(), ops: [{ op: 'slide.add', after: null, slide: slide(id, text) }] }))
+  const onVideo = async (videoId: string) => must(await getVideo(dana, { videoId })).thumbnails.map((b) => [b.title, b.aspect, b.slides.map((s) => s.id)])
+
+  it('has any number of boards, each with any number of thumbnails, and shows the first on the list', async () => {
+    const { id: videoId } = await make()
+    const wide = await board(videoId, 'Close-ups')
+    expect(await onVideo(videoId)).toEqual([['Close-ups', '16:9', []]])
+    expect(must(await list()).videos[0].thumbnail).toBeNull()
+    const tall = await board(videoId, 'Reel cover', '9:16')
+    await design(tall.id, 'sl_tall00001')
+    expect(must(await list()).videos[0].thumbnail).toMatchObject({ cover: { aspect: '9:16', slide: { id: 'sl_tall00001' } } })
+    await design(wide.id, 'sl_wide00001')
+    await design(wide.id, 'sl_wide00002')
+    expect(await onVideo(videoId)).toEqual([
+      ['Close-ups', '16:9', ['sl_wide00002', 'sl_wide00001']],
+      ['Reel cover', '9:16', ['sl_tall00001']],
+    ])
+    expect(must(await list()).videos[0].thumbnail).toMatchObject({ cover: { aspect: '16:9', slide: { id: 'sl_wide00002' } } })
+  })
+
+  it('passes over a blank slide, wherever it is on the board', async () => {
+    const { id: videoId } = await make()
+    const { id: carouselId } = await board(videoId, 'Close-ups')
+    const blank = must(await applyCarouselOps(dana, { carouselId, batchId: crypto.randomUUID(), ops: [{ op: 'doc.setTitle', title: 'Close-ups' }] })).doc.slides[0]
+    must(await applyCarouselOps(dana, { carouselId, batchId: crypto.randomUUID(), ops: [{ op: 'slide.add', after: blank.id, slide: slide('sl_wide00001', 'Hook') }] }))
+    expect(must(await getVideo(dana, { videoId })).thumbnails).toMatchObject([{ slides: [{ id: 'sl_wide00001' }], ordinals: [1] }])
+    expect(must(await list()).videos[0].thumbnail).toMatchObject({ cover: { slide: { id: 'sl_wide00001' } } })
+  })
+
+  it('brings its video to the top of the list', async () => {
+    const { id: older } = await make('Older')
+    const { id: newer } = await make('Newer')
+    harness.current.sqlite.exec(`UPDATE video SET updated_at = updated_at - 5000`)
+    await board(older, 'Close-ups')
+    expect(must(await list()).videos.map((v) => v.id)).toEqual([older, newer])
+  })
+
+  it('keeps boards made in the same second in the order they were made', async () => {
+    const { id: videoId } = await make()
+    const titles = ['A', 'B', 'C', 'D', 'E', 'F']
+    for (const title of titles) await design((await board(videoId, title)).id, `sl_board0000${title}`)
+    expect((await onVideo(videoId)).map(([title]) => title)).toEqual(titles)
+    expect(must(await list()).videos[0].thumbnail).toMatchObject({ cover: { slide: { id: 'sl_board0000A' } } })
+  })
+
+  it('makes one board for a retried request', async () => {
+    const { id: videoId } = await make()
+    const requestId = crypto.randomUUID()
+    const first = await board(videoId, 'Close-ups', '16:9', requestId)
+    expect((await board(videoId, 'Again', '16:9', requestId)).id).toBe(first.id)
+    expect(await onVideo(videoId)).toHaveLength(1)
+  })
+
+  it('stays off the Carousels page and the calendar', async () => {
+    const { id: videoId } = await make()
+    const { id, conversionId } = await board(videoId, 'Close-ups')
+    const other = must(await createScratchCarousel(dana, { title: 'A carousel' }))
+    expect(must(await listCarousels(dana, {})).carousels.map((c) => c.id)).toEqual([other.carousel.id])
+    expect(must(await listConversions(dana, {})).conversions.map((c) => c.id)).toEqual([other.conversionId])
+    expect(must(await listCarousels(dana, { conversionId })).carousels.map((c) => c.id)).toEqual([id])
+    expect(await planCarousel(dana, { carouselId: id, day: '2027-01-19' })).toEqual({ ok: false, error: 'video_thumbnail' })
+  })
+
+  it('keeps a copy on the video, and leaves nothing behind when the last board is deleted', async () => {
+    const { id: videoId } = await make()
+    const { id, conversionId } = await board(videoId, 'Close-ups')
+    const copy = must(await duplicateCarousel(dana, { carouselId: id })).carousel
+    expect(await onVideo(videoId)).toHaveLength(2)
+    await deleteCarousel(dana, { carouselId: id })
+    expect(must(await getVideo(dana, { videoId })).thumbnails.map((b) => b.carouselId)).toEqual([copy.id])
+    await deleteCarousel(dana, { carouselId: copy.id })
+    expect(await onVideo(videoId)).toEqual([])
+    expect(harness.current.sqlite.prepare('SELECT count(*) AS n FROM video_conversion WHERE id = ?').get(conversionId)).toEqual({ n: 0 })
+  })
+
+  it('is not for a review key, which reads the video without them', async () => {
+    const { id: videoId } = await make()
+    await board(videoId, 'Close-ups')
+    const key = { ...dana, onlyVideoId: videoId }
+    expect(await createVideoThumbnail(key, { videoId, aspect: '16:9', title: 'X' })).toEqual(NOT_FOUND)
+    expect(must(await getVideo(key, { videoId })).thumbnails).toEqual([])
   })
 })
 

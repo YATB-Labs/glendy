@@ -267,7 +267,7 @@ function AccountRow({
       {step === 'confirm' && (
         <div className="space-y-3 rounded-xl border border-zinc-200 p-3">
           <p className="text-sm text-zinc-700">
-            {t(account.platform === 'youtube' ? 'accounts.sheetConfirmYoutube' : 'accounts.sheetConfirm', { account: name })}
+            {t(account.platform === 'youtube' ? 'accounts.sheetConfirmForget' : 'accounts.sheetConfirm', { account: name })}
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" className="w-auto!" onClick={() => setStep('idle')} disabled={pending}>

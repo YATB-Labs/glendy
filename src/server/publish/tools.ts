@@ -51,7 +51,7 @@ async function postSource(actor: Actor, input: { carouselId?: string; mediaIds?:
 export const PUBLISH_TOOLS = [
   tool(
     'list_post_targets',
-    "Lists the accounts the brand of a carousel, or of uploaded files, can post to. Each says its platform, whether it is blocked (needs_reauth, missing_scope, unsupported, pending_review: TikTok is still reviewing glendy's posting access, so post to the other accounts for now), the post format and caption limit it gives these slides or files (or why it cannotTake them, such as video_too_long), notices the creator should hear before you post (such as instagram_carousel_no_music), and the JSON Schema of the settings schedule_post passes through for it: a Reel's cover (a frame of the video by ms, or a picture, whose mediaId can be an uploadId from list_uploads) and Instagram trial, or TikTok's privacy and interaction choices.",
+    "Lists the accounts the brand of a carousel, or of uploaded files, can post to. Each says its platform, whether it is blocked (needs_reauth, missing_scope, unsupported, pending_review: TikTok is still reviewing glendy's posting access, so post to the other accounts for now; creator_must_post: YouTube, where the creator approves each upload, so tell them to post it themselves with New post on glendy's calendar), the post format and caption limit it gives these slides or files (or why it cannotTake them, such as video_too_long), notices the creator should hear before you post (such as instagram_carousel_no_music), and the JSON Schema of the settings schedule_post passes through for it: a Reel's cover (a frame of the video by ms, or a picture, whose mediaId can be an uploadId from list_uploads) and Instagram trial, or TikTok's privacy and interaction choices.",
     z.object({ carouselId, mediaIds }),
     async (actor, input) => {
       const source = await postSource(actor, input)
@@ -77,7 +77,7 @@ export const PUBLISH_TOOLS = [
   ),
   tool(
     'schedule_post',
-    "Posts the carousel's current revision, or uploaded files such as a video (mediaIds), to one or more accounts now, or later at scheduledAt, with one shared caption and optional per-account captions and platform settings (as list_post_targets describes them; nothing is defaulted for you). Returns the postId and each account's outcome, with the notices list_post_targets gives. Sending the same batchId again returns the same post and posts nothing twice. Check the result with list_posts.",
+    "Posts the carousel's current revision, or uploaded files such as a video (mediaIds), to one or more accounts now, or later at scheduledAt, with one shared caption and optional per-account captions and platform settings (as list_post_targets describes them; nothing is defaulted for you). Returns the postId and each account's outcome, with the notices list_post_targets gives. It can't post to YouTube (creator_must_post). Sending the same batchId again returns the same post and posts nothing twice. Check the result with list_posts.",
     z.object({
       carouselId,
       mediaIds,
@@ -162,7 +162,7 @@ export const PUBLISH_TOOLS = [
   ),
   tool(
     'reschedule_post',
-    'Moves a scheduled post to a new time, in the future and within a year. Fails with already_started once an account has begun posting.',
+    'Moves a scheduled post to a new time, in the future and within a year. Fails with already_started once an account has begun posting, and with creator_must_post when the post also goes to YouTube: the creator moves it on the calendar.',
     z.object({ postId, scheduledAt: when.describe("The new time, ISO 8601 with the creator's UTC offset.") }),
     async (actor, input) => {
       const result = await reschedulePost(actor, input)

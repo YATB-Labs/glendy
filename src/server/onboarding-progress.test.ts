@@ -92,8 +92,8 @@ it('keeps the connect step for someone without a brand', async () => {
   expect(await passConnectStep(ana)).toEqual({ ok: false, error: 'no_brand' })
 })
 
-it('migration 0101 moves only people partway through with a brand past the connect step', () => {
-  const { db, pending } = migratedDb({ before: '0101' })
+it('migration 0102 moves only people partway through with a brand past the connect step', () => {
+  const { db, pending } = migratedDb({ before: '0102' })
   db.exec(`
     INSERT INTO user (id, name, email) VALUES ('new', 'N', 'n@x.co'), ('you', 'Y', 'y@x.co'), ('partway', 'P', 'p@x.co'), ('done', 'D', 'd@x.co');
     INSERT INTO profile (user_id, display_name, use_case, onboarding_completed_at) VALUES ('you', 'Y', 'creator', NULL), ('partway', 'P', 'creator', NULL), ('done', 'D', 'creator', 5);
