@@ -757,6 +757,13 @@
       "when": 1798589762024,
       "tag": "0107_video_comment_unsent",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "6",
+      "when": 1798640217066,
+      "tag": "0108_notifications",
+      "breakpoints": true
     }
   ]
 }

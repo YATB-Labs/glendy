@@ -3,6 +3,7 @@ import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/bi
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { siteConfig } from '#/lib/site'
 import type { Role } from '#/lib/team'
+import type { Told } from '#/server/notifications/tell'
 
 type OtpPurpose = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email'
 
@@ -133,19 +134,6 @@ async function sendVideoEmail(to: string, { from, headline, action, url, end, ..
   })
 }
 
-/** For someone in the team: a person outside it asks to see a video. */
-export async function sendAccessRequestEmail(to: string, { title, from, message, url }: { title: string; from: Person; message: string | null; url: string }) {
-  const name = oneLine(from.name)
-  await sendVideoEmail(to, {
-    from,
-    headline: `${name} asks to see “${oneLine(title)}”`,
-    message,
-    action: 'Review request',
-    url,
-    end: `From ${from.email}. We checked that this address is theirs. If you don't know ${name}, you can ignore this email.`,
-  })
-}
-
 /** For someone outside the team: a link to watch a video. `asked` is set when they asked for it. */
 export async function sendVideoInviteEmail(to: string, input: { title: string; sender: Person; message: string | null; url: string; onlyInvited: boolean; asked: boolean }) {
   const { url, onlyInvited, sender, message, asked } = input
@@ -161,14 +149,14 @@ export async function sendVideoInviteEmail(to: string, input: { title: string; s
 
 /** What someone wrote, as an email shows it: the page has the rest. */
 const excerpt = (value: string) => unlinked(/^.{0,500}/su.exec(value)![0]) + (value.length > 500 ? '…' : '')
-const MAX_REPLIES_SHOWN = 10
+const MAX_SHOWN = 10
 
 /** For a guest: what the team answered in the threads they wrote in. `toYou` is what they wrote there last. No email address of the team's is in it, because the page shows none. */
 export async function sendRepliesEmail(to: string, input: { title: string; replies: { name: string; body: string; toYou: string }[]; action: string; url: string; mayAnswer: boolean; stopUrl: string }) {
   const { replies, action, url, mayAnswer, stopUrl } = input
   const title = oneLine(input.title)
   const headline = replies.length === 1 ? `New reply from ${oneLine(replies[0].name)} on “${title}”` : `${replies.length} new replies on “${title}”`
-  const shown = replies.slice(0, MAX_REPLIES_SHOWN).map((reply) => ({ name: oneLine(reply.name), body: excerpt(reply.body), toYou: excerpt(reply.toYou) }))
+  const shown = replies.slice(0, MAX_SHOWN).map((reply) => ({ name: oneLine(reply.name), body: excerpt(reply.body), toYou: excerpt(reply.toYou) }))
   const more = replies.length > shown.length ? [`And ${replies.length - shown.length} more.`] : []
   const why = `You get this because you commented on this video. ${mayAnswer ? 'To answer, open the video. ' : ''}Nobody reads replies to this email.`
   await env.EMAIL.send({
@@ -183,6 +171,30 @@ export async function sendRepliesEmail(to: string, input: { title: string; repli
       button(url, action),
       `<p style="color:#71717a;font-size:13px">${why}</p>`,
       `<p style="color:#71717a;font-size:13px"><a href="${escapeHtml(stopUrl)}">Stop these emails</a></p>`,
+    ].join(''),
+  })
+}
+
+/** For someone in the team: what happened there. What people typed is shown as their words, and is never a link. */
+export async function sendNotificationEmail(to: string, { entries, action, url, ...told }: Omit<Told, 'path'> & { url: string }) {
+  const headline = oneLine(told.headline)
+  const note = told.note && oneLine(told.note)
+  const shown = entries.slice(0, MAX_SHOWN).map(({ who, address, where, words }) => ({ who: `${oneLine(who)}${address ? ` (${address})` : ''}${where ? `, ${where}` : ''}`, words: words && excerpt(words) }))
+  const more = entries.length > shown.length ? [`And ${entries.length - shown.length} more.`] : []
+  // Answers go to the one person it is about, if we have their address.
+  const [{ address }, ...others] = entries
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: siteConfig.name },
+    replyTo: others.length === 0 ? address : undefined,
+    to,
+    subject: headline,
+    text: [`${headline}.`, ...shown.map(({ who, words }) => (words ? `${who}:\n${words}` : who)), ...more, `${action}: ${url}`, ...(note ? [note] : [])].join('\n\n'),
+    html: [
+      `<p>${escapeHtml(headline)}.</p>`,
+      ...shown.map(({ who, words }) => `<p>${escapeHtml(who)}${words ? `:</p>${quote(words)}` : '</p>'}`),
+      ...more.map((line) => `<p>${line}</p>`),
+      button(url, action),
+      note ? `<p style="color:#71717a;font-size:13px">${escapeHtml(note)}</p>` : '',
     ].join(''),
   })
 }
