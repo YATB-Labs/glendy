@@ -8,7 +8,7 @@ import { brand, brandMember, notificationDelivery, notificationEmail, notificati
 import { sendNotificationEmail } from '#/server/email'
 import { flagForUser } from '#/server/feature-flags'
 import { TELL } from './tell'
-import { sendToWebhook } from './webhook'
+import { sendToWebhook, WEBHOOK } from './webhook'
 
 const MINUTE = 60_000
 const KEEP_MS = 7 * 24 * 60 * MINUTE
@@ -17,9 +17,8 @@ const MAX_BATCHES = 20
 const MAX_SENDS = 50
 /** The first retry comes after 5 minutes, and each waits twice as long as the one before: about 10 hours in all. */
 const MAX_ATTEMPTS = 8
-/** A receiver is one of these and an id: a user's or a webhook's. */
+/** A receiver is this and a user's id, or WEBHOOK and a webhook's. */
 const EMAIL = 'email:'
-export const WEBHOOK = 'webhook:'
 
 /** A Worker has six connections waiting for an answer at most. Webhooks that never answer must not take them all. */
 const MAX_POSTS_AT_ONCE = 4

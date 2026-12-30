@@ -10,9 +10,9 @@ import { ownedBrand, requireManager, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { notificationDelivery, notificationWebhook, notificationWebhookType } from '#/server/db/schema'
 import { sha256Hex } from '#/server/mcp/oauth'
-import { settingsUrl, WEBHOOK } from './send'
+import { settingsUrl } from './send'
 import { notificationSettingsInput, readWebhooks, typesFor } from './settings'
-import { postMessage, sealAddress, webhookUrl } from './webhook'
+import { postMessage, sealAddress, WEBHOOK, webhookUrl } from './webhook'
 
 const MAX_WEBHOOKS = 10
 const refuse = <const E extends string>(error: E) => ({ ok: false, error }) as const

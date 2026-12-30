@@ -3,7 +3,7 @@
 import { and, eq } from 'drizzle-orm'
 import type { NotificationType } from '#/lib/notifications'
 import { db } from '#/server/db/client'
-import { notificationWebhook, notificationWebhookType } from '#/server/db/schema'
+import { notificationDelivery, notificationWebhook, notificationWebhookType } from '#/server/db/schema'
 import { excerpt, oneLine } from '#/server/email'
 import { validateRemoteUrl } from '#/server/remote-file'
 // eslint-disable-next-line no-restricted-imports -- The rule keeps social tokens in one file. This one is where webhook addresses are opened, and nowhere else.
@@ -37,16 +37,19 @@ export function webhookUrl(address: string) {
 
 export const sealAddress = async (webhookId: string, url: URL) => seal(await keyring(), url.href, `${webhookId}:url`)
 
-/** A title or a name, which someone may have made as long as they like: Slack and Discord refuse a message that is too long. More people read a channel than may see addresses in the app, so none is in it. */
-const short = (text: string) => /^.{0,200}/su.exec(text)![0].replace(/\S+/g, (word) => (/[\p{L}\p{N}_+-]@\S/u.test(word) ? 'Someone' : word))
+/** Someone may make a title or a name as long as they like, and Slack and Discord refuse a message that is too long. */
+const short = (text: string) => /^.{0,200}/su.exec(text)![0]
 
 const slackEscaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const discordEscaped = (text: string) => text.replace(/[\\`*_~|<>[\]()#:@-]/g, '\\$&')
 
 function requestFor(url: URL, message: WebhookMessage): { to: URL; body: object } {
   const { id, type, createdAt, team, headline, entries, action } = message
-  const title = short(headline)
-  const all = entries.map(({ who, where, words }) => ({ who: `${short(who)}${where ? `, ${where}` : ''}`, words }))
+  // Someone without a name goes by their email address. More people read a channel than may see it in the app.
+  const nameOf = (who: string) => (/\S@\S/.test(who) ? 'Someone' : who)
+  const first = entries.length === 1 ? entries[0].who : ''
+  const title = short(headline.startsWith(first) ? nameOf(first) + headline.slice(first.length) : headline)
+  const all = entries.map(({ who, where, words }) => ({ who: `${short(nameOf(who))}${where ? `, ${where}` : ''}`, words }))
   const isSlack = url.hostname === 'hooks.slack.com'
   if (!isSlack && !isDiscord(url)) {
     // Field by field: what else there is to tell, such as an address, stays out.
@@ -99,11 +102,16 @@ export async function postMessage(address: string, message: WebhookMessage): Pro
   return response.ok
 }
 
+/** A receiver in `notification_delivery` is this and a webhook's id. */
+export const WEBHOOK = 'webhook:'
+
 /** Posts to a team's webhook, unless it was deleted or this type turned off while it waited, and keeps whether the last message arrived. */
 export async function sendToWebhook(webhookId: string, message: WebhookMessage & { type: NotificationType }) {
   const webhook = await db
     .select({ sealedUrl: notificationWebhook.sealedUrl })
     .from(notificationWebhook)
+    // Gone when it was deleted, also if the same address was added again.
+    .innerJoin(notificationDelivery, and(eq(notificationDelivery.batchId, message.id), eq(notificationDelivery.receiver, WEBHOOK + webhookId)))
     .innerJoin(notificationWebhookType, and(eq(notificationWebhookType.webhookId, notificationWebhook.id), eq(notificationWebhookType.type, message.type)))
     .where(eq(notificationWebhook.id, webhookId))
     .get()

@@ -14,6 +14,7 @@ vi.mock('#/server/db/client', () => ({
 
 const { sendNotifications } = await import('./send')
 const { getNotificationSettings } = await import('./settings')
+const { postMessage } = await import('./webhook')
 const { createNotificationWebhook, deleteNotificationWebhook, setNotificationWebhook } = await import('./webhooks')
 const { askForVideoAccess } = await import('#/server/videos/share')
 const { postSharedComment } = await import('#/server/videos/guest-comments')
@@ -173,19 +174,31 @@ describe('posting to a webhook', () => {
 
   it('has no email address in it, also of someone without a name', async () => {
     await connect(OTHER, { types: ['video_access_request'] })
-    sql(`UPDATE video_share SET access = 'invited'; UPDATE user SET name = 'Priya@guest.co' WHERE id = 'priya'`)
+    sql(`UPDATE video_share SET access = 'invited'; UPDATE user SET name = 'Priya!@guest.co' WHERE id = 'priya'`)
     must(await askForVideoAccess(priya, { link: 'tok', message: 'I edit the cut.' }))
     await settled()
     expect(posts(OTHER)).toMatchObject([{ title: 'Someone asks to see “Launch day”', text: 'Someone asks to see “Launch day”\n\nSomeone:\nI edit the cut.' }])
-    expect(JSON.stringify(posts(OTHER))).not.toMatch(/priya@/i)
+    expect(JSON.stringify(posts(OTHER))).not.toMatch(/guest\.co/i)
   })
 
-  it('keeps a title that starts with a handle', async () => {
+  it('keeps a handle in a title', async () => {
     await connect(OTHER)
-    sql(`UPDATE video SET title = '@mkbhd review'`)
+    sql(`UPDATE video SET title = '''@mkbhd.x'' review'`)
     await says('Hello')
     await sweep()
-    expect(posts(OTHER)[0].title).toBe('Priya commented on “@mkbhd review”')
+    expect(posts(OTHER)[0].title).toBe('Priya commented on “\'@mkbhd.x\' review”')
+  })
+
+  it('keeps a title that has the name of who asks', async () => {
+    await connect(OTHER, { types: ['video_access_request'] })
+    sql(`UPDATE video_share SET access = 'invited'; UPDATE user SET name = '''@mkbhd.x''' WHERE id = 'priya'; UPDATE video SET title = '''@mkbhd.x'' review'`)
+    must(await askForVideoAccess(priya, { link: 'tok' }))
+    await settled()
+    expect(posts(OTHER)[0].title).toBe('Someone asks to see “\'@mkbhd.x\' review”')
+    // Of several people, the title names nobody, whatever they call themselves.
+    const several = { headline: '2 people ask to see “@mkbhd.x review”', entries: [{ who: '2 people ask to see “@mkbhd.x', words: null }, { who: 'Priya', words: null }] }
+    await postMessage(OTHER, { ...several, id: '1', type: 'video_access_request', createdAt: new Date(), team: 'Dana Films', action: 'Review requests', url: 'https://glendy.test/' })
+    expect(posts(OTHER)[1].title).toBe(several.headline)
   })
 
   it('gives Slack its format, where a stranger’s words are plain text', async () => {
@@ -287,6 +300,22 @@ describe('posting to a webhook', () => {
     })
     await sweep()
     expect([fetched.mock.calls.length, most]).toEqual([10, 4])
+  })
+
+  it('says nothing old to one that is deleted and added again while it waits its turn', async () => {
+    const ids: string[] = []
+    for (let i = 0; i < 5; i++) ids.push((await connect(`https://hooks.example.com/${i}`)).id)
+    await says('Hello')
+    let again: Promise<unknown> | undefined
+    fetched.mockClear().mockImplementation(async () => {
+      again ??= deleteNotificationWebhook(dana, { webhookId: ids[4] }).then(() => connect('https://hooks.example.com/4'))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      return new Response('ok')
+    })
+    await sweep()
+    await again
+    const last = fetched.mock.calls.filter(([url]) => url.pathname === '/4').map(([, init]) => (JSON.parse(init.body as string) as { type: string }).type)
+    expect(last).toEqual(['webhook_connected'])
   })
 
   it('says nothing to one that is deleted or turned off while it waits its turn', async () => {

@@ -58,8 +58,8 @@ What people typed is shown as their words: no link is made of a web address in i
 - No more than 4 are posted to at once. A Worker has 6 connections, and webhooks that never answer would keep all of them.
 - No answer, 408, 425, 429 and 5xx are tried again like an email. Any other refusal isn't. `failed_at` says that the last
   message didn't arrive.
-- What strangers typed can't make a link, a mention or formatting in Slack or Discord. No message has an email address in its
-  title or names, because more people read a channel than may see addresses in the app.
+- What strangers typed can't make a link, a mention or formatting in Slack or Discord. Someone who has
+  no name and goes by their email address is “Someone”, because more people read a channel than may see it in the app.
 - A new webhook gets every type that the whole team hears about. One for owners and admins only, such as access requests, and
   a type added later start as off.
 
