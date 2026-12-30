@@ -1,0 +1,1 @@
+ALTER TABLE `video_draft` ADD `prompt` text;

@@ -53,6 +53,7 @@ export function VideoPlayer({
   onMark,
   wide,
   onWide,
+  download,
   player,
   className = '',
 }: {
@@ -67,6 +68,8 @@ export function VideoPlayer({
   /** Whether the page shows it wide. Without `onWide` there is no such choice. */
   wide?: boolean
   onWide?: () => void
+  /** The file to save, from a button in the top right corner. */
+  download?: { href: string; label: string }
   /** For a page that reads or moves the video itself. */
   player?: RefObject<HTMLVideoElement | null>
   /** Its size and shape. Without a height, the video gives it one. */
@@ -159,6 +162,21 @@ export function VideoPlayer({
         onDoubleClick={toggleFull}
         className={`min-h-0 w-full flex-auto object-contain ${broken ? 'invisible' : ''}`}
       />
+      {/* Also over a video this browser can't play: then the file is all there is. */}
+      {download && (
+        <a
+          href={download.href}
+          download
+          aria-label={download.label}
+          title={download.label}
+          onPointerMove={wake}
+          className={`absolute end-2 top-2 z-10 bg-black/60 transition-[background-color,opacity] hover:pointer-events-auto hover:bg-black/80 hover:opacity-100 focus-visible:opacity-100 sm:end-3 sm:top-3 ${CONTROL} ${shown || broken ? '' : 'pointer-events-none opacity-0'}`}
+        >
+          <Glyph>
+            <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14" />
+          </Glyph>
+        </a>
+      )}
       {broken ? (
         <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-zinc-300">{t('media.cantPlay')}</p>
       ) : (

@@ -722,6 +722,13 @@
       "when": 1798644655862,
       "tag": "0102_onboarding_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "6",
+      "when": 1798649275195,
+      "tag": "0103_video_draft_prompt",
+      "breakpoints": true
     }
   ]
 }

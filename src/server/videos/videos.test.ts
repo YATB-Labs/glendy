@@ -402,6 +402,19 @@ describe('drafts', () => {
     expect(must(await files.completeDraftUpload(dana, upload)).draft).toMatchObject({ versionNumber: 1, status: 'ready' })
   })
 
+  it("keeps the creator's prompt as written, apart from the change note, and not for a review key", async () => {
+    const { id: videoId } = await make()
+    const cut = { videoId, fileName: 'cut.mp4', contentType: 'video/mp4', sizeBytes: 100 }
+    const prompt = 'make the intro shorter pls\n\nand  loose the logo'
+    must(await files.createDraft(dana, files.createDraftInput.parse({ ...cut, prompt, changeNote: 'Trimmed the intro' })))
+    must(await files.createDraft(dana, files.createDraftInput.parse({ ...cut, prompt: '  ', changeNote: 'From an older agent' })))
+    const read = async (actor: Parameters<typeof getVideo>[0]) => must(await getVideo(actor, { videoId })).drafts.map((d) => [d.prompt, d.changeNote])
+    expect(await read(dana)).toEqual([[null, 'From an older agent'], [prompt, 'Trimmed the intro']])
+    const key = { ...dana, onlyVideoId: videoId }
+    expect(await read(key)).toEqual([[null, 'From an older agent'], [null, 'Trimmed the intro']])
+    expect(must(await listVideoDrafts(key, { videoId })).drafts.map((d) => d.prompt)).toEqual([null, null])
+  })
+
   it('takes videos only', () => {
     expect(files.startDraftUploadInput.safeParse({ videoId: 'v', fileName: 'a.pdf', contentType: 'application/pdf', sizeBytes: 1 }).success).toBe(false)
   })

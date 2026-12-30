@@ -119,8 +119,9 @@ try {
   const saved = (await finalize(asset)).asset as { kind: string; fileName: string }
   expect(saved.kind === 'document' && saved.fileName === 'shot list.md', 'finalize_video_upload: a document, under its file name', saved)
 
-  const requestDraft = async (path: string, changeNote: string) =>
-    (await w.call('request_video_draft_upload', { videoId, fileName: path, contentType: 'video/mp4', sizeBytes: sizeOf(path), changeNote })) as unknown as Opened
+  const ASKED = 'can u make it vertical?\n\nalso the ending drags, tighten it'
+  const requestDraft = async (path: string, changeNote: string, prompt?: string) =>
+    (await w.call('request_video_draft_upload', { videoId, fileName: path, contentType: 'video/mp4', sizeBytes: sizeOf(path), changeNote, prompt })) as unknown as Opened
   const first = await requestDraft(v1, 'First cut. Color bars stand in for the intro.')
   const part = (n: number, url = first.partUrl) => url.replace('{partNumber}', String(n))
   expect(first.partCount === 2, 'a 26 MiB draft: two parts')
@@ -141,7 +142,7 @@ try {
   expect(r2Object(key).equals(readFileSync(v1)), 'the stored draft is the local file, byte for byte')
   expect(((await finalize(first)).draft as Record<string, unknown>).versionNumber === 1, 'finalizing again: still v1')
 
-  const pdf = await requestDraft(fake, 'Vertical, with a tighter ending.')
+  const pdf = await requestDraft(fake, 'Vertical, with a tighter ending.', ASKED)
   await shell(pdf.uploadCommand)
   expect((await finalize(pdf)).error === 'invalid_video', 'a PDF renamed to .mp4: invalid_video')
   const second = await resend(pdf, v2)
@@ -172,6 +173,7 @@ try {
   const drafts = (await w.call('list_video_drafts', { videoId })).drafts as { versionNumber: number | null }[]
   const assets = (await w.call('list_video_assets', { videoId })).assets as { id: string }[]
   expect(drafts.map((d) => d.versionNumber).join() === '2,1' && assets.length === 1, 'the drafts are v2 and v1; and one asset', drafts)
+  expect((drafts as { prompt?: string | null }[]).map((d) => d.prompt).join('|') === `${ASKED}|`, 'v2 has the prompt as it was sent, and v1, sent with only a note, has none', drafts)
   expect(JSON.stringify([all.assets, all.drafts]) === JSON.stringify([assets, drafts]), 'get_video returns the same two lists')
   const shown = (await w.call('list_videos', {})).videos as { id: string; latestDraft: { versionNumber: number }; assetCount: number }[]
   expect(shown.length === 1 && shown[0].latestDraft.versionNumber === 2 && shown[0].assetCount === 1, 'list_videos shows v2 and one file', shown)
@@ -222,7 +224,8 @@ try {
     await page.goto(made.url)
     await hydrated(page, 'main button')
     await page.getByLabel('Launch day vlog, version 2', { exact: true }).waitFor()
-    await page.getByText('Vertical, with a tighter ending.').last().waitFor()
+    const prompt = page.getByRole('region', { name: 'Prompt' })
+    expect((await prompt.innerText()) === ASKED && (await page.getByRole('heading', { name: 'What changed' }).count()) === 0, "under the player is the creator's prompt, word for word, instead of the agent's note", await prompt.innerText())
     await page.getByRole('region', { name: 'Comments' }).getByText('The logo is cropped here.').waitFor()
     await page.getByRole('button', { name: 'Show 1 resolved' }).click()
     await page.getByText('Held for two more seconds in v3.').waitFor()
@@ -230,7 +233,7 @@ try {
     await page.screenshot({ path: join(OUT, 'mcp-1-page.png'), fullPage: true })
     await tab(page, 'Files')
     await page.getByRole('button', { name: 'Open shot list.md' }).waitFor()
-    expect(true, "the creator's page plays the agent's v2, with its note, the asset, and the agent's comment and reply")
+    expect(true, "the creator's page plays the agent's v2, with the asset, and the agent's comment and reply")
     await page.goto(`${w.base}/videos`)
     await page.waitForFunction(() => (document.querySelector('main a img') as HTMLImageElement | null)?.naturalWidth)
     await page.screenshot({ path: join(OUT, 'mcp-2-list.png') })
@@ -259,7 +262,7 @@ try {
     expect(true, 'the page plays v3 now')
 
     console.log("\nThe review page on the creator's computer")
-    const v4 = await requestDraft(v2, 'Vertical again, brighter.')
+    const v4 = await requestDraft(v2, 'Vertical again, brighter.', 'brighter pls')
     const footage = (await w.call('request_video_asset_upload', { videoId, fileName: v1, contentType: 'video/mp4', sizeBytes: sizeOf(v1) })) as unknown as Opened
     const reviewOf = async (id: string, files: { fileId: string; path: string }[]) => (await w.call('request_video_review', { videoId: id, files })) as unknown as { command: string; expiresAt: string }
     const { command } = await reviewOf(videoId, [{ fileId: v4.fileId, path: v2 }, { fileId: footage.fileId, path: v1 }])
@@ -276,6 +279,8 @@ try {
     const playing = () => review.waitForFunction(() => (document.querySelector('section video') as HTMLVideoElement | null)?.readyState)
     await playing()
     await review.getByLabel('Launch day vlog, version 4', { exact: true }).waitFor()
+    await review.getByRole('heading', { name: 'What changed' }).waitFor()
+    expect((await review.getByRole('link', { name: 'Download cut 2.mp4' }).count()) === 1 && !(await review.content()).includes('brighter pls'), "the review page has Download on the player, and the agent's note without the creator's prompt")
     const cloud = r2Keys(`brands/vp_b1/videos/${videoId}/drafts/${v4.fileId}`)
     await tab(review, 'Versions')
     await review.getByRole('link', { name: 'Version 4' }).getByText('On this computer').waitFor()
@@ -288,7 +293,7 @@ try {
     await review.waitForFunction(() => (document.querySelector('dialog[open] video') as HTMLVideoElement | null)?.readyState)
     await review.screenshot({ path: join(OUT, 'review-1b-file.png') })
     const names = await review.locator('a, button').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label') ?? el.textContent ?? ''))
-    expect((await review.locator('nav, aside').count()) === 0 && !names.some((n) => /All videos|Edit|Upload|^Delete (?!comment|reply)|Log|Settings/.test(n)), 'the footage opens full screen from disk, nothing leads out of the page, and nothing changes the video', names)
+    expect((await review.locator('nav, aside').count()) === 0 && !names.some((n) => /All videos|Edit|Rename|Upload|^Delete (?!comment|reply)|Log|Settings/.test(n)), 'the footage opens full screen from disk, nothing leads out of the page, and nothing changes the video', names)
     await review.keyboard.press('Escape')
     await tab(review, 'Comments')
     await review.screenshot({ path: join(OUT, 'review-1-page.png'), fullPage: true })

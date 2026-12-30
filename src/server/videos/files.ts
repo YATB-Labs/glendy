@@ -3,6 +3,7 @@
 import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { siteConfig } from '#/lib/site'
 import { assetKindOf, VIDEO_FILE_TYPES, videoFilePath, videoPosterPath, type VideoFileRef } from '#/lib/videos'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
@@ -124,6 +125,9 @@ const latest = (videoId: string, column: 'version_number' | 'id') =>
 const nextVersion = (videoId: string) => sql`coalesce(${latest(videoId, 'version_number')}, 0) + 1`
 
 export const createDraftInput = startDraftUploadInput.extend({
+  prompt: text(20_000).describe(
+    `The creator's own words that led to this version, copied exactly from your chat. Don't summarize, translate or correct them. Several messages: all of them, in order, with a blank line between. If it answers review comments, the text of those comments. Leave out prompts copied from ${siteConfig.name}, passwords, keys and other secrets, private content that isn't about the video, and long pasted material, with […] where something is missing. Everyone in the brand's team can read it. Omit it if you don't have their words. Never write it yourself.`,
+  ),
   requestId: z.uuid().optional().describe('Optional UUID. Send the same one when you retry, so it makes no second version.'),
 })
 

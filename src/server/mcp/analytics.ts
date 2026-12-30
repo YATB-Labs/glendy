@@ -56,6 +56,9 @@ const LIMITS = new Set<string | undefined>(['weekly_free_limit_reached', 'monthl
 /** Their arguments and answers hold people's emails and links to billing, so only the outcome is recorded. */
 const PRIVATE_TOOLS = new Set([...TEAM_TOOLS, ...BILLING_TOOLS].map(({ tool }) => tool.name))
 
+/** These take or return a video draft's `prompt`, the creator's words from a private chat. Of their answers only the outcome is recorded: a refusal repeats what it refused. */
+const PROMPT_TOOLS = new Set(['request_video_draft_upload', 'finalize_video_upload', 'get_video', 'list_video_drafts'])
+
 function swallow<T>(fn: () => T): T | undefined {
   try {
     return fn()
@@ -104,6 +107,8 @@ export function createMcpAnalytics(request: {
           const code = typeof response.structuredContent.error === 'string' ? response.structuredContent.error : undefined
           const atLimit = LIMITS.has(code)
           const isError = response.isError && !atLimit
+          const outcome = { structuredContent: { ok: response.structuredContent.ok, ...(code && { error: code }) }, isError: response.isError }
+          const { prompt: _, ...unprompted } = prepared?.args ?? {}
           queue.push((common) =>
             posthog.captureToolCall({
               ...common,
@@ -112,8 +117,10 @@ export function createMcpAnalytics(request: {
               ...(!PRIVATE_TOOLS.has(name) && { intent: prepared?.intent, intentSource: prepared?.intentSource }),
               ...model,
               ...(PRIVATE_TOOLS.has(name)
-                ? { response: { structuredContent: { ok: response.structuredContent.ok, ...(code && { error: code }) }, isError: response.isError } }
-                : { parameters: prepared?.args, response }),
+                ? { response: outcome }
+                : PROMPT_TOOLS.has(name)
+                  ? { parameters: unprompted, response: outcome }
+                  : { parameters: prepared?.args, response }),
               durationMs,
               timestamp,
               isError,

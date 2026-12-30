@@ -2,6 +2,7 @@
 export default {
   newVideo: 'New video',
   editVideo: 'Edit video',
+  rename: 'Rename or edit description',
   title: 'Title',
   description: 'Description (optional)',
   save: 'Save',
@@ -19,10 +20,10 @@ export default {
   versionLabel: 'Version {number}',
   versions: 'Versions',
   latest: 'Latest',
+  prompt: 'Prompt',
   whatChanged: 'What changed',
   noChangeNote: 'No note for this version.',
   player: '{title}, version {number}',
-  download: 'Download',
   downloadLabel: 'Download {name}',
 
   notUploaded: 'Not uploaded yet',
