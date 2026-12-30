@@ -19,4 +19,6 @@ CREATE TABLE `video_reply_email_stop` (
 --> statement-breakpoint
 CREATE INDEX `video_reply_email_stop_user_idx` ON `video_reply_email_stop` (`user_id`);--> statement-breakpoint
 ALTER TABLE `video_share` ADD `replaced_at` integer;--> statement-breakpoint
+-- Any of them may have been replaced before this was kept.
+UPDATE `video_share` SET `replaced_at` = `updated_at`;--> statement-breakpoint
 CREATE INDEX `video_comment_created_idx` ON `video_comment` (`created_at`);

@@ -1,8 +1,8 @@
 // The emails that tell guests what the team answered them. The five-minute cron sends them, a few minutes after the reply,
 // so that a creator who answers ten comments sends one email, and a reply deleted right away sends none.
 import { env } from 'cloudflare:workers'
-import { and, asc, eq, exists, gt, inArray, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/sqlite-core'
+import { and, asc, eq, exists, gt, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm'
+import { alias, type SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { clock } from '#/lib/format'
 import { watchPath } from '#/lib/video-share'
@@ -27,13 +27,14 @@ async function untold(now: number) {
   const laterDraft = alias(videoDraft, 'later_draft')
   const told = db.select({ one: sql`1` }).from(videoReplyEmail).where(and(eq(videoReplyEmail.commentId, videoComment.id), eq(videoReplyEmail.userId, user.id)))
   const stopped = db.select({ one: sql`1` }).from(videoReplyEmailStop).where(and(eq(videoReplyEmailStop.videoId, videoShare.videoId), eq(videoReplyEmailStop.userId, user.id)))
-  // The email holds the link. Someone the team replaced it for must not get the new one from us.
+  // The email holds the link. Someone the team replaced it for must not get the new one from us. What was being saved
+  // through the old link as it was replaced comes a moment later, so the first minute doesn't count.
   const added = db.select({ one: sql`1` }).from(videoSharePerson).where(and(eq(videoSharePerson.videoId, videoShare.videoId), eq(videoSharePerson.email, sql`lower(${user.email})`)))
   const wroteSince = db
     .select({ one: sql`1` })
     .from(later)
     .innerJoin(laterDraft, eq(laterDraft.id, later.draftId))
-    .where(and(eq(laterDraft.videoId, videoShare.videoId), eq(later.authorUserId, user.id), eq(later.fromGuest, true), gt(later.createdAt, videoShare.replacedAt)))
+    .where(and(eq(laterDraft.videoId, videoShare.videoId), eq(later.authorUserId, user.id), eq(later.fromGuest, true), sql`${later.createdAt} > ${videoShare.replacedAt} + ${MINUTE}`))
   return db
     .selectDistinct({ replyId: videoComment.id, repliedAt: videoComment.createdAt, videoId: videoShare.videoId, token: videoShare.token, userId: user.id, email: user.email })
     .from(videoComment)
@@ -70,14 +71,9 @@ type Untold = Awaited<ReturnType<typeof untold>>[number]
 export async function emailReplies(now = Date.now()) {
   const guests = new Map<string, Untold[]>()
   for (const row of await untold(now)) guests.set(`${row.videoId}/${row.userId}`, [...(guests.get(`${row.videoId}/${row.userId}`) ?? []), row])
-  for (const rows of guests.values()) {
-    if (rows[0].repliedAt.getTime() > now - WAIT_MS) continue
-    try {
-      await emailGuest(rows)
-    } catch (error) {
-      console.error('Reply email failed', { error: String(error) })
-    }
-  }
+  const due = [...guests.values()].filter(([first]) => first.repliedAt.getTime() <= now - WAIT_MS)
+  // Side by side, so that a slow or failed one holds up nobody else.
+  await Promise.all(due.map((rows) => emailGuest(rows).catch((error) => console.error('Reply email failed', { error: String(error) }))))
 }
 
 /** `rows` are of one guest and one video. */
@@ -86,7 +82,7 @@ async function emailGuest(rows: Untold[]) {
   // What the page shows them at this moment is all that the email can tell.
   const opened = await openSharedVideo({ userId }, { link: token })
   if (!opened.ok || opened.video.team) return
-  const { title, brandName, drafts, comments } = opened.video
+  const { title, brandName, role, drafts, comments } = opened.video
   const visible = comments.flatMap((thread) => {
     const inThread = [thread, ...thread.replies]
     return thread.replies
@@ -98,7 +94,16 @@ async function emailGuest(rows: Untold[]) {
   })
   if (visible.length === 0) return
   // Taken before it goes out, so that two runs at once can't both send it.
-  const taken = await db.insert(videoReplyEmail).values(visible.map(({ reply }) => ({ commentId: reply.id, userId }))).onConflictDoNothing().returning({ commentId: videoReplyEmail.commentId })
+  const taken = await db
+    .insert(videoReplyEmail)
+    .select(
+      db
+        .select({ commentId: videoComment.id, userId: sql<string>`${userId}`.as('user_id'), createdAt: sql<Date>`${Date.now()}`.as('created_at') })
+        .from(videoComment)
+        .where(oneOf(videoComment.id, visible)),
+    )
+    .onConflictDoNothing()
+    .returning({ commentId: videoReplyEmail.commentId })
   const found = visible.filter(({ reply }) => taken.some((row) => row.commentId === reply.id)).sort((a, b) => a.reply.createdAt.getTime() - b.reply.createdAt.getTime())
   if (found.length === 0) return
   const { expires, sig } = await signUntil(STOP_PURPOSE, `${videoId}.${userId}`, YEAR_S)
@@ -107,14 +112,17 @@ async function emailGuest(rows: Untold[]) {
       title,
       replies: found.map(({ reply, toYou }) => ({ name: reply.author.name ?? `Someone at ${brandName}`, body: reply.body, toYou })),
       ...(found.length === 1 ? opensAt(token, drafts, found[0]) : opensAt(token, drafts)),
+      mayAnswer: role === 'comment',
       stopUrl: absolute(`/watch/stop?${new URLSearchParams({ video: videoId, user: userId, expires: String(expires), sig })}`),
     })
   } catch (error) {
-    await db.delete(videoReplyEmail).where(and(eq(videoReplyEmail.userId, userId), inArray(videoReplyEmail.commentId, found.map(({ reply }) => reply.id))))
+    await db.delete(videoReplyEmail).where(and(eq(videoReplyEmail.userId, userId), oneOf(videoReplyEmail.commentId, found)))
     throw error
   }
 }
 
+/** One parameter however many there are, because D1 takes 100. */
+const oneOf = (id: SQLiteColumn, found: { reply: { id: string } }[]) => sql`${id} IN (SELECT value FROM json_each(${JSON.stringify(found.map(({ reply }) => reply.id))}))`
 const absolute = (path: string) => new URL(path, env.BETTER_AUTH_URL).toString()
 
 /** The button: the moment where the reply's change shows, or else the one its thread is about, if the link shows that version. */

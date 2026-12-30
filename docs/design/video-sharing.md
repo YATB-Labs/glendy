@@ -89,8 +89,8 @@ emailed about what a guest writes.
   a reply that they can't open, and it says nothing that the page doesn't, such as an email address of the team's.
 - `video_reply_email` has a row for each reply a guest was told of. It is written before the email goes out, and taken back
   when that fails. The next run tries again, until the reply is a day old.
-- The email holds the link. So after **Replace link** only those get it who were added by email, or have written through the
-  new link.
+- The email holds the link. So after **Replace link** only those get it who were added by email, or have written since. The
+  first minute doesn't count, because a comment sent through the old link may be saved then.
 - Its button opens the moment the reply names, or the one the thread is about, `/watch?link=…&v=…&t=<seconds>`. With more
   than one reply, or when the link doesn't show that version, it opens the video.
 - "Stop these emails" opens `/watch/stop`, whose address is signed for that person and that video and works for a year,

@@ -124,7 +124,8 @@ describe('the email about a reply', () => {
     ['only invited people can open it', `UPDATE video_share SET access = 'invited'`],
     ['their email is no longer verified', `UPDATE user SET email_verified = 0 WHERE id = 'priya'`],
     ['they joined the team', `INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'priya', 'member')`],
-    // The new link is for those the team gives it to.
+    // The new link is for those the team gives it to, and not for someone whose comment was on its way as it changed.
+    ['the link was replaced as they wrote', `UPDATE video_share SET token = 'new', replaced_at = ${NOW - 60.5 * MINUTE}`],
     ['the link was replaced after they last wrote', `UPDATE video_share SET token = 'new', replaced_at = ${NOW - 30 * MINUTE}`],
   ])('never goes when %s', async (_, change) => {
     asked()
@@ -149,15 +150,16 @@ describe('the email about a reply', () => {
 
   it('is about what the page shows as it goes out, not when it was looked up', async () => {
     asked()
-    write('q2', 'eve', 60, { guest: true })
     answered()
-    write('a2', 'dana', 9, { parent: 'q2', body: 'Not for you.' })
-    sendEmail.mockImplementationOnce(async (email) => {
-      emails.push(email)
-      sql(`UPDATE video_comment SET team_only = 1 WHERE id = 'a2'`)
-    })
+    write('a2', 'dana', 9, { parent: 'q', body: 'Not for you.' })
+    // The feature is asked about after the lookup, just before the page is read.
+    const flag = vi.fn(() => (sql(`UPDATE video_comment SET team_only = 1 WHERE id = 'a2'`), 'true'))
+    Object.defineProperty(env, 'VIDEO_EDITING_ENABLED', { get: flag, set() {}, configurable: true })
     await sweep()
-    expect(to()).toEqual(['Priya@guest.co'])
+    Object.defineProperty(env, 'VIDEO_EDITING_ENABLED', { value: 'true', writable: true, configurable: true })
+    expect(flag).toHaveBeenCalled()
+    expect(emails.map((email) => email.subject)).toEqual(['New reply from Dana on “Launch day”'])
+    expect(emails[0].text).not.toContain('Not for you.')
   })
 
   it('is tried again when it failed, and does not hold up the others', async () => {
@@ -170,6 +172,38 @@ describe('the email about a reply', () => {
     await sweep(5)
     await sweep(10)
     expect(to().sort()).toEqual(['Priya@guest.co', 'eve@y.co'])
+  })
+
+  it('holds up nobody else while it is slow', async () => {
+    asked()
+    write('e', 'eve', 30, { parent: 'q', guest: true })
+    answered()
+    let finish = () => {}
+    sendEmail.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    const running = sweep()
+    await vi.waitFor(() => expect(emails).toHaveLength(1))
+    finish()
+    await running
+  })
+
+  it('is one for any number of replies, also after it failed', async () => {
+    asked()
+    for (let i = 0; i < 120; i++) write(`a${i}`, 'dana', 10, { parent: 'q', body: `Answer ${i}.` })
+    sendEmail.mockRejectedValueOnce(new Error('down'))
+    await sweep()
+    await sweep(5)
+    await sweep(10)
+    expect(emails).toHaveLength(1)
+    expect(emails[0].subject).toBe('120 new replies on “Launch day”')
+    expect(emails[0].text).toContain('Answer 9.\n\nAnd 110 more.')
+  })
+
+  it('says how to answer only to someone who can', async () => {
+    asked()
+    answered()
+    sql(`UPDATE video_share SET link_role = 'view'`)
+    await sweep()
+    expect(emails[0].text).not.toContain('To answer')
   })
 
   it('goes once when two runs overlap', async () => {

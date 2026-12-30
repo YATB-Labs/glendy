@@ -164,13 +164,13 @@ const excerpt = (value: string) => unlinked(/^.{0,500}/su.exec(value)![0]) + (va
 const MAX_REPLIES_SHOWN = 10
 
 /** For a guest: what the team answered in the threads they wrote in. `toYou` is what they wrote there last. No email address of the team's is in it, because the page shows none. */
-export async function sendRepliesEmail(to: string, input: { title: string; replies: { name: string; body: string; toYou: string }[]; action: string; url: string; stopUrl: string }) {
-  const { replies, action, url, stopUrl } = input
+export async function sendRepliesEmail(to: string, input: { title: string; replies: { name: string; body: string; toYou: string }[]; action: string; url: string; mayAnswer: boolean; stopUrl: string }) {
+  const { replies, action, url, mayAnswer, stopUrl } = input
   const title = oneLine(input.title)
   const headline = replies.length === 1 ? `New reply from ${oneLine(replies[0].name)} on “${title}”` : `${replies.length} new replies on “${title}”`
   const shown = replies.slice(0, MAX_REPLIES_SHOWN).map((reply) => ({ name: oneLine(reply.name), body: excerpt(reply.body), toYou: excerpt(reply.toYou) }))
   const more = replies.length > shown.length ? [`And ${replies.length - shown.length} more.`] : []
-  const why = 'You get this because you commented on this video. To answer, open the video. Nobody reads replies to this email.'
+  const why = `You get this because you commented on this video. ${mayAnswer ? 'To answer, open the video. ' : ''}Nobody reads replies to this email.`
   await env.EMAIL.send({
     from: { email: env.EMAIL_FROM, name: siteConfig.name },
     to,
