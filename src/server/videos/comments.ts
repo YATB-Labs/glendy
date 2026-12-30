@@ -43,6 +43,7 @@ async function threads(where: SQL | undefined, readerId: string | null) {
       name: user.name,
       fromGuest: videoComment.fromGuest,
       teamOnly: videoComment.teamOnly,
+      unsent: videoComment.unsent,
       resolvedAt: videoComment.resolvedAt,
       createdAt: videoComment.createdAt,
     })
@@ -94,6 +95,7 @@ async function threads(where: SQL | undefined, readerId: string | null) {
         .map((row) => ({
           ...written(row),
           teamOnly: root.teamOnly || row.teamOnly,
+          unsent: row.unsent,
           moment: row.momentDraftId && row.momentVersion !== null && row.timeMs !== null ? { draftId: row.momentDraftId, versionNumber: row.momentVersion, timeMs: row.timeMs } : null,
         })),
     }))
@@ -105,7 +107,7 @@ export type VideoCommentThread = Awaited<ReturnType<typeof threads>>[number]
 /** A file on a comment, by its id in the brand's Uploads. */
 export type VideoCommentFile = VideoCommentThread['attachments'][number]
 
-async function threadResult(actor: VideoActor, rootId: string) {
+export async function threadResult(actor: VideoActor, rootId: string) {
   const [thread] = await threads(or(eq(videoComment.id, rootId), eq(videoComment.parentId, rootId)), actor.userId)
   return thread ? ({ ok: true, thread } as const) : NOT_FOUND
 }
@@ -131,7 +133,7 @@ export async function sharedComments(videoId: string, readerId: string | null, d
 export type SharedCommentThread = Awaited<ReturnType<typeof sharedComments>>[number]
 
 /** A comment on the actor's video, with the note that starts its thread, if the feature is on for them. */
-async function ownedComment(actor: VideoActor, id: string) {
+export async function ownedComment(actor: VideoActor, id: string) {
   if (!(await flagEnabledForUser('videoEditing', actor.userId))) return undefined
   const root = alias(videoComment, 'root')
   const found = await db
@@ -153,30 +155,33 @@ async function ownedComment(actor: VideoActor, id: string) {
   return found && mayOpen(actor, found.videoId) ? found : undefined
 }
 
-type NewComment = Pick<typeof videoComment.$inferInsert, 'id' | 'draftId' | 'parentId' | 'authorUserId' | 'agent' | 'fromGuest' | 'teamOnly' | 'body' | 'timeMs' | 'momentDraftId'>
+type NewComment = Pick<typeof videoComment.$inferInsert, 'id' | 'draftId' | 'parentId' | 'authorUserId' | 'agent' | 'fromGuest' | 'teamOnly' | 'unsent' | 'body' | 'timeMs' | 'momentDraftId'>
 
-/** Saves it once per id: a retry with other words is an edit. The rows are empty when the id is not this comment, also when its author left the team since. */
+/**
+ * Saves it once per id: a retry with other words is an edit. The rows are empty when the id is not this comment, also when
+ * its author left the team since, or when it is an agent's reply that someone has sent.
+ */
 export const saveComment = (row: NewComment) =>
   db
     .insert(videoComment)
     .values({ ...row, createdAt: new Date() })
     .onConflictDoUpdate({
       target: videoComment.id,
-      set: { body: sql`excluded.body`, teamOnly: sql`excluded.team_only`, timeMs: sql`excluded.time_ms`, momentDraftId: sql`excluded.moment_draft_id` },
-      setWhere: sql`${videoComment.draftId} = excluded.draft_id and ${videoComment.parentId} is excluded.parent_id and ${videoComment.authorUserId} = excluded.author_user_id and ${videoComment.agent} is excluded.agent and ${videoComment.fromGuest} = excluded.from_guest`,
+      set: { body: sql`excluded.body`, teamOnly: sql`excluded.team_only`, unsent: sql`excluded.unsent`, timeMs: sql`excluded.time_ms`, momentDraftId: sql`excluded.moment_draft_id` },
+      setWhere: sql`${videoComment.draftId} = excluded.draft_id and ${videoComment.parentId} is excluded.parent_id and ${videoComment.authorUserId} = excluded.author_user_id and ${videoComment.agent} is excluded.agent and ${videoComment.fromGuest} = excluded.from_guest and (${videoComment.agent} is null or ${videoComment.teamOnly})`,
     })
     .returning({ id: videoComment.id })
 
 /**
  * Saves what someone in the team wrote, and returns its id and its thread. What an agent or the holder of a review key
- * writes stays with the team: nobody in it has read that yet.
+ * writes stays with the team: nobody in it has read that yet. `forGuests`: it is to go to them once someone has.
  */
 async function post(
   actor: CommentActor,
   videoId: string,
-  { requestId: id = crypto.randomUUID(), ...input }: { requestId?: string; draftId: string; parentId: string | null; body: string; teamOnly?: boolean; timeMs?: number | null; momentDraftId?: string },
+  { requestId: id = crypto.randomUUID(), forGuests = false, ...input }: { requestId?: string; forGuests?: boolean; draftId: string; parentId: string | null; body: string; teamOnly?: boolean; timeMs?: number | null; momentDraftId?: string },
 ) {
-  const row = { ...input, teamOnly: actor.via === 'mcp' || actor.onlyVideoId !== undefined || (input.teamOnly ?? true) }
+  const row = { ...input, teamOnly: actor.via === 'mcp' || actor.onlyVideoId !== undefined || (input.teamOnly ?? true), unsent: forGuests && actor.via === 'mcp' }
   const agent = actor.via === 'mcp' ? actorPresentation({ kind: 'mcp', clientName: actor.client?.name ?? '' }).label : null
   const [saved] = await db.batch([saveComment({ id, ...row, authorUserId: actor.userId, agent }), touch(videoId)])
   if (saved.length === 0) return NOT_FOUND
@@ -227,6 +232,10 @@ export const createVideoCommentReplyInput = z.object({
     .optional()
     .describe('Where the change shows, most often in the new version. The creator opens it there with one click.'),
   teamOnly,
+  forGuests: z
+    .boolean()
+    .optional()
+    .describe('true: an answer for the people outside the team in this thread. It waits, for the team only, until the creator approves it. false or omitted: only the team ever sees it.'),
   requestId,
 })
 
@@ -234,6 +243,7 @@ export const createVideoCommentReplyInput = z.object({
 export async function createVideoCommentReply(actor: CommentActor, { commentId, moment, ...input }: z.infer<typeof createVideoCommentReplyInput>) {
   const found = await ownedComment(actor, commentId)
   if (!found) return NOT_FOUND
+  if (input.forGuests && found.threadTeamOnly) return { ok: false, error: 'team_only_thread' } as const
   if (moment) {
     const draft = await ownedVersion(actor, moment.draftId)
     if (draft?.videoId !== found.videoId) return NOT_FOUND
@@ -288,11 +298,14 @@ export async function setVideoCommentResolved(actor: VideoActor, { commentId, re
   return threadResult(actor, found.rootId)
 }
 
-export const deleteVideoCommentInput = z.object({ commentId })
+export const deleteVideoCommentInput = z.object({
+  commentId,
+  onlyUnsent: z.boolean().optional().describe("Deletes it only if it is a reply that still waits to be sent. Otherwise it answers not_waiting."),
+})
 
 /** Removes a comment for good. Its files stay in Uploads. The note that starts a thread takes its replies with it. */
-export async function deleteVideoComment(actor: VideoActor, { commentId }: z.infer<typeof deleteVideoCommentInput>) {
+export async function deleteVideoComment(actor: VideoActor, { commentId, onlyUnsent }: z.infer<typeof deleteVideoCommentInput>) {
   if (!(await ownedComment(actor, commentId))) return NOT_FOUND
-  await db.delete(videoComment).where(eq(videoComment.id, commentId))
-  return { ok: true } as const
+  const deleted = await db.delete(videoComment).where(and(eq(videoComment.id, commentId), onlyUnsent ? eq(videoComment.unsent, true) : undefined)).returning({ id: videoComment.id })
+  return onlyUnsent && deleted.length === 0 ? ({ ok: false, error: 'not_waiting' } as const) : ({ ok: true } as const)
 }

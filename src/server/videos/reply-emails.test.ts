@@ -104,7 +104,7 @@ describe('the email about a reply', () => {
 
   it.each<[string, () => void]>([
     ['is for the team only', () => answered(10, { teamOnly: true })],
-    ['is from an agent', () => answered(10, { agent: 'Claude' })],
+    ['is an agent’s that nobody sent', () => answered(10, { agent: 'Claude', teamOnly: true })],
     ['is from another guest', () => write('e', 'eve', 10, { parent: 'q', guest: true })],
     ['is from themselves', () => write('a', 'priya', 10, { parent: 'q' })],
     ['is in a thread that is for the team only', () => (answered(), sql(`UPDATE video_comment SET team_only = 1 WHERE id = 'q'`))],
