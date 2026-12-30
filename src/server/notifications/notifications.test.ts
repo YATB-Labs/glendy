@@ -109,6 +109,12 @@ describe('a guest comments', () => {
     await says('Hello', { requestId })
     await sweep(20)
     expect(emails).toHaveLength(2)
+    // Its event is cleaned up by now.
+    sql('DELETE FROM notification_event')
+    sql('UPDATE video_comment SET created_at = created_at - 8 * 86400000')
+    await says('Hello', { requestId })
+    await sweep(20)
+    expect(emails).toHaveLength(2)
   })
 
   it('makes no link or markup of what a stranger typed', async () => {
