@@ -1,11 +1,12 @@
 {
   "tools/list": {
-    "count": 76,
+    "count": 77,
     "brandKitTools": [],
     "names": [
       "verify_connection",
       "list_brands",
       "set_active_brand",
+      "rename_brand",
       "list_members",
       "invite_member",
       "list_invites",
@@ -104,16 +105,16 @@
       "name": "Brand 1",
       "role": "owner",
       "active": true,
-      "createdAt": "2026-12-30T18:08:48.000Z",
-      "updatedAt": "2026-12-30T18:08:48.000Z"
+      "createdAt": "2026-12-30T18:17:43.000Z",
+      "updatedAt": "2026-12-30T18:17:43.000Z"
     },
     {
       "id": "bk_b2",
       "name": "Brand 2",
       "role": "member",
       "active": false,
-      "createdAt": "2026-12-30T18:08:48.000Z",
-      "updatedAt": "2026-12-30T18:08:48.000Z"
+      "createdAt": "2026-12-30T18:17:43.000Z",
+      "updatedAt": "2026-12-30T18:17:43.000Z"
     }
   ],
   "tools/call get_brand_kit": {

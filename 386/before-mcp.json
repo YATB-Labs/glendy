@@ -1,6 +1,6 @@
 {
   "tools/list": {
-    "count": 78,
+    "count": 79,
     "brandKitTools": [
       "get_brand_kit",
       "update_brand_kit"
@@ -9,6 +9,7 @@
       "verify_connection",
       "list_brands",
       "set_active_brand",
+      "rename_brand",
       "list_members",
       "invite_member",
       "list_invites",
@@ -127,8 +128,8 @@
         "Caveat",
         "Anton"
       ],
-      "createdAt": "2026-12-30T17:52:17.000Z",
-      "updatedAt": "2026-12-30T17:52:17.000Z"
+      "createdAt": "2026-12-30T18:16:59.000Z",
+      "updatedAt": "2026-12-30T18:16:59.000Z"
     },
     {
       "id": "bk_b2",
@@ -137,8 +138,8 @@
       "active": false,
       "colors": [],
       "fonts": [],
-      "createdAt": "2026-12-30T17:52:17.000Z",
-      "updatedAt": "2026-12-30T17:52:17.000Z"
+      "createdAt": "2026-12-30T18:16:59.000Z",
+      "updatedAt": "2026-12-30T18:16:59.000Z"
     }
   ],
   "tools/call get_brand_kit": {
