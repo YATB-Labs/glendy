@@ -708,6 +708,13 @@
       "when": 1798558672585,
       "tag": "0100_team_membership",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "6",
+      "when": 1798641327407,
+      "tag": "0101_video_thumbnails",
+      "breakpoints": true
     }
   ]
 }

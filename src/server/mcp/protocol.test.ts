@@ -1191,6 +1191,7 @@ describe('video project MCP tools', () => {
     'update_video',
     'list_videos',
     'get_video',
+    'create_video_thumbnail',
     'list_video_assets',
     'list_video_drafts',
     'request_video_asset_upload',
@@ -1232,8 +1233,21 @@ describe('video project MCP tools', () => {
     expect(await run('get_video', { videoId })).toMatchObject({ video: { id: videoId, url: video.url }, assets: [], drafts: [] })
     expect(await run('list_video_assets', { videoId })).toEqual({ ok: true, assets: [] })
     expect(await run('list_video_drafts', { videoId })).toEqual({ ok: true, drafts: [] })
+
+    const frame = (text: string) => ({ background: '#18181b', layers: [{ type: 'text', text, x: 0.08, y: 0.3, w: 0.84, rotation: 0, opacity: 1, background: null, font: 'Inter', size: 0.11, weight: 800, color: '#ffffff', align: 'left', outline: null }] })
+    const { url, carousel } = (await run('create_video_thumbnail', { videoId, aspect: '16:9', title: 'Close-ups' })) as { url: string; carousel: { id: string } }
+    expect(url).toMatch(new RegExp(`^http://localhost:3000/carousels/[^/]+/${carousel.id}$`))
+    const { frameIds } = (await run('create_frame', { carouselId: carousel.id, frames: [frame('Day one'), frame('It broke')] })) as { frameIds: string[] }
+    expect(await run('get_video', { videoId })).toMatchObject({ thumbnails: [{ carouselId: carousel.id, title: 'Close-ups', aspect: '16:9', frameIds: [], url }] })
+    expect(await run('list_videos', {})).toMatchObject({ videos: [{ hasThumbnail: false }] })
+    await run('update_carousel', { carouselId: carousel.id, ops: frameIds.map((slideId, toIndex) => ({ op: 'slide.link', slideId, toIndex, swap: false })) })
+    expect(await run('get_video', { videoId })).toMatchObject({ thumbnails: [{ frameIds }] })
+    expect(await run('list_videos', {})).toMatchObject({ videos: [{ hasThumbnail: true }] })
+    expect(await run('list_carousels', {})).toMatchObject({ carousels: [] })
+
     for (const [name, args] of [
       ['get_video', { videoId }],
+      ['create_video_thumbnail', { videoId, aspect: '16:9', title: 'Mine' }],
       ['request_video_draft_upload', { videoId, fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 1 }],
       ['finalize_video_upload', { type: 'draft', fileId: 'x' }],
       ['delete_video_asset', { assetId: 'x' }],

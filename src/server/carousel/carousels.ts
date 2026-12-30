@@ -1,7 +1,7 @@
 // Carousel documents (docs/design/carousel-editor.md, "Server operations"): reads, op batches, undo and redo. Every
 // write is a guarded update of `carousel.revision` plus a carousel_revision row, in one D1 batch.
 import { env } from 'cloudflare:workers'
-import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql, type SQLWrapper } from 'drizzle-orm'
+import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { z } from 'zod'
 import { GLENDY_ACTOR, type LiveActor, type McpClientInfo } from '#/lib/agent-actor'
 import { Day } from '#/lib/calendar'
@@ -14,7 +14,7 @@ import { uuidFrom } from '#/lib/uuid'
 import { instanceId, stopIfRunning } from '#/server/workflows'
 import { cursor, cursorOf, decode } from './cursor'
 import { sanitizeHtml } from './html'
-import { carouselPrefix, deleteAll } from './keys'
+import { carouselPrefix, deleteAll, photosPrefix } from './keys'
 import { closeCarouselLive, notifyCarousel } from './live-room'
 import { snapToFrame } from './media'
 import { usePhotoForCarousel as copyUploadPhoto } from './library-photos'
@@ -80,6 +80,8 @@ export type CarouselView = {
   progress: CarouselProgress | null
   /** The calendar day it is planned for, until it is posted or scheduled. */
   plannedDay: Day | null
+  /** The video project whose thumbnails its slides are. Null for every other carousel. */
+  videoProjectId: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -99,6 +101,7 @@ const VIEW = {
   model: carousel.model,
   progress: carousel.progress,
   plannedDay: sql<Day | null>`case when ${carousel}.planned_day is not null and not ${hasPost} then ${carousel}.planned_day end`,
+  videoProjectId: carousel.videoId,
   createdAt: carousel.createdAt,
   updatedAt: carousel.updatedAt,
 }
@@ -237,7 +240,7 @@ export type CarouselListItem = Omit<CarouselView, 'progress'> & { cover: z.infer
 
 const { progress: _progress, ...LIST_VIEW } = VIEW
 
-/** Carousels newest first, each with its cover slide instead of its document. */
+/** Carousels newest first, each with its cover slide instead of its document. A video's thumbnails are only in the list of their own conversion. */
 export async function listCarousels(
   actor: Actor,
   input: z.input<typeof listCarouselsInput>,
@@ -266,7 +269,7 @@ export async function listCarousels(
     .where(
       and(
         eq(carousel.brandId, scope.brandId),
-        conversionId ? eq(carousel.conversionId, conversionId) : undefined,
+        conversionId ? eq(carousel.conversionId, conversionId) : isNull(carousel.videoId),
         query ? sql`instr(lower(${carousel.title}), lower(${query})) > 0` : undefined,
         planned ? and(gte(carousel.plannedDay, planned.from), lte(carousel.plannedDay, planned.to), sql`not ${hasPost}`) : undefined,
         before ? or(lt(carousel.createdAt, before.at), and(eq(carousel.createdAt, before.at), lt(carousel.id, before.id))) : undefined,
@@ -676,6 +679,7 @@ export async function duplicateCarousel(
         revision: 1,
         doc,
         model: row.model,
+        videoId: row.videoProjectId,
       })
       .onConflictDoNothing(),
     db
@@ -702,9 +706,11 @@ export const planCarouselInput = z.object({
 export async function planCarousel(
   actor: Actor,
   input: z.infer<typeof planCarouselInput>,
-): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'already_posted' } | CarouselMiss> {
+): Promise<{ ok: true; carousel: CarouselView } | { ok: false; error: 'already_posted' | 'video_thumbnail' } | CarouselMiss> {
   const row = await owned(actor, input.carouselId)
   if (!row) return missingCarousel(actor, input.carouselId)
+  // The calendar leaves out a video's thumbnails, so a plan for them would show nowhere.
+  if (row.videoProjectId && input.day) return { ok: false, error: 'video_thumbnail' }
   // A posted carousel is on the calendar as its post, so it can't be planned as well.
   const [saved] = await db
     .update(carousel)
@@ -725,7 +731,12 @@ export async function deleteCarousel(actor: Actor, input: z.infer<typeof deleteC
   await stopRuns([row.id])
   // Files first: a failure leaves the row, so a retry finds what is left.
   await deleteAll(carouselPrefix(row.brandId, row.id))
-  await db.delete(carousel).where(eq(carousel.id, row.id))
+  // The conversion a video's thumbnails were made with goes with the last of them, or it would show up on the Carousels page, empty.
+  const conversionToo = row.videoProjectId && !(await db.select({ id: carousel.id }).from(carousel).where(and(eq(carousel.conversionId, row.conversionId), ne(carousel.id, row.id))).get())
+  if (conversionToo) {
+    await deleteAll(photosPrefix(row.brandId, row.conversionId))
+    await db.delete(videoConversion).where(eq(videoConversion.id, row.conversionId))
+  } else await db.delete(carousel).where(eq(carousel.id, row.id))
   await closeCarouselLive(row.id)
   return { ok: true }
 }
@@ -771,7 +782,7 @@ const fullBleed = (photoId: string, aspect: Aspect): PhotoLayer => ({
  * The writes that save a blank draft carousel for a conversion: revision 1 with one empty slide and its revision row,
  * for one batch. Writing them again changes nothing.
  */
-export const blankCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string; via: ActorVia; runId?: string; title: string; aspect: Aspect; plannedDay?: Day }) =>
+export const blankCarouselWrites = (c: { id: string; conversionId: string; brandId: string; userId: string; via: ActorVia; runId?: string; title: string; aspect: Aspect; plannedDay?: Day; videoId?: string }) =>
   [
     db
       .insert(carousel)
@@ -783,6 +794,7 @@ export const blankCarouselWrites = (c: { id: string; conversionId: string; brand
         status: 'draft',
         title: c.title,
         plannedDay: c.plannedDay,
+        videoId: c.videoId,
         revision: 1,
         doc: { v: 1, title: c.title, aspect: c.aspect, slides: [{ id: newId('sl'), layers: [] }] } satisfies CarouselDoc,
       })
@@ -796,11 +808,13 @@ export const blankCarouselWrites = (c: { id: string; conversionId: string; brand
 /**
  * Creates a blank carousel directly in draft state with no source video and no starting prompt, so the creator opens
  * straight onto an empty freeform board. With `uploadIds`, its
- * slides start as one full-bleed photo per upload; every upload is checked before anything is written.
+ * slides start as one full-bleed photo per upload; every upload is checked before anything is written. `videoId` makes it
+ * the thumbnails of a video, which the caller has checked (createVideoThumbnail).
  */
 export async function createScratchCarousel(
   actor: Actor,
   input: z.input<typeof createScratchCarouselInput>,
+  videoId?: string,
 ): Promise<{ ok: true; conversionId: string; carousel: CarouselView } | { ok: false; error: 'not_found' | 'upload_not_found' }> {
   const { brandId, title: rawTitle, aspect, requestId, uploadIds, plannedDay } = createScratchCarouselInput.parse(input)
   const mine = await ownedBrand(actor, brandId)
@@ -841,7 +855,7 @@ export async function createScratchCarousel(
         finishedAt: now,
       })
       .onConflictDoNothing(),
-    ...blankCarouselWrites({ id, conversionId, brandId: mine.id, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect, plannedDay }),
+    ...blankCarouselWrites({ id, conversionId, brandId: mine.id, userId: actor.userId, via: actor.via ?? 'web', runId: actor.runId, title, aspect, plannedDay, videoId }),
   ])
   if (uploadIds) {
     const placed = await placeUploads(actor, id, aspect, uploadIds)

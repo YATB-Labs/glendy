@@ -3,8 +3,9 @@
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { ownedBrand, memberOf } from '#/server/brands'
+import { CoverSlide } from '#/server/carousel/carousels'
 import { db } from '#/server/db/client'
-import { brand, video, VIDEO_STATUSES, videoAsset, videoDraft } from '#/server/db/schema'
+import { brand, carousel, video, VIDEO_STATUSES, videoAsset, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
 import type { Actor } from '#/server/social/connect'
 
@@ -91,9 +92,11 @@ export async function updateVideo(actor: VideoActor, { videoId, ...changes }: z.
   return { ok: true, video: updated } as const
 }
 
+const VideoCover = z.object({ conversionId: z.string(), cover: CoverSlide })
+
 export const listVideosInput = z.object({ brandId, status: z.enum(VIDEO_STATUSES).default('active') })
 
-/** The brand's videos, the last one worked on first, each with its latest version and how many files it has. */
+/** The brand's videos, the last one worked on first, each with its latest version, how many files it has, and its first thumbnail. */
 export async function listVideos(actor: VideoActor, input: z.infer<typeof listVideosInput>) {
   const owned = await videoBrand(actor, input.brandId)
   if (!owned) return NOT_FOUND
@@ -104,6 +107,8 @@ export async function listVideos(actor: VideoActor, input: z.infer<typeof listVi
       draftId: videoDraft.id,
       versionNumber: videoDraft.versionNumber,
       posterKey: videoDraft.posterKey,
+      // A blank slide is one still being designed.
+      thumbnail: sql<string | null>`(SELECT json_object('conversionId', c.conversion_id, 'cover', json_object('aspect', json_extract(c.doc, '$.aspect'), 'slide', json(s.value))) FROM carousel c, json_each(c.doc, '$.slides') s WHERE c.video_id = ${video.id} AND json_array_length(s.value, '$.layers') > 0 ORDER BY c.created_at, c.rowid, s.key LIMIT 1)`,
     })
     .from(video)
     .leftJoin(
@@ -112,8 +117,9 @@ export async function listVideos(actor: VideoActor, input: z.infer<typeof listVi
     )
     .where(and(eq(video.brandId, owned.id), eq(video.status, input.status)))
     .orderBy(desc(video.updatedAt), desc(video.id))
-  const videos = rows.map(({ draftId, versionNumber, posterKey, ...row }) => ({
+  const videos = rows.map(({ draftId, versionNumber, posterKey, thumbnail, ...row }) => ({
     ...row,
+    thumbnail: thumbnail ? VideoCover.parse(JSON.parse(thumbnail)) : null,
     latestDraft: draftId && versionNumber ? { id: draftId, versionNumber, hasPoster: posterKey !== null } : null,
   }))
   return { ok: true, brandId: owned.id, videos } as const
@@ -160,6 +166,21 @@ const assetsOf = (videoId: string) =>
 const draftsOf = (videoId: string) =>
   db.select(DRAFT_VIEW).from(videoDraft).where(eq(videoDraft.videoId, videoId)).orderBy(desc(videoDraft.versionNumber), desc(videoDraft.createdAt))
 
+/** The boards of the video's thumbnails, oldest first. Each slide is one thumbnail; blank ones, still to be designed, are left out. `ordinals` says where each one is on the board. */
+const thumbnailsOf = async (videoId: string) => {
+  const rows = await db
+    .select({ carouselId: carousel.id, conversionId: carousel.conversionId, title: carousel.title, doc: carousel.doc })
+    .from(carousel)
+    .where(eq(carousel.videoId, videoId))
+    .orderBy(carousel.createdAt, sql`${carousel}.rowid`)
+  return rows.flatMap(({ doc, ...board }) => {
+    if (!doc) return []
+    const ordinals = doc.slides.flatMap((slide, ordinal) => (slide.layers.length > 0 ? [ordinal] : []))
+    return [{ ...board, aspect: doc.aspect, slides: ordinals.map((ordinal) => doc.slides[ordinal]), ordinals }]
+  })
+}
+
+export type VideoThumbnails = Awaited<ReturnType<typeof thumbnailsOf>>[number]
 export type VideoAssetView = Awaited<ReturnType<typeof assetsOf>>[number]
 export type VideoDraftView = Awaited<ReturnType<typeof draftsOf>>[number]
 
@@ -173,10 +194,10 @@ export async function listVideoDrafts(actor: VideoActor, { videoId }: z.infer<ty
   return { ok: true, drafts: await draftsOf(videoId) } as const
 }
 
-/** A video with its files and its drafts. */
+/** A video with its files, its drafts and its thumbnails. A review key's page doesn't show the thumbnails. */
 export async function getVideo(actor: VideoActor, { videoId }: z.infer<typeof videoIdInput>) {
   const owned = await ownedVideo(actor, videoId)
   if (!owned) return NOT_FOUND
-  const [assets, drafts] = await Promise.all([assetsOf(videoId), draftsOf(videoId)])
-  return { ok: true, video: owned, assets, drafts } as const
+  const [assets, drafts, thumbnails] = await Promise.all([assetsOf(videoId), draftsOf(videoId), actor.onlyVideoId ? [] : thumbnailsOf(videoId)])
+  return { ok: true, video: owned, assets, drafts, thumbnails } as const
 }

@@ -952,9 +952,12 @@ export const carousel = sqliteTable(
     progress: text('progress', { mode: 'json' }).$type<CarouselProgress>(),
     // The local calendar day ("2027-01-19") the creator means to post it. Reads hide it once the carousel has a post.
     plannedDay: text('planned_day'),
+    // The video project whose thumbnails and cover photos these slides are. Lists of carousels leave such a board out.
+    videoId: text('video_id').references((): AnySQLiteColumn => video.id, { onDelete: 'set null' }),
     ...timestamps,
   },
   (t) => [
+    index('carousel_video_idx').on(t.videoId, t.createdAt),
     index('carousel_conversion_idx').on(t.conversionId, t.createdAt),
     index('carousel_brand_idx').on(t.brandId, t.updatedAt),
     index('carousel_planned_idx').on(t.brandId, t.plannedDay),
