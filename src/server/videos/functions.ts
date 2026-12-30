@@ -38,6 +38,7 @@ import {
   replyToSharedComment,
   replyToSharedCommentInput,
 } from './guest-comments'
+import { stopReplyEmails, stopReplyEmailsInput } from './reply-emails'
 import { getVideoReview, reviewKeyActor } from './review'
 import {
   addVideoPeople,
@@ -179,6 +180,11 @@ export const editSharedCommentFn = createServerFn({ method: 'POST' })
 export const deleteSharedCommentFn = createServerFn({ method: 'POST' })
   .validator(deleteSharedCommentInput.extend(shownAs))
   .handler(async ({ data: { email, ...input } }) => deleteSharedComment(await viewerAs(email), input))
+
+/** For whoever holds the email: its address is signed, so nobody has to sign in. */
+export const stopReplyEmailsFn = createServerFn({ method: 'POST' })
+  .validator(stopReplyEmailsInput)
+  .handler(async ({ data }) => stopReplyEmails(data))
 
 /** The page behind a video's link, for anyone: what the link shows them, and who they are signed in as. */
 export const fetchSharedVideo = createServerFn({ method: 'GET' })

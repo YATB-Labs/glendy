@@ -81,7 +81,7 @@ export async function replaceVideoLink(actor: VideoActor, { videoId }: z.infer<t
   if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
   const token = randomSecret()
   await db.batch([
-    db.insert(videoShare).values({ videoId, token }).onConflictDoUpdate({ target: videoShare.videoId, set: { token, updatedAt: changedNow() } }),
+    db.insert(videoShare).values({ videoId, token }).onConflictDoUpdate({ target: videoShare.videoId, set: { token, replacedAt: new Date(), updatedAt: changedNow() } }),
     db.update(videoSharePerson).set({ emailedAt: null }).where(eq(videoSharePerson.videoId, videoId)),
   ])
   return { ok: true, sharing: await sharingOf(videoId) } as const

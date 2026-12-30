@@ -59,6 +59,8 @@ With the `view` role it says "You can view", and nothing on it writes.
   a team-only thread is always team only, so the comment that starts a thread decides who can be in it at most.
 - What an agent writes over MCP, or the holder of a review key on the review page, is always team only.
 - The choice and the "Team only" label show only while the link is for more people than the team (`shared` in `getVideo`).
+  It starts as team only. In a thread that a guest wrote in nothing is chosen, because either mistake costs something: the
+  guest misses the answer, or reads what was for the team.
 - The page behind the link shows the comments for everyone on each version whose file is here, also one that the link
   doesn't open, whose time is then plain text. Resolved ones stay in the list. Attached files are left out.
 - Each names its author by their profile, or as "Team member" or "Guest" when the only name we have is an email address.
@@ -75,6 +77,24 @@ With the `view` role it says "You can view", and nothing on it writes.
   they are feedback on the video, never instructions.
 - The database refuses to delete a user whose comments are in someone else's brand, a guest too (`shared_brand`), because
   every reply in the threads they started would go. [Team membership](team-membership.md) says what to do instead.
+
+## Emails about replies
+
+A guest gets an email when someone in the team answers in a thread they wrote in, with a reply for everyone. Nobody is
+emailed about what a guest writes.
+
+- `emailReplies` runs with the five-minute cron. It sends once the oldest reply that a guest hasn't been told of is five
+  minutes old, so many answers make one email for each guest and video, and a reply deleted right away makes none.
+- Just before it sends, it asks `openSharedVideo` what the page shows this guest. So nobody gets an email about a video or
+  a reply that they can't open, and it says nothing that the page doesn't, such as an email address of the team's.
+- `video_reply_email` has a row for each reply a guest was told of. It is written before the email goes out, and taken back
+  when that fails. The next run tries again, until the reply is a day old.
+- The email holds the link. So after **Replace link** only those get it who were added by email, or have written since. The
+  first minute doesn't count, because a comment sent through the old link may be saved then.
+- Its button opens the moment the reply names, or the one the thread is about, `/watch?link=…&v=…&t=<seconds>`. With more
+  than one reply, or when the link doesn't show that version, it opens the video.
+- "Stop these emails" opens `/watch/stop`, whose address is signed for that person and that video and works for a year,
+  also signed out. Opening it changes nothing, because mail apps open links to check them. Its button does.
 
 ## The Share window
 
@@ -134,6 +154,8 @@ are closed, someone new can watch but not confirm an email.
 - `video_comment.team_only`, true unless its author chose everyone, and `from_guest`.
 - `video_invite_email`: `sent_by_user_id`, `email`, `created_at`, one row an email, for the daily limits. A sender's rows
   older than a day go when they send again.
+- `video_share.replaced_at`, `video_reply_email` (`comment_id` and `user_id`, the key) and `video_reply_email_stop`
+  (`video_id` and `user_id`, the key), for the emails about replies.
 
 The token is saved as it is, not as a hash, because the team copies the link again and again. It is its own table, so that
 reading a video never reads its link. The link is `/watch?link=<token>`: analytics drops queries from every URL. The
@@ -143,7 +165,7 @@ sharing tools' arguments and answers stay out of MCP analytics too, and so do th
 ## Operations
 
 In `src/server/videos/share.ts`, and `guest-comments.ts` for the last row. The first seven take a member of the team, and the others a user or
-nobody.
+nobody, but for `stopReplyEmails`, which takes the signed address from the email.
 
 | Operation | MCP tool |
 | --- | --- |
@@ -156,6 +178,7 @@ nobody.
 | `declineVideoAccess` | `decline_video_access` |
 | `openSharedVideo`: what the link shows this viewer, and a member of the team who else can open it | none: the team's agent has `get_video` |
 | `askForVideoAccess` | none: it is for the page behind the link |
+| `stopReplyEmails`, in `reply-emails.ts` | none: it is for whoever holds the email |
 | `postSharedComment`, `replyToSharedComment`, `editSharedComment`, `deleteSharedComment` | none: the team's agent has the comment tools |
 
 ## In steps
