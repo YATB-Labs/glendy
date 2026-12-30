@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "32f4c25d-2914-4a40-9652-5cf9c4e1e9cc",
+  "id": "035d4f49-f919-4d8f-9ede-0c8f553de500",
   "prevId": "f24eebd5-962e-47ca-9284-453c2b5ce3af",
   "tables": {
     "account": {
@@ -9943,6 +9943,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "comment_ids": {
+          "name": "comment_ids",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
         },
         "parent_draft_id": {
           "name": "parent_draft_id",

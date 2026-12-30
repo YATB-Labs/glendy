@@ -157,7 +157,7 @@ export function videoCommentsPrompt(videoId: string): string {
 Use the ${name} tools:
 1. list_video_comments ${id}. Address every open comment, except where the last word in the thread is already yours. Read its whole thread and look at its attachments. timeMs is the moment it is about, in the version it is on.
 2. Edit the video on this computer. Change only what the comments ask for, then watch the new cut at each change to check it.
-3. request_video_draft_upload adds the cut as a new version. Copy the text of the comments it addresses into prompt, exactly as written, and say what changed in changeNote.
+3. request_video_draft_upload adds the cut as a new version. Put the id of every comment it addresses in commentIds. If I also told you something in this chat, copy my own words into prompt, exactly as I wrote them. Say what changed in changeNote.
 4. create_video_comment_reply on each comment: what you changed, with the moment in the new version where I can see it. If you can't tell what I want, ask me there.
 5. Attach proof to each of those replies with request_video_comment_attachments and the reply's commentId: a still, a short clip, or whatever shows it best.
 6. request_video_review with the new cut and the proof files, and open its page, so I can check everything before it is uploaded.
@@ -178,7 +178,7 @@ Use the ${name} tools:
 
 When we edit:
 - Edit on this computer, starting from the newest draft. If there is no draft yet, make the first cut from the assets, and ask me for footage if there are none. Watch each new cut to check it.
-- request_video_draft_upload adds a cut as the next version. Copy my own words that asked for it into prompt, exactly as I wrote them, and say what changed in changeNote. Send new raw media and new or changed project files with request_video_asset_upload too, each file on its own. Don't zip files unless I ask.
+- request_video_draft_upload adds a cut as the next version. Copy my own words that asked for it into prompt, exactly as I wrote them, put the id of every comment it addresses in commentIds, and say what changed in changeNote. Send new raw media and new or changed project files with request_video_asset_upload too, each file on its own. Don't zip files unless I ask.
 - request_video_review with the new cut, and open its page, so I can watch it before it is uploaded.
 - If I ask for a thumbnail or cover photo, ask which shape, unless I said. create_video_thumbnail makes a board for it and says how to go on.
 - When a cut addresses a comment, say so with create_video_comment_reply. Don't resolve or delete my comments.

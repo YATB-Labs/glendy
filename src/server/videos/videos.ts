@@ -146,6 +146,7 @@ export const DRAFT_VIEW = {
   title: videoDraft.title,
   changeNote: videoDraft.changeNote,
   prompt: videoDraft.prompt,
+  commentIds: videoDraft.commentIds,
   parentDraftId: videoDraft.parentDraftId,
   branchName: videoDraft.branchName,
   fileName: videoDraft.fileName,

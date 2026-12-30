@@ -120,8 +120,8 @@ try {
   expect(saved.kind === 'document' && saved.fileName === 'shot list.md', 'finalize_video_upload: a document, under its file name', saved)
 
   const ASKED = 'can u make it vertical?\n\nalso the ending drags, tighten it'
-  const requestDraft = async (path: string, changeNote: string, prompt?: string) =>
-    (await w.call('request_video_draft_upload', { videoId, fileName: path, contentType: 'video/mp4', sizeBytes: sizeOf(path), changeNote, prompt })) as unknown as Opened
+  const requestDraft = async (path: string, changeNote: string, prompt?: string, commentIds?: string[]) =>
+    (await w.call('request_video_draft_upload', { videoId, fileName: path, contentType: 'video/mp4', sizeBytes: sizeOf(path), changeNote, prompt, commentIds })) as unknown as Opened
   const first = await requestDraft(v1, 'First cut. Color bars stand in for the intro.')
   const part = (n: number, url = first.partUrl) => url.replace('{partNumber}', String(n))
   expect(first.partCount === 2, 'a 26 MiB draft: two parts')
@@ -224,7 +224,7 @@ try {
     await page.goto(made.url)
     await hydrated(page, 'main button')
     await page.getByLabel('Launch day vlog, version 2', { exact: true }).waitFor()
-    const prompt = page.getByRole('region', { name: 'Prompt' })
+    const prompt = page.getByRole('region', { name: 'Edit prompt' })
     expect((await prompt.innerText()) === ASKED && (await page.getByRole('heading', { name: 'What changed' }).count()) === 0, "under the player is the creator's prompt, word for word, instead of the agent's note", await prompt.innerText())
     await page.getByRole('region', { name: 'Comments' }).getByText('The logo is cropped here.').waitFor()
     await page.getByRole('button', { name: 'Show 1 resolved' }).click()
@@ -327,7 +327,7 @@ try {
     await review.keyboard.press('Escape')
 
     const [task] = (await opened()).filter((c) => c.body === 'Make the ending brighter.')
-    const proofCut = await requestDraft(v2, 'Brighter ending.')
+    const proofCut = await requestDraft(v2, 'Brighter ending.', undefined, [task.id])
     const reply = await w.call('create_video_comment_reply', { commentId: task.id, body: 'Brighter from 0:03 to the end. The still is from the new version.', moment: { draftId: proofCut.fileId, timeMs: 3000 } })
     const tooLate = await w.call('create_video_comment_reply', { commentId: task.id, body: 'x', moment: { draftId: second.fileId, timeMs: 60_000 } })
     expect(typeof reply.commentId === 'string' && tooLate.error === 'past_end', 'create_video_comment_reply takes the moment of the change in v5, and refuses one after the end', [reply, tooLate])
@@ -360,6 +360,8 @@ try {
     await notes2.getByRole('listitem').filter({ hasText: 'Make the ending brighter.' }).first().getByRole('button', { name: 'Show 0:03 in the player' }).waitFor()
     await review.waitForTimeout(500)
     await review.screenshot({ path: join(OUT, 'review-8-moment.png') })
+    const asks = review.getByRole('list', { name: '1 comment to address' })
+    expect((await asks.innerText()).includes('Make the ending brighter.') && (await review.getByRole('heading', { name: 'Edit prompt' }).count()) === 1, 'under v5 is the comment it was to address', await asks.innerText())
     expect(true, 'its moment opens v5 at 0:03, where the comment is still at hand with its proof')
     await review.setViewportSize({ width: 390, height: 844 })
     await answered.scrollIntoViewIfNeeded()

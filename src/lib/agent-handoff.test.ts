@@ -92,6 +92,7 @@ describe('editVideoPrompt', () => {
     const prompt = editVideoPrompt({ id: 'v1', title: 'Launch day vlog' })
     expect(prompt).toContain('“Launch day vlog”')
     expect(prompt).toContain('Copy my own words that asked for it into prompt, exactly as I wrote them')
+    expect(prompt).toContain('put the id of every comment it addresses in commentIds')
     expect(prompt).toContain("Don't zip files unless I ask")
     const at = ['get_video {"videoId":"v1"}', 'list_video_comments {"videoId":"v1"}', 'get_video_file_url', 'ask me what I want to do', 'make the first cut', 'request_video_draft_upload', 'request_video_asset_upload', 'request_video_review', 'create_video_comment_reply', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)

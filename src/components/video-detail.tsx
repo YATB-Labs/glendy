@@ -9,7 +9,7 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
 import { uploadAssets, uploadDraft, useVideoUploads, type VideoUploads } from '#/components/video-upload'
-import { AddressWithAi, CommentForm, VideoComments, type MomentIn } from '#/components/video-comments'
+import { AddressedComments, AddressWithAi, CommentForm, VideoComments, type MomentIn } from '#/components/video-comments'
 import { VideoPlayer } from '#/components/video-player'
 import { Thumbnails } from '#/components/video-thumbnails'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
@@ -167,7 +167,7 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
               ) : (
                 <p className={`flex aspect-video items-center justify-center bg-zinc-100 px-6 text-center text-sm text-zinc-600 ${wide ? 'max-h-[calc(100dvh-11rem)] w-full' : 'rounded-3xl'}`}>{t('videos.notUploadedPlayer')}</p>
               )}
-              <Note draft={shown} className={wide ? `mt-4 ${COLUMN}` : 'mt-4'} />
+              <Note draft={shown} comments={comments} onShow={showIn} className={wide ? `mt-4 ${COLUMN}` : 'mt-4'} />
             </>
           ) : (
             <div className="flex aspect-video flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed border-zinc-200 px-6 text-center">
@@ -299,24 +299,26 @@ function Upload({ videoId, upload }: { videoId: string; upload: NonNullable<Vide
   )
 }
 
-/** The creator's prompt for the version in the player, or, without one, what its change note says. */
-function Note({ draft, className }: { draft: Version; className: string }) {
+/** What the creator asked for in the version in the player, in the chat and in comments. Without either, its change note. */
+function Note({ draft, comments, onShow, className }: { draft: Version; comments: VideoCommentThread[]; onShow: (at: MomentIn) => void; className: string }) {
   const { t } = useI18n()
   const heading = useId()
-  const words = draft.prompt ?? draft.changeNote
+  const addressed = comments.filter((comment) => draft.commentIds.includes(comment.id))
+  const asked = draft.prompt !== null || addressed.length > 0
+  const words = asked ? draft.prompt : draft.changeNote
   return (
     <div className={className}>
       <h2 id={heading} className="text-sm font-semibold">
-        {t(draft.prompt ? 'videos.prompt' : 'videos.whatChanged')}
+        {t(asked ? 'videos.editPrompt' : 'videos.whatChanged')}
       </h2>
-      {words ? (
+      {words && (
         // Long words scroll. By keyboard too, which needs the focus.
         <p key={draft.id} dir="auto" role="region" aria-labelledby={heading} tabIndex={0} className="mt-1 max-h-64 max-w-2xl overflow-y-auto text-sm break-words whitespace-pre-wrap text-zinc-700 focus-visible:outline-2 focus-visible:outline-brand-500">
           {words}
         </p>
-      ) : (
-        <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>
       )}
+      {addressed.length > 0 && <AddressedComments key={`${draft.id} comments`} comments={addressed} shown={draft} onShow={onShow} />}
+      {!asked && !words && <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>}
     </div>
   )
 }

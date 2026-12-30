@@ -1,6 +1,7 @@
 // The app's video player: a timeline that can carry marks, such as review comments, with sound, speed and full screen, and
 // a compact and a wide view where the page has both. Keys as on YouTube: Space or K, ← and →, J and L, M, F, and T.
 import { useCallback, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { clock } from '#/lib/format'
 
@@ -68,7 +69,7 @@ export function VideoPlayer({
   /** Whether the page shows it wide. Without `onWide` there is no such choice. */
   wide?: boolean
   onWide?: () => void
-  /** The file to save, from a button in the top right corner. */
+  /** The file to save, from a button among the controls. */
   download?: { href: string; label: string }
   /** For a page that reads or moves the video itself. */
   player?: RefObject<HTMLVideoElement | null>
@@ -162,23 +163,15 @@ export function VideoPlayer({
         onDoubleClick={toggleFull}
         className={`min-h-0 w-full flex-auto object-contain ${broken ? 'invisible' : ''}`}
       />
-      {/* Also over a video this browser can't play: then the file is all there is. */}
-      {download && (
-        <a
-          href={download.href}
-          download
-          aria-label={download.label}
-          title={download.label}
-          onPointerMove={wake}
-          className={`absolute end-2 top-2 z-10 bg-black/60 transition-[background-color,opacity] hover:pointer-events-auto hover:bg-black/80 hover:opacity-100 focus-visible:opacity-100 sm:end-3 sm:top-3 ${CONTROL} ${shown || broken ? '' : 'pointer-events-none opacity-0'}`}
-        >
-          <Glyph>
-            <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14" />
-          </Glyph>
-        </a>
-      )}
       {broken ? (
-        <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-zinc-300">{t('media.cantPlay')}</p>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center text-sm text-zinc-300">
+          <p>{t('media.cantPlay')}</p>
+          {download && (
+            <a href={download.href} download aria-label={download.label} className={buttonClass('inverse', 'sm')}>
+              {t('media.download')}
+            </a>
+          )}
+        </div>
       ) : (
         <>
           {waiting && <span aria-hidden className="pointer-events-none absolute inset-0 m-auto size-10 rounded-full border-4 border-white/30 border-t-white motion-safe:animate-spin" />}
@@ -252,6 +245,13 @@ export function VideoPlayer({
               <span aria-hidden className="ms-1 flex-1 truncate tabular-nums">
                 {moment(time * 1000)} / {clock(duration * 1000)}
               </span>
+              {download && (
+                <a href={download.href} download aria-label={download.label} title={download.label} className={CONTROL}>
+                  <Glyph>
+                    <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14" />
+                  </Glyph>
+                </a>
+              )}
               <button
                 type="button"
                 aria-label={t('media.speed', { rate: speed })}
