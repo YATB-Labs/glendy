@@ -764,8 +764,22 @@ try {
     await fromTeamMail.locator('aside').getByRole('button', { name: 'Dana' }).click()
     for (const key of ['ArrowDown', 'Space']) await fromTeamMail.keyboard.press(key)
     await fromTeamMail.waitForFunction(() => !location.search && !document.querySelector<HTMLInputElement>('[role=switch]')!.checked)
-    await w.call('set_notification_email', { type: 'video_guest_comment', enabled: true })
     expect((await fromTeamMail.getByRole('menu').count()) === 0, 'opened again from the menu, by keyboard, the page shows what their agent changed meanwhile')
+    // The save waits here until the page has loaded again.
+    await fromTeamMail.route('**/_serverFn/**', async (route) => {
+      if (route.request().method() === 'POST') await new Promise((resolve) => setTimeout(resolve, 2500))
+      await route.continue()
+    })
+    const heldSave = fromTeamMail.waitForResponse((response) => response.request().method() === 'POST' && response.url().includes('/_serverFn/'))
+    await guestSwitch.click()
+    await fromTeamMail.locator('aside').getByRole('button', { name: 'Dana' }).click()
+    await fromTeamMail.getByRole('menuitem', { name: 'Notifications' }).click()
+    await fromTeamMail.waitForTimeout(1000)
+    const during = await guestSwitch.isChecked()
+    await heldSave
+    await fromTeamMail.waitForTimeout(1000)
+    expect(during && (await guestSwitch.isChecked()) && states(await w.call('get_notification_settings', {})) === 'video_guest_comment: true,video_access_request: true', 'a switch keeps its new place when the page is opened again before it is saved')
+    await fromTeamMail.unrouteAll({ behavior: 'wait' })
     await fromTeamMail.setViewportSize({ width: 390, height: 844 })
     await fromTeamMail.goto(`${w.base}/videos`, { waitUntil: 'networkidle' })
     await fromTeamMail.locator('aside').getByRole('button', { expanded: false }).last().click()
