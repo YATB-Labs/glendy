@@ -280,9 +280,10 @@ The migrations command needs `--config`: `wrangler.jsonc` alone has no database 
 | --- | --- | --- | --- | --- |
 | Signed out | Allowed | Allowed | → `/login` | → `/login` |
 | Signed in, onboarding not finished | Allowed | → `/onboarding` | Allowed | → `/onboarding` |
-| Signed in, onboarding finished | Allowed | → `/posts` | → `/posts` | Allowed |
+| Onboarding finished, no agent connected | Allowed | → `/mcp` | → `/mcp` | Allowed |
+| Onboarding finished, agent connected | Allowed | → `/posts` | → `/posts` | Allowed |
 
-After any successful sign-in, the client navigates to `/posts`, and the guard sends new users on to `/onboarding`. Someone signed out who opens `/mcp` comes back to it after they log in: `guard` passes the page to `/login` as `next`, and `safeNextPath` in `src/lib/oauth-redirect.ts` lists the pages it may name. A session whose email is not verified counts as signed out.
+After any successful sign-in, the client navigates to `/onboarding`, and the guard sends anyone who has finished it on to `/mcp` or `/posts` (`homeOf`). A session whose email is not verified counts as signed out.
 
 Existing users can always sign in on `/login`. New users can sign up unless the deployment was built with `VITE_PUBLIC_SIGN_UP_ENABLED=false`. Then `/signup` redirects to `/login`. The switch is in `src/lib/feature-flags.ts`.
 

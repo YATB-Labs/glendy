@@ -12,7 +12,7 @@ async function loadViewer(): Promise<Viewer> {
   const user = await verifiedUser()
   if (!user) return { status: 'anonymous' }
   const status = await onboardingStatus({ userId: user.id })
-  if (status.finished) return { status: 'ready', userId: user.id, email: user.email, displayName: status.displayName }
+  if (status.finished) return { status: 'ready', agentConnected: status.agentConnected, userId: user.id, email: user.email, displayName: status.displayName }
   const { step, resume, welcomeScreen } = status
   return { status: 'needs-onboarding', step, resume, welcomeScreen, userId: user.id, email: user.email, name: user.name }
 }

@@ -5,7 +5,7 @@ A new user sees this story once the account exists and before onboarding's first
 ## Where it sits
 
 - The story is the route `/onboarding/welcome` (`src/routes/onboarding_.welcome.tsx`). The route is outside the `/onboarding` layout so that it can fill the screen.
-- `/onboarding` sends a user to the story until they finish it, and then to the first thing they have not finished (`resumePage` in `src/lib/access.ts`). About you and the later steps send them back to the story until then. A user who has finished onboarding is redirected to `/posts` and never sees the story.
+- `/onboarding` sends a user to the story until they finish it, and then to the first thing they have not finished (`resumePage` in `src/lib/access.ts`). About you and the later steps send them back to the story until then. A user who has finished onboarding is redirected into the app and never sees the story.
 - The last screen's button finishes the story and goes on to About you. Nothing holds a screen back, so a user can press Continue as fast as they like.
 - The app saves the screen a user last saw and when they finished the story (`onboarding_progress`, written by `src/server/onboarding-progress.ts`). They come back to that screen after a reload, a new login or on another device. PostHog gets each screen viewed and the finish ([onboarding-funnel.md](onboarding-funnel.md)).
 - Whoever has saved About you is past the story, finished or not. That covers people who signed up before it was required, and teammates who joined by an invite.

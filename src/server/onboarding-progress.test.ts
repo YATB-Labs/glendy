@@ -82,6 +82,16 @@ describe('onboardingStatus', () => {
   })
 })
 
+it('says whether someone who finished has an agent connected, and no longer once it is disconnected', async () => {
+  saveProfile(1)
+  saveBrand()
+  expect(await onboardingStatus(ana)).toEqual({ finished: true, displayName: 'Ana', agentConnected: false })
+  verifyAgent()
+  expect(await onboardingStatus(ana)).toMatchObject({ agentConnected: true })
+  sql(`UPDATE mcp_oauth_grant SET revoked_at = 1`)
+  expect(await onboardingStatus(ana)).toMatchObject({ agentConnected: false })
+})
+
 it('sends welcome_finished once', async () => {
   await completeWelcome(ana)
   await completeWelcome(ana)

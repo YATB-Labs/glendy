@@ -16,14 +16,13 @@ const welcomeScreen = z.enum(WELCOME_SCREENS.map((s) => s.id))
 
 /** Which milestones the user has finished, the page to resume on, and the story screen they last saw. */
 export async function onboardingStatus(actor: Actor) {
-  const [person, brand] = await Promise.all([db.select().from(profile).where(eq(profile.userId, actor.userId)).get(), ownedBrand(actor)])
+  const [person, brand, agent] = await Promise.all([db.select().from(profile).where(eq(profile.userId, actor.userId)).get(), ownedBrand(actor), hasVerifiedAgent(actor)])
   // Someone who left their last team makes a new one before the app opens.
-  if (person?.onboardingCompletedAt && brand) return { finished: true as const, displayName: person.displayName }
+  if (person?.onboardingCompletedAt && brand) return { finished: true as const, displayName: person.displayName, agentConnected: agent }
 
-  const [progress, connections, agent] = await Promise.all([
+  const [progress, connections] = await Promise.all([
     db.select().from(onboardingProgress).where(eq(onboardingProgress.userId, actor.userId)).get(),
     brand ? listLiveConnections(brand.id) : [],
-    hasVerifiedAgent(actor),
   ])
   const done: OnboardingMilestones = {
     // Whoever saved About you before the story was required, or joined by an invite, is past it.

@@ -16,7 +16,7 @@
 
 ## How to get to it (user POV)
 
-Finish onboarding, with or without a connected account, and land on `/posts`.
+Finish onboarding, with or without a connected account, and open `/posts`.
 
 ## Driving it with verify:flow
 
