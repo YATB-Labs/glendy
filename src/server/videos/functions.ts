@@ -113,7 +113,7 @@ export const createVideoCommentFn = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => createVideoComment(await reviewer(), data))
 
 export const createVideoCommentReplyFn = createServerFn({ method: 'POST' })
-  .validator(createVideoCommentReplyInput)
+  .validator(createVideoCommentReplyInput.omit({ forGuests: true }))
   .handler(async ({ data }) => createVideoCommentReply(await reviewer(), data))
 
 export const setVideoCommentResolvedFn = createServerFn({ method: 'POST' })

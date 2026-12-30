@@ -86,7 +86,7 @@ describe('videoPrompt', () => {
 describe('videoCommentsPrompt', () => {
   it('has the agent read the comments, add a new version, reply, attach proof and open the review, and leaves resolving to the creator', () => {
     const prompt = videoCommentsPrompt('v1')
-    const at = ['list_video_comments {"videoId":"v1"}', 'request_video_draft_upload', 'create_video_comment_reply', 'request_video_comment_attachments', 'request_video_review', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
+    const at = ['list_video_comments {"videoId":"v1"}', 'request_video_draft_upload', 'create_video_comment_reply', 'forGuests true', 'request_video_comment_attachments', 'request_video_review', 'only after I say yes', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
     expect(prompt).toContain("Don't resolve or delete any comments")

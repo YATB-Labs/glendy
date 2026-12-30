@@ -21,7 +21,7 @@ const MAX_A_RUN = 50
 const STOP_PURPOSE = 'video-reply-emails-stop'
 const YEAR_S = 365 * 86_400
 
-/** Replies of the last day for everyone, written by the team themselves, and the guests in their threads who haven't been told. */
+/** Replies of the last day for everyone, which someone in the team wrote or approved, and the guests in their threads who haven't been told. */
 async function untold(now: number) {
   const root = alias(videoComment, 'root')
   const theirs = alias(videoComment, 'theirs')
@@ -59,7 +59,6 @@ async function untold(now: number) {
         gt(videoComment.createdAt, new Date(now - DAY_MS)),
         eq(videoComment.teamOnly, false),
         eq(videoComment.fromGuest, false),
-        isNull(videoComment.agent),
         // Those who can't open the link must not take the places of those who can.
         or(eq(videoShare.access, 'link'), and(eq(videoShare.access, 'invited'), exists(added))),
         or(isNull(videoShare.offAt), gt(videoShare.offAt, new Date(now))),

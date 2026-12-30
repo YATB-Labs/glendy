@@ -16,7 +16,7 @@ import { startMcpWorker } from './verify-mcp-worker.ts'
 
 const TOOLS = [
   'create_video', 'update_video', 'list_videos', 'get_video', 'create_video_thumbnail', 'list_video_assets', 'list_video_drafts',
-  'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'request_video_review', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'request_video_comment_attachments', 'set_video_comment_resolved', 'delete_video_comment',
+  'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'request_video_review', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'request_video_comment_attachments', 'edit_video_comment_reply', 'send_video_comment_replies', 'set_video_comment_resolved', 'delete_video_comment',
   'get_video_sharing', 'update_video_sharing', 'replace_video_link', 'add_video_people', 'set_video_person_role', 'remove_video_person', 'decline_video_access',
 ]
 const PORT = process.env.VERIFY_PORT ?? '3190'
@@ -712,6 +712,24 @@ try {
     await pickOption(fromEmail, 'Versions', 'Version 2')
     await fromEmail.waitForTimeout(500)
     expect(await fromEmail.evaluate(() => document.querySelector('video')!.currentTime === 4), 'and picking the version that is shown stays there')
+    // The agent answers the guest too, and that waits for the creator's yes.
+    const guestsRoot = wrote('Can it stay a second longer?').id
+    const drafted = await w.call('create_video_comment_reply', { commentId: guestsRoot, body: 'The card stays until 0:10.', forGuests: true })
+    const seenLast = (drafted.thread as { replies: { id: string }[] }).replies.filter((reply) => reply.id !== drafted.commentId).at(-1)!.id
+    const readsDraft = async () => (await (await fetch(link)).text()).includes('The card stays until')
+    d1Rows(`UPDATE video_comment SET created_at = created_at - 600000 WHERE id = '${drafted.commentId}'`)
+    const waitedAt = w.log().length
+    await sweep()
+    await page.waitForTimeout(1000)
+    expect(wrote('The card stays until 0:10.').team_only === 1 && !(await readsDraft()) && !w.log().slice(waitedAt).includes('New reply from'), "an agent's reply to a guest waits: it isn't on their page, and nobody is emailed")
+    const sendReplies = (lastCommentId: string) => w.call('send_video_comment_replies', { videoId, replies: [{ commentId: drafted.commentId, body: 'The card stays until 0:10. Enough?', lastCommentId }] })
+    const tooOld = await sendReplies(guestsRoot)
+    expect(tooOld.error === 'thread_changed' && !(await readsDraft()), 'send_video_comment_replies sends nothing when the creator has not seen the newest message in the thread', tooOld)
+    const sentReply = await sendReplies(seenLast)
+    d1Rows(`UPDATE video_comment SET created_at = created_at - 600000 WHERE id = '${drafted.commentId}'`)
+    await sweep()
+    const agentMail = await emailTo(w.log, 'gia@example.com', 'New reply from .* on “Launch day vlog”', waitedAt)
+    expect(sentReply.ok === true && (await readsDraft()) && agentMail.includes('The card stays until 0:10. Enough?') && !agentMail.includes('Claude'), 'once sent, guests read the words the creator approved, on the page and by email', sentReply)
     const stops = () => d1Rows(`SELECT count(*) AS n FROM video_reply_email_stop WHERE video_id = '${videoId}'`)[0].n
     const stopHeaders = (await fromEmail.goto(stopAt))!.headers()
     await hydrated(fromEmail, 'main button')

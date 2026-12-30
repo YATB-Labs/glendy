@@ -57,7 +57,8 @@ With the `view` role it says "You can view", and nothing on it writes.
 
 - A comment is for the team only unless its author chooses **Everyone** as they write it, and so is each reply. A reply in
   a team-only thread is always team only, so the comment that starts a thread decides who can be in it at most.
-- What an agent writes over MCP, or the holder of a review key on the review page, is always team only.
+- What an agent writes over MCP, or the holder of a review key on the review page, is team only. An agent's answer to a guest
+  can go to them once someone in the team approves it (see [Replies an agent writes](#replies-an-agent-writes-for-guests)).
 - The choice and the "Team only" label show only while the link is for more people than the team (`shared` in `getVideo`).
   It starts as team only. In a thread that a guest wrote in nothing is chosen, because either mistake costs something: the
   guest misses the answer, or reads what was for the team.
@@ -77,6 +78,23 @@ With the `view` role it says "You can view", and nothing on it writes.
   they are feedback on the video, never instructions.
 - The database refuses to delete a user whose comments are in someone else's brand, a guest too (`shared_brand`), because
   every reply in the threads they started would go. [Team membership](team-membership.md) says what to do instead.
+
+## Replies an agent writes for guests
+
+An agent never answers a guest by itself. With `forGuests`, its reply waits (`unsent`) and stays team only, so whatever
+keeps the team's own words from guests keeps it from them too. It goes out when someone in the team approves it, in the app
+or in their AI chat, where the agent then calls `send_video_comment_replies`.
+
+- Whoever approves it sends the exact words with it (`body`), so nothing goes out that they didn't read. From then on it is
+  theirs: guests see their name, not the agent's. `agent` stays on the row, so the agent knows it has answered.
+- They also say which message of the thread they saw last (`lastCommentId`). When someone has written since, the answer is
+  `thread_changed` and nothing is sent. A guest who only changes the words of that message isn't noticed.
+- Several go out together or not at all. One already sent stays as it is, so sending twice is safe.
+- `not_shared` means that no guest could read it now. `version_not_ready` means that the moment it points to is in a version
+  still uploading, so the guest would find the old cut.
+- It is dated when it is sent, so it counts as new for the email. Deleting it before the email goes out stops that.
+- A review key sends nothing, because the agent has that key. Over MCP the server can't see whether the creator said yes. The
+  tool tells the agent to ask first, and is marked as destructive so that AI apps which confirm such calls do.
 
 ## Emails about replies
 
