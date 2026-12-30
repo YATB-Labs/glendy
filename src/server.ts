@@ -58,10 +58,11 @@ export default {
       const oauthAuthorize = url.pathname === '/oauth/authorize'
       // Its address holds the invite's secret.
       const invite = url.pathname === '/invite'
+      const unframed = oauthAuthorize || invite || url.pathname === '/reset-password' || url.pathname === '/account'
       const production = isProductionHost(url)
-      if (oauthAuthorize || invite || production) {
+      if (unframed || production) {
         const headers = new Headers(response.headers)
-        if (oauthAuthorize || invite) {
+        if (unframed) {
           headers.set('x-frame-options', 'DENY')
           headers.set('content-security-policy', "frame-ancestors 'none'")
         }

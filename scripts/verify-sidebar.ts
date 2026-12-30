@@ -264,8 +264,8 @@ try {
       return b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && el.contains(document.elementFromPoint(b.right - 20, b.top + b.height / 2))
     })
   await button.focus()
-  const walked = [await press('Enter'), await press('ArrowDown'), await press('ArrowDown'), await press('End'), await press('Home')]
-  check(walked.join() === 'Language English,Log out,Language English,Log out,Language English', `Enter opens the account menu, and the arrows, Home and End move in it (${walked.join(', ')})`)
+  const walked = [await press('Enter'), await press('ArrowDown'), await press('ArrowDown'), await press('ArrowDown'), await press('End'), await press('Home')]
+  check(walked.join() === 'Language English,Account,Log out,Language English,Log out,Language English', `Enter opens the account menu, and the arrows, Home and End move in it (${walked.join(', ')})`)
   const address = aside.locator('p[title]')
   await address.evaluate((el) => (el.textContent = `${'a.very.long.address'.repeat(4)}@example.com`))
   check((await inView()) && (await address.evaluate((el) => el.scrollWidth > el.clientWidth && el.clientHeight <= 24)), 'a long email is cut off on one line')

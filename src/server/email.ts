@@ -24,6 +24,22 @@ export async function sendOtpEmail(to: string, otp: string, purpose: OtpPurpose)
   })
 }
 
+export async function sendPasswordResetEmail(to: string, { url, minutes }: { url: string; minutes: number }) {
+  const line = `Someone asked to reset the password of your ${siteConfig.name} account.`
+  const end = `The link works once, for ${minutes} minutes. If you didn't ask for it, you can ignore this email. You can also log in without a password: ask for a code by email on the login page, or use Google if your account is linked to it.`
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: siteConfig.name },
+    to,
+    subject: `Reset your ${siteConfig.name} password`,
+    text: `${line}\n\nChoose a new password: ${url}\n\n${end}`,
+    html: [
+      `<p>${line}</p>`,
+      `<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#3b74eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9999px">Choose a new password</a></p>`,
+      `<p style="color:#71717a;font-size:13px">${end}</p>`,
+    ].join(''),
+  })
+}
+
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
 export async function sendCallLimitEmail(to: string, input: { brandName: string; limit: number; billingUrl: string }) {

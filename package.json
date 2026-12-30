@@ -73,6 +73,7 @@
     "verify:videos": "node scripts/verify-videos.ts",
     "verify:slide-comments": "node scripts/verify-slide-comments.ts",
     "verify:team": "node scripts/verify-team.ts",
+    "verify:password": "node scripts/verify-password.ts",
     "verify:sidebar": "node scripts/verify-sidebar.ts",
     "verify:i18n": "node scripts/verify-i18n.ts",
     "i18n:gaps": "node scripts/i18n-gaps.ts",

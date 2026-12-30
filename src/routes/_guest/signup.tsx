@@ -6,8 +6,9 @@ import { AuthCard, Field } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '#/lib/password'
 import { posthog } from '#/lib/posthog'
-import { setInitialPassword } from '#/server/viewer'
+import { saveFirstPassword } from '#/server/password-functions'
 
 export const Route = createFileRoute('/_guest/signup')({
   beforeLoad: () => {
@@ -16,8 +17,6 @@ export const Route = createFileRoute('/_guest/signup')({
   head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('auth.signupPageTitle') }] }),
   component: SignupPage,
 })
-
-const MIN_PASSWORD_LENGTH = 10
 
 function SignupPage() {
   const { t, rich } = useI18n()
@@ -56,7 +55,7 @@ function SignupPage() {
           type="password"
           autoComplete="new-password"
           minLength={MIN_PASSWORD_LENGTH}
-          maxLength={128}
+          maxLength={MAX_PASSWORD_LENGTH}
           required
         />
       </SendCodeForm>
@@ -68,7 +67,7 @@ function SignupPage() {
 function ConfirmCode({ email, password, onBack }: { email: string; password: string; onBack: () => void }) {
   const { t } = useI18n()
   const goHome = useGoHome()
-  const savePassword = useServerFn(setInitialPassword)
+  const savePassword = useServerFn(saveFirstPassword)
   const signedIn = useRef(false)
 
   return (
@@ -82,11 +81,9 @@ function ConfirmCode({ email, password, onBack }: { email: string; password: str
           if (error) return authErrorMessage(t, error)
           signedIn.current = true
         }
-        try {
-          await savePassword({ data: { password } })
-        } catch {
-          return t('auth.passwordNotSaved')
-        }
+        // An account that already has a password keeps it.
+        const saved = await savePassword({ data: { newPassword: password } }).catch(() => null)
+        if (!saved || (!saved.ok && saved.error !== 'has_password')) return t('auth.passwordNotSaved')
         await goHome()
         return null
       }}

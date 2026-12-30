@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { LOCALES, LOCALE_CODES } from '#/i18n/config'
 import { useI18n } from '#/i18n/react'
@@ -113,6 +113,13 @@ export function AccountMenu({ name, email }: { name: string; email: string }) {
                       <path d="m9 6 6 6-6 6" />
                     </Icon>
                   </button>
+                  <Link to="/account" role="menuitem" tabIndex={-1} className={ITEM} onClick={close}>
+                    <Icon className="size-[18px] text-zinc-500">
+                      <circle cx="12" cy="8" r="4" />
+                      <path d="M4 21a8 8 0 0 1 16 0" />
+                    </Icon>
+                    {t('auth.accountTitle')}
+                  </Link>
                   <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={signOut} disabled={leaving}>
                     <Icon className="size-[18px] text-zinc-500 rtl:-scale-x-100">
                       <path d="M9 21H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h3" />

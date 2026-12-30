@@ -5,14 +5,13 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { captcha, emailOTP } from 'better-auth/plugins'
 import { tanstackStartCookies } from 'better-auth/tanstack-start'
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '#/lib/password'
 import { db } from './db/client'
 import { account, session, user, verification } from './db/schema'
 import { sendOtpEmail } from './email'
 import { captureServerException, captureUserEvent } from './posthog'
 
 export const googleEnabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
-
-export const MIN_PASSWORD_LENGTH = 10
 
 /** Better Auth's log, whose errors also go to Error Tracking, except a refusal (an APIError below 500) and a stale OAuth callback. */
 function logAuth(level: 'debug' | 'info' | 'warn' | 'error', message: string, ...args: unknown[]) {
@@ -34,11 +33,12 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: true,
     minPasswordLength: MIN_PASSWORD_LENGTH,
+    maxPasswordLength: MAX_PASSWORD_LENGTH,
   },
   // Accounts are only created by proving the email with a sign-in code (or Google); a password is
   // attached afterwards via setPassword. Creating an unverified password account first would let an
   // attacker pre-register someone else's email and keep their password after the owner verifies.
-  // The reset and resend endpoints are disabled because nothing in the UI uses them yet.
+  // Resetting and changing a password go through src/server/password.ts, which has the limits and ends the sessions.
   disabledPaths: [
     '/sign-up/email',
     '/send-verification-email',
@@ -48,6 +48,7 @@ export const auth = betterAuth({
     '/email-otp/reset-password',
     '/request-password-reset',
     '/reset-password',
+    '/change-password',
   ],
   socialProviders: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
     ? {
