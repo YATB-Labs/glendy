@@ -19,6 +19,13 @@ it('picks the plural the language uses', () => {
   expect([0, 1, 2].map((count) => i18n.t('test.slides', { count }))).toEqual(['0 slides', '1 slide', '2 slides'])
 })
 
+it('joins names in the direction the language reads', () => {
+  const names = ['Instagram', 'TikTok']
+  expect([createI18n('en', {}).list(names), createI18n('en', {}).list(names, 'disjunction')]).toEqual(['Instagram and TikTok', 'Instagram or TikTok'])
+  // `t` isolates a value, whose first strong character sets its direction: here the right-to-left mark, not the Latin name.
+  expect(say('ar', { test: { text: '{names}.' } }).t('test.text', { names: createI18n('ar', {}).list(names) })).toBe('\u2068\u200f\u2068Instagram\u2069 و\u2068TikTok\u2069\u2069.')
+})
+
 it('puts elements where the tags and placeholders are', () => {
   const node = i18n.rich('test.link', { name: 'Glendy', a: (words: string) => createElement('a', { href: '/terms' }, words) })
   expect(renderToStaticMarkup(node)).toBe('By Glendy, see <a href="/terms">the Glendy terms</a>.')

@@ -35,6 +35,8 @@ export type I18n = {
   partial: boolean
   /** A message as text, for example `t('common.stepOf', { step: 1, total: 3 })`. */
   t: <K extends TextKey>(key: K, ...params: [K] extends [PlainKey] ? [] : [TextParams<K>]) => string
+  /** Names in one phrase, for a message's value: "A, B, and C", or "A, B, or C" for a `disjunction`. */
+  list: (names: string[], type?: 'conjunction' | 'disjunction') => string
   /** A message with elements in it: `<link>words</link>` calls `link('words')`, and a `{name}` can be an element. */
   rich: <K extends MessageKey>(key: K, params: RichParams<K>) => ReactNode
 }
@@ -72,6 +74,8 @@ export function createI18n(lang: Locale, catalog: Messages, english: Messages = 
       const { text, ltr } = textOf(key, params)
       return ltr ? `\u2066${fill(text, params)}\u2069` : fill(text, params)
     },
+    // The mark keeps Latin names in a right-to-left order, or the "and" would join the wrong one.
+    list: (names, type = 'conjunction') => (rtl ? '\u200f' : '') + new Intl.ListFormat(intl, { type }).format(names.map(isolate)),
     rich: (key, params) => {
       const values = params as Record<string, unknown>
       const { text, ltr } = textOf(key, values)

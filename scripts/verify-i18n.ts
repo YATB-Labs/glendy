@@ -278,6 +278,9 @@ try {
   }
   const back = page.getByRole('link', { name: 'Volver a De video a carrusel' }).locator('svg').locator('visible=true')
   check((await back.evaluate((svg) => getComputedStyle(svg).scale)) === '-1 1', 'the editor’s back arrow points right')
+  await page.getByRole('button', { name: /^Formato de diapositiva/ }).click()
+  const [ratioWidth, ratioHeight] = await Promise.all(['Ancho', 'Alto'].map((side) => page.getByLabel(`${side} de la proporción`).boundingBox()))
+  check(ratioWidth!.x < ratioHeight!.x, 'a custom ratio still reads width first')
   await shot(page, 'rtl-editor')
   noErrors('right to left')
 

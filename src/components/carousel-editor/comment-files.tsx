@@ -120,7 +120,7 @@ export function Attachments({ brandId, files }: { brandId: string; files: SlideC
                 className={`relative block aspect-[4/3] w-full overflow-hidden rounded-xl border border-zinc-200 hover:border-zinc-400 ${rest ? '[&_svg]:hidden [&_svg+span]:hidden' : ''} ${RING}`}
               >
                 <FileThumb file={file} />
-                {rest > 0 && <span className="absolute inset-0 flex items-center justify-center bg-zinc-900/60 text-base font-semibold text-white tabular-nums">{`+${rest + 1}`}</span>}
+                {rest > 0 && <span dir="ltr" className="absolute inset-0 flex items-center justify-center bg-zinc-900/60 text-base font-semibold text-white tabular-nums">{`+${rest + 1}`}</span>}
               </button>
               {!rest && <bdi className="mt-1 block truncate text-xs text-zinc-600">{file.name}</bdi>}
             </li>
