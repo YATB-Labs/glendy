@@ -15,12 +15,14 @@ export function usePublicConfig() {
   return config
 }
 
-/** After any successful sign-in, `/posts` guard routes new users on to `/onboarding` unless a safe `next` path is set. */
+/** Where a sign-in goes on to without a safe `next` path. Its guard sends anyone who has finished onboarding home (`redirectFor`). */
+const HOME = '/onboarding'
+
 export function useGoHome(next?: string) {
   const navigate = useNavigate()
   const target = safeNextPath(next)
   return () => {
-    if (!target) return navigate({ to: '/posts' })
+    if (!target) return navigate({ to: HOME })
     if (isServerRedirectPath(target)) {
       window.location.assign(target)
       return
@@ -39,7 +41,7 @@ export function GoogleButton({ next }: { next?: string }) {
   async function onClick() {
     setPending(true)
     setError(null)
-    const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: safeNextPath(next) ?? '/posts' })
+    const { error } = await authClient.signIn.social({ provider: 'google', callbackURL: safeNextPath(next) ?? HOME })
     if (error) {
       setError(authErrorMessage(t, error))
       setPending(false)

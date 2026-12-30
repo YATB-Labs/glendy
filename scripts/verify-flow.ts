@@ -511,6 +511,19 @@ async function main() {
       await p.getByRole('button', { name: /^Accounts/ }).click()
       await sheet(p).waitFor()
     }
+    /** Gives the user a connected agent straight in D1, and takes it away again. */
+    const addAgent = () => {
+      const expiry = Date.now() + 3600_000
+      d1Rows(`insert into mcp_oauth_client (id, name, redirect_uris) values ('vf_client', 'claude-code', '["http://127.0.0.1:9999/cb"]')`)
+      d1Rows(
+        `insert into mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at, verified_at)
+         select 'vf_grant', id, 'vf_client', '127.0.0.1:9999', 'mcp', '${BASE}/api/mcp', 'vf_at', ${expiry}, 'vf_rt', ${expiry}, 1 from user where email = '${user.email}'`,
+      )
+    }
+    const removeAgent = () => {
+      d1Rows(`delete from mcp_oauth_grant where id = 'vf_grant'`)
+      d1Rows(`delete from mcp_oauth_client where id = 'vf_client'`)
+    }
     const thisBrand = `select b.id from brand b join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
 
     if (block('Connecting TikTok (fake TikTok server)', ['tiktok', 'publish', 'calendar', 'carousels', 'media-library', 'analytics', 'replies'])) {
@@ -823,20 +836,14 @@ async function main() {
       await shots(page, 'mcp-after-onboarding')
       // An agent connects while the page waits: the first-session prompt shows up.
       await page.getByText('Waiting for your agent to connect…').waitFor()
-      const grantExpiry = Date.now() + 3600_000
-      d1Rows(`insert into mcp_oauth_client (id, name, redirect_uris) values ('vf_client', 'claude-code', '["http://127.0.0.1:9999/cb"]')`)
-      d1Rows(
-        `insert into mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at, verified_at)
-         select 'vf_grant', id, 'vf_client', '127.0.0.1:9999', 'mcp', '${BASE}/api/mcp', 'vf_at', ${grantExpiry}, 'vf_rt', ${grantExpiry}, 1 from user where email = '${user.email}'`,
-      )
+      addAgent()
       await page.getByRole('heading', { name: 'New to glendy?' }).waitFor({ timeout: 10_000 })
       await page.getByText("I'm new to glendy.").waitFor()
       await page.locator('li').filter({ hasText: 'claude-code' }).waitFor()
       await shots(page, 'mcp-agent-connected')
       ok('/mcp waits for the connection, then shows the first-session prompt, and the agent in Connected agents')
       // Leave no grant behind for the hand-off checks later on.
-      d1Rows(`delete from mcp_oauth_grant where id = 'vf_grant'`)
-      d1Rows(`delete from mcp_oauth_client where id = 'vf_client'`)
+      removeAgent()
       await page.goto(`${BASE}/posts`)
       await page.getByRole('heading', { name: 'Posts' }).waitFor()
       await page.locator('main').getByText(`${user.name} Studio`).waitFor()
@@ -1777,9 +1784,12 @@ async function main() {
           brands: `${user.name} Studio`,
         }),
       )
-      expectEqual('finished user is sent from /onboarding to /posts', await landedOn(page, '/onboarding'), '/posts')
+      addAgent()
+      expectEqual('finished user with an agent is sent from /onboarding to /posts', await landedOn(page, '/onboarding'), '/posts')
       expectEqual('finished user never sees the welcome story', await landedOn(page, '/onboarding/welcome'), '/posts')
-      expectEqual('finished user is sent from /signup to /posts', await landedOn(page, '/signup'), '/posts')
+      expectEqual('finished user with an agent is sent from /signup to /posts', await landedOn(page, '/signup'), '/posts')
+      removeAgent()
+      await page.goto(`${BASE}/posts`)
 
       section('App sidebar')
       const nav = page.getByRole('navigation', { name: 'App' })
@@ -2519,6 +2529,10 @@ async function main() {
     }
 
     if (block('Returning user', ['login-guards', 'auth-onboarding'])) {
+      d1Rows(`delete from mcp_oauth_grant where user_id = (select id from user where email = '${user.email}')`)
+      expectEqual('signed in with no agent, /login opens /mcp', await landedOn(page, '/login'), '/mcp')
+      expectEqual('signed in with no agent, the rest of the app still opens', await landedOn(page, '/posts'), '/posts')
+      await hydrated(page, 'main button')
       await logOutFromMenu(page, BASE)
       expectEqual('after log out, /posts redirects to /login', await landedOn(page, '/posts'), '/login')
 
@@ -2532,21 +2546,24 @@ async function main() {
       ok(`sign-in code sent through EMAIL binding (code ${signInCode})`)
       await page.getByLabel('Code').fill(signInCode)
       await page.getByRole('button', { name: 'Log in' }).click()
-      await page.waitForURL(`${BASE}/posts`)
-      ok('email-code login sends a finished user straight to /posts')
+      await page.waitForURL(`${BASE}/mcp`)
+      ok('email-code login sends a finished user with no agent to /mcp')
 
       await logOutFromMenu(page, BASE)
       for (const legal of ['privacy', 'terms']) {
         await page.goto(`${BASE}/${legal}`)
         await shot(page, legal)
       }
-      await page.goto(`${BASE}/login`)
+      expectEqual('signed out, a link to /mcp asks for the login', await landedOn(page, '/mcp?utm_source=email'), '/login')
       await shots(page, 'login')
       await page.getByLabel('Email').fill(user.email)
       await page.getByLabel('Password').fill(user.password)
       await submitWhenTurnstileReady(page, 'Log in')
-      await page.waitForURL(`${BASE}/posts`)
-      ok('password login sends a finished user straight to /posts')
+      await page.waitForURL(`${BASE}/mcp`)
+      await page.getByRole('heading', { name: 'Connect an agent' }).waitFor()
+      await shots(page, 'login-no-agent')
+      ok('password login sends a finished user with no agent to /mcp')
+      addAgent()
       await logOutFromMenu(page, BASE)
 
       section('Signing up again cannot replace an existing password')
@@ -2570,7 +2587,7 @@ async function main() {
       await page.getByLabel('Password').fill(user.password)
       await submitWhenTurnstileReady(page, 'Log in')
       await page.waitForURL(`${BASE}/posts`)
-      ok('the original password still works')
+      ok('the original password still works, and a login with an agent connected lands on /posts')
       await logOutFromMenu(page, BASE)
     }
 

@@ -7,7 +7,7 @@ import { isServerRedirectPath } from './oauth-redirect'
 export function guard(area: Area, next: string | null = null) {
   return async () => {
     const viewer = await getViewer()
-    const to = redirectFor(viewer.status, area)
+    const to = redirectFor(viewer, area)
     if (to) throw next ? redirect({ href: next, reloadDocument: isServerRedirectPath(next) }) : redirect({ to })
     return { viewer }
   }
