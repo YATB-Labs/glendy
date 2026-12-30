@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'No se hizo ningún cargo. El plan mensual sigue disponible abajo.',
-  brand: 'Marca',
 
   planMonthly: 'Mensual',
   planPastDue: 'Pago atrasado',
@@ -53,6 +52,8 @@ export default {
   cardOpening: 'Abriendo el pago…',
   cardUnavailable: 'Los planes mensuales no están disponibles ahora. Inténtalo más tarde.',
   cardCheckoutFailed: 'No se abrió la página de pago. Inténtalo de nuevo en un momento.',
+  cardPortalPayer: 'Este plan está en una cuenta de facturación personal, de antes de que hubiera equipos. Solo puede abrirla quien la configuró.',
+  changePayer: 'Este plan está en una cuenta de facturación personal, de antes de que hubiera equipos. Solo puede cambiarlo quien lo configuró.',
   cardPortalFailed: 'No se abrió el portal de facturación. Inténtalo de nuevo en un momento.',
   returnedOn: 'El plan mensual está activo para {brand}.',
   returnedTurningOn: 'Activando el plan mensual',

@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'پوڈکاسٹ یا نیوز لیٹر',
   referralOther: 'کہیں اور سے',
   referralDetail: 'کہاں سے؟ (اختیاری)',
+  productUpdates: 'مجھے ٹپس اور پروڈکٹ اپ ڈیٹس ای میل کریں (وعدہ ہے، واقعی کام کی ہوں گی، اسپام نہیں 😭)',
   brandTitle: 'اپنے برانڈ کو نام دیں',
   brandManagerSubtitle: 'اپنے زیرِ انتظام پہلے کریئیٹر یا برانڈ کا نام لکھیں۔',
   brandSubtitle: `${siteConfig.name} اسی کے لیے کانٹینٹ بناتا ہے۔`,

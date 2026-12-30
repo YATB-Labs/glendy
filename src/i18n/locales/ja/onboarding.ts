@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'ポッドキャストやニュースレター',
   referralOther: 'その他',
   referralDetail: 'どこで知りましたか？（任意）',
+  productUpdates: '使い方のコツや新機能のお知らせをメールで受け取る（ほんとに役立つ内容です、迷惑メールじゃないって約束します😭）',
   brandTitle: 'ブランド名を決めましょう',
   brandManagerSubtitle: '最初に担当するクリエイターまたはブランドの名前を入力してください。',
   brandSubtitle: `${siteConfig.name}は、このブランドのためにコンテンツを作ります。`,

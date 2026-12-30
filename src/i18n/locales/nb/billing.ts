@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Du ble ikke belastet. Månedsabonnementet er fortsatt tilgjengelig nedenfor.',
-  brand: 'Merkevare',
   planMonthly: 'Månedlig',
   planPastDue: 'Forfalt',
   planCancels: 'Avsluttes {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Åpner betalingssiden …',
   cardUnavailable: 'Månedsabonnement er ikke tilgjengelig akkurat nå. Prøv igjen senere.',
   cardCheckoutFailed: 'Betalingssiden ble ikke åpnet. Prøv igjen om litt.',
+  cardPortalPayer: 'Abonnementet ligger på en personlig faktureringskonto fra før det fantes team. Bare personen som opprettet kontoen, kan åpne den.',
+  changePayer: 'Abonnementet ligger på en personlig faktureringskonto fra før det fantes team. Bare personen som opprettet kontoen, kan endre abonnementet.',
   cardPortalFailed: 'Faktureringsportalen ble ikke åpnet. Prøv igjen om litt.',
   returnedOn: 'Månedsabonnementet er på for {brand}.',
   returnedTurningOn: 'Slår på månedsabonnementet',

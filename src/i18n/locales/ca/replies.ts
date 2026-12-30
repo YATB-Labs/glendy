@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Missatge amb l’enllaç',
   linkButton: 'Botó de l’enllaç',
   watermark: 'Marca d’aigua',
+  watermarkAsk: 'Només un propietari o administrador pot desactivar-la, perquè requereix un complement de pagament.',
   watermarkAdd: `Afegeix «sent with ${siteConfig.host}»`,
   saveRule: 'Desa la regla',
   previewYou: 'tu',

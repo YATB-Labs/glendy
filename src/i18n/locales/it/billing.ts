@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Nessun addebito. Il piano mensile è ancora disponibile qui sotto.',
-  brand: 'Brand',
   planMonthly: 'Mensile',
   planPastDue: 'Pagamento scaduto',
   planCancels: 'Disdetta: {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Apertura del pagamento…',
   cardUnavailable: 'Al momento i piani mensili non sono disponibili. Riprova più tardi.',
   cardCheckoutFailed: 'La pagina di pagamento non si è aperta. Riprova tra poco.',
+  cardPortalPayer: 'Questo piano è su un account di fatturazione personale, creato prima che esistessero i team. Può aprirlo solo chi l’ha configurato.',
+  changePayer: 'Questo piano è su un account di fatturazione personale, creato prima che esistessero i team. Può modificarlo solo chi l’ha configurato.',
   cardPortalFailed: 'Il portale di fatturazione non si è aperto. Riprova tra poco.',
   returnedOn: 'Il piano mensile è attivo per {brand}.',
   returnedTurningOn: 'Attivazione del piano mensile',

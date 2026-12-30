@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Повідомлення з посиланням',
   linkButton: 'Кнопка посилання',
   watermark: 'Водяний знак',
+  watermarkAsk: 'Вимкнути його може лише власник або адміністратор, бо для цього потрібне платне доповнення.',
   watermarkAdd: `Додавати «sent with ${siteConfig.host}»`,
   saveRule: 'Зберегти правило',
   previewYou: 'ви',

@@ -186,6 +186,7 @@ export default {
   linkMessage: 'لنک کے ساتھ پیغام',
   linkButton: 'لنک کا بٹن',
   watermark: 'واٹر مارک',
+  watermarkAsk: 'اسے صرف مالک یا ایڈمن بند کر سکتا ہے، کیونکہ اس کے لیے بامعاوضہ ایڈ آن درکار ہے۔',
   watermarkAdd: `“sent with ${siteConfig.host}” شامل کریں`,
   saveRule: 'اصول محفوظ کریں',
   previewYou: 'آپ',

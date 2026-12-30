@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'لم يتم خصم أي مبلغ. لا تزال الخطة الشهرية متاحة أدناه.',
-  brand: 'العلامة التجارية',
   planMonthly: 'شهرية',
   planPastDue: 'متأخرة السداد',
   planCancels: 'تُلغى في {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'جارٍ فتح صفحة الدفع…',
   cardUnavailable: 'الخطط الشهرية غير متاحة الآن. أعد المحاولة لاحقًا.',
   cardCheckoutFailed: 'لم تُفتح صفحة الدفع. أعد المحاولة بعد لحظات.',
+  cardPortalPayer: 'هذه الخطة مرتبطة بحساب فوترة شخصي من قبل إضافة الفِرق. لا يمكن فتحه إلا لمن أنشأه.',
+  changePayer: 'هذه الخطة مرتبطة بحساب فوترة شخصي من قبل إضافة الفِرق. لا يمكن تغييرها إلا لمن أنشأه.',
   cardPortalFailed: 'لم تُفتح بوابة الفوترة. أعد المحاولة بعد لحظات.',
   returnedOn: 'تم تفعيل الخطة الشهرية للعلامة التجارية {brand}.',
   returnedTurningOn: 'جارٍ تفعيل الخطة الشهرية',

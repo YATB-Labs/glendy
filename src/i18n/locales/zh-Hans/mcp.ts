@@ -46,6 +46,7 @@ export default {
   consentEdit: '创建、编辑、导出和删除轮播图和风格',
   consentUploads: '添加和删除上传的素材',
   consentPublish: '向你已连接的账号发布和定时发布帖子',
+  consentTeam: '在你管理的团队中邀请成员、更改角色和查看账单',
   consentReplies: '创建、更改和删除你的自动回复',
   consentAllow: '允许',
   consentConnecting: '正在连接…',

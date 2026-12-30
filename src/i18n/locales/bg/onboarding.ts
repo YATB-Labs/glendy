@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Подкаст или бюлетин',
   referralOther: 'Другаде',
   referralDetail: 'Къде? (по желание)',
+  productUpdates: 'пращайте ми по имейл съвети и новини за продукта (обещаваме, че наистина са полезни и не са спам 😭)',
   brandTitle: 'Дайте име на бранда си',
   brandManagerSubtitle: 'Въведете името на първия създател или бранд, който управлявате.',
   brandSubtitle: `За него ${siteConfig.name} ще създава съдържание.`,

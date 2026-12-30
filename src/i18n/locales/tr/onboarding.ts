@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Bir podcast veya bülten',
   referralOther: 'Başka bir yer',
   referralDetail: 'Nereden? (isteğe bağlı)',
+  productUpdates: 'bana e-postayla ipuçları ve ürün haberleri gönderin (söz, gerçekten işe yarıyor, spam değil 😭)',
   brandTitle: 'Markana ad ver',
   brandManagerSubtitle: 'Yönettiğin ilk içerik üreticisinin veya markanın adını yaz.',
   brandSubtitle: `${siteConfig.name} bu marka için içerik hazırlar.`,

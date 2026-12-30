@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Viesti linkin kanssa',
   linkButton: 'Linkkipainike',
   watermark: 'Vesileima',
+  watermarkAsk: 'Vain omistaja tai ylläpitäjä voi poistaa tämän käytöstä, koska se vaatii maksullisen lisäosan.',
   watermarkAdd: `Lisää ”sent with ${siteConfig.host}”`,
   saveRule: 'Tallenna sääntö',
   previewYou: 'sinä',

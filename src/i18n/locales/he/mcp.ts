@@ -46,6 +46,7 @@ export default {
   consentEdit: 'יצירה, עריכה, ייצוא ומחיקה של קרוסלות וסגנונות',
   consentUploads: 'הוספה ומחיקה של העלאות',
   consentPublish: 'פרסום ותזמון של פוסטים בחשבונות המחוברים שלכם',
+  consentTeam: 'הזמנת אנשים, שינוי תפקידים וצפייה בחיובים בצוותים שבניהולכם',
   consentReplies: 'יצירה, שינוי ומחיקה של המענה האוטומטי שלכם',
   consentAllow: 'אישור',
   consentConnecting: 'בחיבור…',

@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Nu s-a încasat nimic. Abonamentul lunar e disponibil în continuare mai jos.',
-  brand: 'Brand',
   planMonthly: 'Lunar',
   planPastDue: 'Plată restantă',
   planCancels: 'Se anulează pe {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Se deschide plata…',
   cardUnavailable: 'Abonamentele lunare nu sunt disponibile acum. Încearcă din nou mai târziu.',
   cardCheckoutFailed: 'Pagina de plată nu s-a deschis. Încearcă din nou imediat.',
+  cardPortalPayer: 'Abonamentul e pe un cont de facturare personal, dinainte de apariția echipelor. Doar persoana care l-a configurat îl poate deschide.',
+  changePayer: 'Abonamentul e pe un cont de facturare personal, dinainte de apariția echipelor. Doar persoana care l-a configurat îl poate modifica.',
   cardPortalFailed: 'Portalul de facturare nu s-a deschis. Încearcă din nou imediat.',
   returnedOn: 'Abonamentul lunar e activ pentru {brand}.',
   returnedTurningOn: 'Se activează abonamentul lunar',

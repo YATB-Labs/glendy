@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Creează, editează, exportă și șterge carusele și stiluri',
   consentUploads: 'Adaugă și șterge încărcări',
   consentPublish: 'Publică și programează postări pe conturile tale conectate',
+  consentTeam: 'Invită persoane, schimbă roluri și vede facturarea în echipele pe care le gestionezi',
   consentReplies: 'Creează, modifică și șterge răspunsurile tale automate',
   consentAllow: 'Permite',
   consentConnecting: 'Se conectează…',

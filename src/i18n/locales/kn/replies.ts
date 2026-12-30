@@ -186,6 +186,7 @@ export default {
   linkMessage: 'ಲಿಂಕ್ ಜೊತೆಗಿನ ಸಂದೇಶ',
   linkButton: 'ಲಿಂಕ್ ಬಟನ್',
   watermark: 'ವಾಟರ್‌ಮಾರ್ಕ್',
+  watermarkAsk: 'ಮಾಲೀಕರು ಅಥವಾ ಅಡ್ಮಿನ್ ಮಾತ್ರ ಇದನ್ನು ಆಫ್ ಮಾಡಬಹುದು, ಏಕೆಂದರೆ ಇದಕ್ಕೆ ಪೇಯ್ಡ್ ಆ್ಯಡ್-ಆನ್ ಬೇಕು.',
   watermarkAdd: `“sent with ${siteConfig.host}” ಸೇರಿಸಿ`,
   saveRule: 'ನಿಯಮ ಉಳಿಸಿ',
   previewYou: 'ನೀವು',

@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Kuunda, kuhariri, kuhamisha na kufuta karuseli na mitindo',
   consentUploads: 'Kuongeza na kufuta vipakiwa',
   consentPublish: 'Kuchapisha na kuratibu machapisho kwenye akaunti zako zilizounganishwa',
+  consentTeam: 'Kualika watu, kubadilisha majukumu na kuona malipo katika timu unazosimamia',
   consentReplies: 'Kuunda, kubadilisha na kufuta majibu yako ya kiotomatiki',
   consentAllow: 'Ruhusu',
   consentConnecting: 'Inaunganisha…',

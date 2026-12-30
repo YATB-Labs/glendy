@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Besked med linket',
   linkButton: 'Linkknap',
   watermark: 'Vandmærke',
+  watermarkAsk: 'Kun en ejer eller administrator kan slå dette fra, fordi det kræver et betalt tilvalg.',
   watermarkAdd: `Tilføj ”sent with ${siteConfig.host}”`,
   saveRule: 'Gem regel',
   previewYou: 'dig',

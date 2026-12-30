@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Podcast o newsletter',
   referralOther: 'Iba pa',
   referralDetail: 'Saan? (opsyonal)',
+  productUpdates: 'i-email sa akin ang mga tip at product update (promise, may silbi talaga at hindi spam 😭)',
   brandTitle: 'Pangalanan ang brand mo',
   brandManagerSubtitle: 'Ilagay ang pangalan ng unang creator o brand na pinamamahalaan mo.',
   brandSubtitle: `Para rito gumagawa ng content ang ${siteConfig.name}.`,

@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'לא בוצע חיוב. התוכנית החודשית עדיין זמינה בהמשך הדף.',
-  brand: 'מותג',
   planMonthly: 'חודשית',
   planPastDue: 'תשלום באיחור',
   planCancels: 'תבוטל ב-{date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'פותחים את התשלום…',
   cardUnavailable: 'התוכניות החודשיות לא זמינות כרגע. נסו שוב מאוחר יותר.',
   cardCheckoutFailed: 'דף התשלום לא נפתח. נסו שוב בעוד רגע.',
+  cardPortalPayer: 'התוכנית הזו משויכת לחשבון חיוב אישי מלפני שהיו צוותים. רק מי שהקים אותו יכול לפתוח אותו.',
+  changePayer: 'התוכנית הזו משויכת לחשבון חיוב אישי מלפני שהיו צוותים. רק מי שהקים אותו יכול לשנות אותה.',
   cardPortalFailed: 'פורטל החיובים לא נפתח. נסו שוב בעוד רגע.',
   returnedOn: 'התוכנית החודשית פעילה עבור {brand}.',
   returnedTurningOn: 'מפעילים את התוכנית החודשית',

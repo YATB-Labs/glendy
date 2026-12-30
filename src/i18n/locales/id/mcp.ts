@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Membuat, mengedit, mengekspor, dan menghapus carousel dan gaya',
   consentUploads: 'Menambah dan menghapus unggahan',
   consentPublish: 'Memublikasikan dan menjadwalkan postingan ke akun Anda yang terhubung',
+  consentTeam: 'Mengundang orang, mengubah peran, dan melihat tagihan di tim yang Anda kelola',
   consentReplies: 'Membuat, mengubah, dan menghapus balasan otomatis Anda',
   consentAllow: 'Izinkan',
   consentConnecting: 'Menghubungkan…',

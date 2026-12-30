@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Nem terheltünk semmit. A havi csomag lent továbbra is elérhető.',
-  brand: 'Márka',
   planMonthly: 'Havi',
   planPastDue: 'Elmaradt fizetés',
   planCancels: 'Megszűnik: {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Fizetési oldal megnyitása…',
   cardUnavailable: 'A havi csomagok most nem érhetők el. Próbáld újra később.',
   cardCheckoutFailed: 'A fizetési oldal nem nyílt meg. Próbáld újra egy kicsit később.',
+  cardPortalPayer: 'Ez a csomag egy személyes számlázási fiókhoz tartozik, még a csapatok bevezetése előttről. Csak az nyithatja meg, aki beállította.',
+  changePayer: 'Ez a csomag egy személyes számlázási fiókhoz tartozik, még a csapatok bevezetése előttről. Csak az módosíthatja, aki beállította.',
   cardPortalFailed: 'A számlázási portál nem nyílt meg. Próbáld újra egy kicsit később.',
   returnedOn: 'A havi csomag be van kapcsolva ennél a márkánál: {brand}.',
   returnedTurningOn: 'Havi csomag bekapcsolása',

@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Pul yechilmadi. Oylik tarif quyida hamon mavjud.',
-  brand: 'Brend',
   planMonthly: 'Oylik',
   planPastDue: 'Toʻlov kechikkan',
   planCancels: 'Bekor boʻladi: {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Toʻlov sahifasi ochilmoqda…',
   cardUnavailable: 'Oylik tariflar hozir mavjud emas. Keyinroq qayta urinib koʻring.',
   cardCheckoutFailed: 'Toʻlov sahifasi ochilmadi. Birozdan keyin qayta urinib koʻring.',
+  cardPortalPayer: 'Bu tarif jamoalar paydo boʻlishidan oldin ochilgan shaxsiy toʻlov hisobiga bogʻlangan. Unga faqat shu hisobni ochgan odam kira oladi.',
+  changePayer: 'Bu tarif jamoalar paydo boʻlishidan oldin ochilgan shaxsiy toʻlov hisobiga bogʻlangan. Tarifni faqat shu hisobni ochgan odam oʻzgartira oladi.',
   cardPortalFailed: 'Toʻlovlar portali ochilmadi. Birozdan keyin qayta urinib koʻring.',
   returnedOn: '{brand} uchun oylik tarif yoqildi.',
   returnedTurningOn: 'Oylik tarif yoqilmoqda',

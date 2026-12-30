@@ -83,7 +83,7 @@ function failure(t: I18n['t'], result: Extract<InviteResult, { ok: false }>) {
 }
 
 export function InviteDialog({ brandId, mine, onClose, onChanged }: { brandId: string; mine: Role; onClose: () => void; onChanged: (words: string | null) => Promise<void> }) {
-  const { t, locale } = useI18n()
+  const { t, list } = useI18n()
   const send = useServerFn(sendInvites)
   const [text, setText] = useState('')
   const [role, setRole] = useState<Role>('member')
@@ -107,7 +107,7 @@ export function InviteDialog({ brandId, mine, onClose, onChanged }: { brandId: s
     }
     const sent = result.results.flatMap((one) => (one.ok ? [one.email] : []))
     const failed = result.results.flatMap((one) => (one.ok ? [] : [one]))
-    await onChanged(sent.length ? t('team.noticeInvited', { names: new Intl.ListFormat(locale).format(sent) }) : null)
+    await onChanged(sent.length ? t('team.noticeInvited', { names: list(sent) }) : null)
     if (!failed.length) return onClose()
     // Only what still needs them stays in the form.
     setText(failed.map((one) => one.email).join(', '))

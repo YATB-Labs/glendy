@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Tạo, chỉnh sửa, xuất và xóa carousel và phong cách',
   consentUploads: 'Thêm và xóa tệp tải lên',
   consentPublish: 'Đăng và lên lịch bài đăng lên các tài khoản bạn đã kết nối',
+  consentTeam: 'Mời người khác, thay đổi vai trò và xem thông tin thanh toán trong các nhóm bạn quản lý',
   consentReplies: 'Tạo, thay đổi và xóa các câu trả lời tự động của bạn',
   consentAllow: 'Cho phép',
   consentConnecting: 'Đang kết nối…',

@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Podikasti au jarida la barua pepe',
   referralOther: 'Mahali pengine',
   referralDetail: 'Wapi? (si lazima)',
+  productUpdates: 'nitumie vidokezo na habari za bidhaa kwa barua pepe (tunaahidi zitakufaa kweli, si spam 😭)',
   brandTitle: 'Ipe chapa yako jina',
   brandManagerSubtitle: 'Andika jina la mtayarishi au chapa ya kwanza unayosimamia.',
   brandSubtitle: `Hii ndiyo chapa ambayo ${siteConfig.name} huitengenezea maudhui.`,

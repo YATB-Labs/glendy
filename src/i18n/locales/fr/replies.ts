@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Message avec le lien',
   linkButton: 'Bouton du lien',
   watermark: 'Filigrane',
+  watermarkAsk: 'Seul un propriétaire ou un admin peut le désactiver, car cela nécessite une option payante.',
   watermarkAdd: `Ajouter « sent with ${siteConfig.host} »`,
   saveRule: 'Enregistrer la règle',
   previewYou: 'vous',

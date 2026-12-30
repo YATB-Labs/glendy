@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'పాడ్‌కాస్ట్ లేదా న్యూస్‌లెటర్',
   referralOther: 'మరెక్కడైనా',
   referralDetail: 'ఎక్కడ? (ఐచ్ఛికం)',
+  productUpdates: 'టిప్స్, ప్రోడక్ట్ అప్‌డేట్స్ నాకు ఈమెయిల్ చేయండి (నిజంగా పనికొస్తాయి, స్పామ్ కాదు, ప్రామిస్ 😭)',
   brandTitle: 'మీ బ్రాండ్‌కు పేరు పెట్టండి',
   brandManagerSubtitle: 'మీరు నిర్వహించే మొదటి క్రియేటర్ లేదా బ్రాండ్ పేరు ఇవ్వండి.',
   brandSubtitle: `${siteConfig.name} దీని కోసమే కంటెంట్ తయారు చేస్తుంది.`,

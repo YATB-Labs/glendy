@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Bağlantıyla gelen mesaj',
   linkButton: 'Bağlantı düğmesi',
   watermark: 'Filigran',
+  watermarkAsk: 'Ücretli bir eklenti gerektirdiği için bunu yalnızca bir sahip veya yönetici kapatabilir.',
   watermarkAdd: `“sent with ${siteConfig.host}” ekle`,
   saveRule: 'Kuralı kaydet',
   previewYou: 'sen',

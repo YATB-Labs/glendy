@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Podcast hoặc bản tin',
   referralOther: 'Nơi khác',
   referralDetail: 'Ở đâu? (không bắt buộc)',
+  productUpdates: 'gửi mẹo hay và tin cập nhật sản phẩm qua email cho mình nhé (bọn mình hứa là hữu ích thật, không phải spam đâu 😭)',
   brandTitle: 'Đặt tên thương hiệu',
   brandManagerSubtitle: 'Nhập tên nhà sáng tạo hoặc thương hiệu đầu tiên bạn quản lý.',
   brandSubtitle: `${siteConfig.name} sẽ tạo nội dung cho thương hiệu này.`,

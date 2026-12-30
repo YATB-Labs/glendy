@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Съобщение с линка',
   linkButton: 'Бутон за линка',
   watermark: 'Воден знак',
+  watermarkAsk: 'Само собственик или администратор може да изключи това, защото е нужна платена добавка.',
   watermarkAdd: `Добавяне на „sent with ${siteConfig.host}“`,
   saveRule: 'Запазване',
   previewYou: 'вие',

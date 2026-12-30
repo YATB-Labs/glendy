@@ -186,6 +186,7 @@ export default {
   linkMessage: 'လင့်ခ်နဲ့အတူ ပို့မယ့် မက်ဆေ့ချ်',
   linkButton: 'လင့်ခ်ခလုတ်',
   watermark: 'ရေစာ',
+  watermarkAsk: 'ဒါကို ပိတ်ဖို့ အခပေးအပိုဝန်ဆောင်မှု လိုတဲ့အတွက် ပိုင်ရှင် ဒါမှမဟုတ် အက်ဒမင်ပဲ ပိတ်နိုင်ပါတယ်။',
   watermarkAdd: `“sent with ${siteConfig.host}” ထည့်ရန်`,
   saveRule: 'စည်းမျဉ်း သိမ်းရန်',
   previewYou: 'သင်',

@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Ništa nije naplaćeno. Mjesečna je pretplata i dalje dostupna u nastavku.',
-  brand: 'Brend',
   planMonthly: 'Mjesečno',
   planPastDue: 'Plaćanje kasni',
   planCancels: 'Prestaje {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Otvaranje naplate…',
   cardUnavailable: 'Mjesečne pretplate trenutačno nisu dostupne. Pokušaj ponovno kasnije.',
   cardCheckoutFailed: 'Stranica za plaćanje nije se otvorila. Pokušaj ponovno za koji trenutak.',
+  cardPortalPayer: 'Ova je pretplata na osobnom računu za naplatu iz vremena prije timova. Može ga otvoriti samo osoba koja ga je postavila.',
+  changePayer: 'Ova je pretplata na osobnom računu za naplatu iz vremena prije timova. Može je promijeniti samo osoba koja ju je postavila.',
   cardPortalFailed: 'Portal za naplatu nije se otvorio. Pokušaj ponovno za koji trenutak.',
   returnedOn: 'Mjesečna je pretplata uključena za {brand}.',
   returnedTurningOn: 'Uključivanje mjesečne pretplate',

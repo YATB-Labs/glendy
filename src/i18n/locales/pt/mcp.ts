@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Criar, editar, exportar e excluir carrosséis e estilos',
   consentUploads: 'Adicionar e excluir uploads',
   consentPublish: 'Publicar e agendar posts nas suas contas conectadas',
+  consentTeam: 'Convidar pessoas, alterar funções e ver a cobrança nas equipes que você gerencia',
   consentReplies: 'Criar, alterar e excluir suas respostas automáticas',
   consentAllow: 'Permitir',
   consentConnecting: 'Conectando…',

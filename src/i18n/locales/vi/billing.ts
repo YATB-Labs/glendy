@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Bạn không bị tính phí. Gói tháng vẫn có sẵn ở bên dưới.',
-  brand: 'Thương hiệu',
   planMonthly: 'Gói tháng',
   planPastDue: 'Quá hạn',
   planCancels: 'Hủy vào {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Đang mở trang thanh toán…',
   cardUnavailable: 'Gói tháng hiện chưa có. Hãy thử lại sau.',
   cardCheckoutFailed: 'Không mở được trang thanh toán. Hãy thử lại sau giây lát.',
+  cardPortalPayer: 'Gói này thuộc một tài khoản thanh toán cá nhân có từ trước khi có nhóm. Chỉ người đã thiết lập tài khoản đó mới mở được.',
+  changePayer: 'Gói này thuộc một tài khoản thanh toán cá nhân có từ trước khi có nhóm. Chỉ người đã thiết lập tài khoản đó mới thay đổi được gói.',
   cardPortalFailed: 'Không mở được trang quản lý thanh toán. Hãy thử lại sau giây lát.',
   returnedOn: 'Đã bật gói tháng cho {brand}.',
   returnedTurningOn: 'Đang bật gói tháng',

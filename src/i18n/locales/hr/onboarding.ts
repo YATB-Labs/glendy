@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Podcast ili newsletter',
   referralOther: 'Negdje drugdje',
   referralDetail: 'Gdje? (nije obavezno)',
+  productUpdates: 'šaljite mi e-poštom savjete i novosti o proizvodu (obećavamo da su stvarno korisni i da nije spam 😭)',
   brandTitle: 'Imenuj svoj brend',
   brandManagerSubtitle: 'Upiši ime prvog kreatora ili brenda koji vodiš.',
   brandSubtitle: `Za njega ${siteConfig.name} izrađuje sadržaj.`,

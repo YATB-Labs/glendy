@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Pesan dengan tautan',
   linkButton: 'Tombol tautan',
   watermark: 'Watermark',
+  watermarkAsk: 'Hanya pemilik atau admin yang bisa menonaktifkan ini, karena perlu add-on berbayar.',
   watermarkAdd: `Tambahkan “sent with ${siteConfig.host}”`,
   saveRule: 'Simpan aturan',
   previewYou: 'Anda',

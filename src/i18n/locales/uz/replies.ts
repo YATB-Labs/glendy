@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Havola bilan xabar',
   linkButton: 'Havola tugmasi',
   watermark: 'Suv belgisi',
+  watermarkAsk: 'Buni faqat jamoa egasi yoki admin oʻchira oladi, chunki buning uchun pullik qoʻshimcha kerak.',
   watermarkAdd: `“sent with ${siteConfig.host}” yozuvini qoʻshish`,
   saveRule: 'Qoidani saqlash',
   previewYou: 'siz',

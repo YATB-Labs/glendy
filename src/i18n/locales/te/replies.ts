@@ -186,6 +186,7 @@ export default {
   linkMessage: 'లింక్‌తో వెళ్లే మెసేజ్',
   linkButton: 'లింక్ బటన్',
   watermark: 'వాటర్‌మార్క్',
+  watermarkAsk: 'దీనికి పెయిడ్ యాడ్-ఆన్ కావాలి, కాబట్టి ఓనర్ లేదా అడ్మిన్ మాత్రమే దీన్ని ఆఫ్ చేయగలరు.',
   watermarkAdd: `“sent with ${siteConfig.host}”ని జోడించండి`,
   saveRule: 'నియమాన్ని సేవ్ చేయండి',
   previewYou: 'మీరు',

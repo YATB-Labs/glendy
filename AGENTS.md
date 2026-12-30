@@ -101,7 +101,7 @@ How to write the code:
   - A picture must not mirror: a slide, the editor's canvas, a timeline, a mock-up. Put `dir="ltr"` on it.
   - An arrow or chevron that means back or forward gets `rtl:-scale-x-100`. A `translate-x`, `rotate` or `origin` needs its own `rtl:` class.
   - Arrow keys go through `rowStep(key, element)` and drags through `isRtl(element)`, both in `src/lib/direction.ts`.
-  - Wrap a handle or a name that stands alone in `<bdi>`, and put `dir="auto"` on a paragraph that a person or an AI wrote, such as a caption. `t` and `rich` already isolate their values.
+  - Wrap a handle or a name that stands alone in `<bdi>`, and put `dir="auto"` on a paragraph that a person or an AI wrote, such as a caption. `t` and `rich` already isolate their values. Join names with `list`, not `Intl.ListFormat`.
 - To add a language, in a PR of its own, add its entry (with its `dir`) to `src/i18n/config.ts`, its folder in `src/i18n/locales`, and its loader in `src/i18n/catalogs.ts`. A count needs every form of `Intl.PluralRules` that the language uses. If Chrome has no dates for it (`Intl.DateTimeFormat.supportedLocalesOf`), add `intl: 'en'`. A script that stacks its marks also goes in the `:lang()` list in `src/styles.css`.
 
 ## Design

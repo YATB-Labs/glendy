@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Crear, editar, exportar i suprimir carrusels i estils',
   consentUploads: 'Afegir i suprimir fitxers pujats',
   consentPublish: 'Publicar i programar publicacions als teus comptes connectats',
+  consentTeam: 'Convidar persones, canviar rols i veure la facturació dels equips que gestiones',
   consentReplies: 'Crear, canviar i suprimir les teves respostes automàtiques',
   consentAllow: 'Permet',
   consentConnecting: 'S’està connectant…',

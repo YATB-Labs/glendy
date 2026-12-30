@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'بودكاست أو نشرة بريدية',
   referralOther: 'مصدر آخر',
   referralDetail: 'أين؟ (اختياري)',
+  productUpdates: 'أرسلوا لي نصائح وتحديثات عن المنتج (نعدك أنها مفيدة فعلًا وليست سبام 😭)',
   brandTitle: 'سمِّ علامتك التجارية',
   brandManagerSubtitle: 'اكتب اسم أول صانع محتوى أو علامة تجارية تديرها.',
   brandSubtitle: `هذا ما يصنع ${siteConfig.name} المحتوى من أجله.`,

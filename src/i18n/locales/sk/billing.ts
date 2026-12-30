@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Nič sme vám neúčtovali. Mesačný plán je stále k dispozícii nižšie.',
-  brand: 'Značka',
   planMonthly: 'Mesačný',
   planPastDue: 'Po splatnosti',
   planCancels: 'Zruší sa {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Otvára sa platba…',
   cardUnavailable: 'Mesačné plány teraz nie sú dostupné. Skúste to neskôr.',
   cardCheckoutFailed: 'Platba sa neotvorila. Skúste to znova o chvíľu.',
+  cardPortalPayer: 'Tento plán je na osobnom fakturačnom účte z čias pred zavedením tímov. Otvoriť ho môže len osoba, ktorá ho založila.',
+  changePayer: 'Tento plán je na osobnom fakturačnom účte z čias pred zavedením tímov. Zmeniť ho môže len osoba, ktorá ho založila.',
   cardPortalFailed: 'Portál s fakturáciou sa neotvoril. Skúste to znova o chvíľu.',
   returnedOn: 'Mesačný plán pre značku {brand} je zapnutý.',
   returnedTurningOn: 'Zapína sa mesačný plán',

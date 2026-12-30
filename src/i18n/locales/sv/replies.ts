@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Meddelande med länken',
   linkButton: 'Länkknapp',
   watermark: 'Vattenstämpel',
+  watermarkAsk: 'Bara en ägare eller administratör kan stänga av det här, eftersom det kräver ett betalt tillägg.',
   watermarkAdd: `Lägg till ”sent with ${siteConfig.host}”`,
   saveRule: 'Spara regel',
   previewYou: 'du',

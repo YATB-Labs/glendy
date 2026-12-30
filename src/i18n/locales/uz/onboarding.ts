@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Podkast yoki axborot byulleteni',
   referralOther: 'Boshqa joydan',
   referralDetail: 'Qayerdan? (ixtiyoriy)',
+  productUpdates: 'emailimga foydali maslahatlar va yangiliklarni yuborib turing (vaʼda beramiz, rostdan ham asqotadi, spam emas 😭)',
   brandTitle: 'Brendingizga nom bering',
   brandManagerSubtitle: 'Siz boshqaradigan birinchi muallif yoki brend nomini yozing.',
   brandSubtitle: `${siteConfig.name} kontentni shu brend uchun yaratadi.`,

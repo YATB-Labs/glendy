@@ -201,6 +201,7 @@ export default {
   linkMessage: 'Mensaje con el enlace',
   linkButton: 'Botón del enlace',
   watermark: 'Marca de agua',
+  watermarkAsk: 'Solo un propietario o administrador puede desactivarla, porque requiere un complemento de pago.',
   // The quoted words are the watermark itself, which is sent in English.
   watermarkAdd: `Añadir “sent with ${siteConfig.host}”`,
   saveRule: 'Guardar regla',
