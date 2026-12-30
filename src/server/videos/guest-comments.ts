@@ -1,7 +1,7 @@
 // What people outside the team write on a video, through its link: comments and replies that everyone who can open the
 // link sees. Each operation asks again whether the link lets this viewer comment, and needs their verified email.
 import { env } from 'cloudflare:workers'
-import { and, eq, exists, isNotNull, notExists, sql } from 'drizzle-orm'
+import { and, eq, exists, gt, isNotNull, notExists, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { db } from '#/server/db/client'
@@ -36,9 +36,12 @@ const idOf = ({ videoId, userId }: Commenter, requestId: string = crypto.randomU
 /** The viewer's own comment. A guest who was in the team can't change what they wrote as a part of it. */
 const own = ({ userId, fromGuest }: Commenter, id: string) => and(eq(videoComment.id, id), eq(videoComment.authorUserId, userId), fromGuest ? eq(videoComment.fromGuest, true) : undefined)
 
-/** Tells the team that a guest wrote this. Not of what someone in the team writes on this page. */
+/**
+ * Tells the team that a guest wrote this. Not of what someone in the team writes on this page, or of one from before today
+ * that is sent again: its event may be cleaned up already.
+ */
 const tellTeam = ({ videoId, brandId }: Commenter, id: string) =>
-  recordEvent('video_guest_comment', { brandId, subjectId: videoId, itemId: id, key: id }, exists(db.select({ one: sql`1` }).from(videoComment).where(and(eq(videoComment.id, id), eq(videoComment.fromGuest, true)))))
+  recordEvent('video_guest_comment', { brandId, subjectId: videoId, itemId: id, key: id }, exists(db.select({ one: sql`1` }).from(videoComment).where(and(eq(videoComment.id, id), eq(videoComment.fromGuest, true), gt(videoComment.createdAt, new Date(Date.now() - 24 * 60 * 60_000))))))
 
 /** Whether this many new comments at once are too many. Sending one again never is. */
 async function tooFast(userId: string, id: string) {
