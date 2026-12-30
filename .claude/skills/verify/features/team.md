@@ -15,9 +15,9 @@ run:
   - npm run verify:team
 ---
 
-# Teams: members, roles, invites and the team switcher
+# Teams: members, roles, invites, the name and the team switcher
 
-Who is in a brand and what they may do: the Team page, the emailed invite and its page at `/invite`, the switcher at the top of the sidebar, and the same over MCP.
+Who is in a brand and what they may do: the Team page, the emailed invite and its page at `/invite`, the switcher at the top of the sidebar, where owners and admins rename the team, and the same over MCP.
 
 Proof: the unit tests run every role against every change, the last-owner rule with two owners stepping down at once, each state of an invite, and the migration on old data. `verify:team` drives four people in Chrome, and checks that the open role list fits a phone in Russian, its longest language.
 

@@ -16,6 +16,7 @@ vi.mock('#/server/carousel/processor', () => ({
 }))
 
 const { executeMcpTool, MCP_TOOLS } = await import('./tools')
+const { NOTIFICATION_TOOLS } = await import('./notification-tools')
 const { BILLING_TOOLS, TEAM_TOOLS } = await import('./team-tools')
 const {
   byBrandTarget,
@@ -86,8 +87,8 @@ beforeEach(() => {
 })
 
 describe('MCP tool brand resolution coverage', () => {
-  it('declares an explicit brand resolver on every registered MCP tool and leaves only account, team and billing tools unmetered', () => {
-    const unmetered = new Set(['list_brands', 'verify_connection', ...[...TEAM_TOOLS, ...BILLING_TOOLS].map(({ tool }) => tool.name)])
+  it('declares an explicit brand resolver on every registered MCP tool and leaves only account, team, notification and billing tools unmetered', () => {
+    const unmetered = new Set(['list_brands', 'verify_connection', ...[...TEAM_TOOLS, ...NOTIFICATION_TOOLS, ...BILLING_TOOLS].map(({ tool }) => tool.name)])
     expect(MCP_TOOLS.length).toBeGreaterThanOrEqual(45)
     for (const entry of MCP_TOOLS) {
       if (unmetered.has(entry.tool.name)) {

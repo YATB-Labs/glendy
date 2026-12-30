@@ -1,0 +1,1 @@
+ALTER TABLE `video_comment` ADD `unsent` integer DEFAULT false NOT NULL;

@@ -66,6 +66,11 @@ export default {
   errorRateLimited: 'Too many invites. Wait a minute and try again.',
   errorSend: 'The email to {email} didn’t go out. Send it again.',
 
+  rename: 'Rename team',
+  name: 'Team name',
+  save: 'Save',
+  errorNameTaken: 'The name {name} is already in use. Choose another.',
+
   switch: 'Team: {team}. Switch team',
   switchWithInvites: 'Team: {team}. Switch team or answer an invite',
   waiting: 'Invites for you',

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { PostHogMCP } from '@posthog/mcp'
 import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { video, videoComment, videoDraft } from '#/server/db/schema'
 import { migratedDrizzle } from '#/server/db/test-db'
 
 let mockDb: ReturnType<typeof migratedDrizzle>['db']
@@ -83,7 +84,7 @@ beforeEach(async () => {
   sessionHeader = null
   const { sqlite, db } = migratedDrizzle()
   mockDb = db
-  Object.assign(env, { BETTER_AUTH_URL: 'http://localhost:3000', TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString('base64'), BILLING_ENABLED: 'false' })
+  Object.assign(env, { BETTER_AUTH_URL: 'http://localhost:3000', TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString('base64'), BILLING_ENABLED: 'false', VIDEO_EDITING_ENABLED: 'false' })
   sqlite.exec(`
     INSERT INTO user (id, name, email, email_verified) VALUES ('u1', 'Ada', 'ada@example.com', 1);
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'u1', 'Ada Studio');
@@ -128,6 +129,32 @@ describe('MCP analytics', () => {
     expect(named('$mcp_tool_call')).toHaveLength(5)
     expect(JSON.stringify(events)).toContain('Trimmed the intro')
     expect(JSON.stringify(events)).not.toContain('rambling')
+  })
+
+  it("never records a video's link, or an address it is shared with", async () => {
+    Object.assign(env, { VIDEO_EDITING_ENABLED: 'true' })
+    await mockDb.insert(video).values({ id: 'v1', brandId: 'b1', slug: 'v', title: 'Launch' })
+    await mcp(initialize)
+    const added = JSON.stringify(await mcp(call(2, 'add_video_people', { videoId: 'v1', emails: ['bo@example.com'], context: 'sharing with bo@example.com' })))
+    expect(added).toMatch(/watch\?link=[\w-]{43}/)
+    expect(named('$mcp_tool_call').map((e) => e.properties.$mcp_tool_name)).toEqual(['add_video_people'])
+    expect(JSON.stringify(events)).not.toMatch(/@example\.com|link=/)
+  })
+
+  it('never records what people wrote on a video, who they are, or the key that opens its review page', async () => {
+    Object.assign(env, { VIDEO_EDITING_ENABLED: 'true' })
+    await mockDb.insert(video).values({ id: 'v1', brandId: 'b1', slug: 'v', title: 'Launch' })
+    await mockDb.insert(videoDraft).values({ id: 'd1', videoId: 'v1', fileName: 'a.mp4', contentType: 'video/mp4', sizeBytes: 4, status: 'ready', objectKey: 'k', versionNumber: 1 })
+    await mockDb.insert(videoComment).values({ id: 'c1', draftId: 'd1', authorUserId: 'u1', body: 'The sponsor pulls out' })
+    await mcp(initialize)
+    const read = JSON.stringify(await mcp(call(2, 'list_video_comments', { videoId: 'v1', context: 'reading that the sponsor pulls out' })))
+    await mcp(call(3, 'create_video_comment_reply', { commentId: 'c1', body: 'The sponsor is back' }))
+    const opened = JSON.stringify(await mcp(call(4, 'request_video_review', { videoId: 'v1' })))
+    expect(read).toContain('The sponsor pulls out')
+    const key = /u1\.v1\.\d+\.[\w-]+/.exec(opened)![0]
+    expect(named('$mcp_tool_call').map((e) => [e.properties.$mcp_tool_name, e.properties.$mcp_is_error])).toEqual([['list_video_comments', false], ['create_video_comment_reply', false], ['request_video_review', false]])
+    expect(JSON.stringify(events)).not.toMatch(/sponsor/)
+    expect(JSON.stringify(events)).not.toContain(key)
   })
 
   it('captures initialize, tools/list and tool calls for the user, in one hashed session', async () => {

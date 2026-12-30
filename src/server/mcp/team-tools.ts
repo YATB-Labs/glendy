@@ -1,9 +1,10 @@
-// The MCP tools for a brand's people and its billing. They use no MCP calls, so a brand at its limit can still fix that.
+// The MCP tools for a brand's name, its people and its billing. They use no MCP calls, so a brand at its limit can still fix that.
 import { z } from 'zod'
+import { BRAND_NAME_MAX } from '#/lib/team'
 import { getFreeWeeklyUsage } from '#/server/billing/agent-calls'
 import { billingUrl, getCallPlan, openCallPlanPortal, openCallPlanPortalInput, upgradeUrl } from '#/server/billing/call-plan'
 import { walletBalanceMicros } from '#/server/billing/wallet'
-import { ownedBrand } from '#/server/brands'
+import { ownedBrand, renameBrand, renameBrandInput } from '#/server/brands'
 import { acceptInvite, declineInvite, inviteIdInput, inviteMembers, inviteMembersInput, listInvites, listMyInvites, resendInvite, revokeInvite } from '#/server/team/invites'
 import { changeMemberRole, changeMemberRoleInput, listMembers, removeMember, removeMemberInput, teamInput, transferBrand, transferBrandInput } from '#/server/team/members'
 import { setActiveBrand, setActiveBrandInput, type McpActor } from './oauth'
@@ -11,7 +12,8 @@ import { makeTool, type McpTool } from './tool'
 
 const REFUSALS: Record<string, string> = {
   not_found: 'No such brand or invite for this user. list_brands shows their brands, list_invites the invites of a brand, and list_my_invites the invites to them.',
-  forbidden: "The user's role in this brand does not allow it. Owners and admins manage members, invites and billing, and only owners manage owners. list_members shows who to ask.",
+  forbidden: "The user's role in this brand does not allow it. Owners and admins manage members, invites, billing and the brand's name, and only owners manage owners. list_members shows who to ask.",
+  name_taken: 'The person who made this brand already has another brand with that name. Ask the user for a different one.',
   member_not_found: 'Nobody with that userId is in this brand. list_members shows who is.',
   same_user: "That userId is the user's own. Pass the new owner's, from list_members.",
   last_owner: 'A brand always has an owner. Make someone else an owner first.',
@@ -46,6 +48,13 @@ export const TEAM_TOOLS: readonly McpTool[] = [
     setActiveBrandInput,
     { annotations: { idempotentHint: true, openWorldHint: false }, brand: 'none' },
     (actor, input) => explained(setActiveBrand(actor, input)),
+  ),
+  makeTool(
+    'rename_brand',
+    `Changes a brand's name. For owners and admins. Its id, links, members, posts and connected accounts stay the same. The name is 1 to ${BRAND_NAME_MAX} characters.`,
+    renameBrandInput.extend({ brandId: teamToolInput.shape.brandId, name: renameBrandInput.shape.name.describe('The new name.') }),
+    { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: 'none' },
+    (actor, input) => explained(renameBrand(actor, input)),
   ),
   makeTool(
     'list_members',

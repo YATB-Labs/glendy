@@ -8,7 +8,9 @@ import type { FontName } from '#/lib/brand-kit'
 import type { Category } from '#/lib/changelog'
 import type { Aspect, CarouselDoc, Op, Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
+import { NOTIFICATION_TYPES } from '#/lib/notifications'
 import { INVITE_STATUSES, ROLES } from '#/lib/team'
+import { SHARE_ACCESS, SHARE_ROLES } from '#/lib/video-share'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
 import { SUBSCRIPTION_STATUSES, TOPUP_STATUSES } from '#/lib/billing'
 import type { ImageError, ImageSettings } from '#/lib/image-models'
@@ -127,6 +129,7 @@ export const referralSource = lookupTable('referral_source', REFERRAL_SOURCES)
 
 export const brandRole = lookupTable('brand_role', ROLES)
 export const brandInviteStatus = lookupTable('brand_invite_status', INVITE_STATUSES)
+export const notificationType = lookupTable('notification_type', NOTIFICATION_TYPES)
 
 export const PLATFORMS = ['tiktok', 'instagram', 'facebook', 'youtube'] as const
 export const platform = lookupTable('platform', PLATFORMS)
@@ -247,6 +250,8 @@ export const VIDEO_STATUSES = ['active', 'archived'] as const
 export const videoStatus = lookupTable('video_status', VIDEO_STATUSES)
 export const VIDEO_ASSET_KINDS = ['raw_footage', 'audio', 'image', 'document', 'other'] as const
 export const videoAssetKind = lookupTable('video_asset_kind', VIDEO_ASSET_KINDS)
+export const videoShareAccess = lookupTable('video_share_access', SHARE_ACCESS)
+export const videoShareRole = lookupTable('video_share_role', SHARE_ROLES)
 
 // What a photo edit does. Free text, not a lookup table, like error codes.
 export const PHOTO_EDITS = ['remove_captions'] as const
@@ -296,6 +301,8 @@ export const LOOKUP_TABLES = [
   [imageGenerationStatus, IMAGE_GENERATION_STATUSES],
   [videoStatus, VIDEO_STATUSES],
   [videoAssetKind, VIDEO_ASSET_KINDS],
+  [videoShareAccess, SHARE_ACCESS],
+  [videoShareRole, SHARE_ROLES],
 ] as const
 
 // App-owned onboarding state, one row per user. Absent row means onboarding not started.
@@ -1996,6 +2003,84 @@ export const video = sqliteTable(
   (t) => [uniqueIndex('video_brand_slug_unique').on(t.brandId, t.slug), index('video_brand_updated_idx').on(t.brandId, t.updatedAt)],
 )
 
+// A video's link for people outside the team, and who it lets in (docs/design/video-sharing.md). Its own table, so that
+// reading a video never reads its link. No row yet means team only.
+export const videoShare = sqliteTable('video_share', {
+  videoId: text('video_id')
+    .primaryKey()
+    .references(() => video.id, { onDelete: 'cascade' }),
+  // Readable, not a hash: the team copies the link again and again.
+  token: text('token').notNull().unique(),
+  access: text('access', { enum: SHARE_ACCESS })
+    .notNull()
+    .default('team')
+    .references(() => videoShareAccess.code),
+  // What anyone with the link may do while access is `link`.
+  linkRole: text('link_role', { enum: SHARE_ROLES })
+    .notNull()
+    .default('comment')
+    .references(() => videoShareRole.code),
+  // From then on the link opens for the team only. Null: it stays on.
+  offAt: ms('off_at'),
+  allowDownload: integer('allow_download', { mode: 'boolean' }).notNull().default(false),
+  showEarlierVersions: integer('show_earlier_versions', { mode: 'boolean' }).notNull().default(false),
+  // When a new link last took the place of the old one. Whoever wrote only before that may not know the new one.
+  replacedAt: ms('replaced_at'),
+  ...timestamps,
+})
+
+// Someone outside the team who was given access by email. They must sign in with that address.
+export const videoSharePerson = sqliteTable(
+  'video_share_person',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => video.id, { onDelete: 'cascade' }),
+    // Lower case.
+    email: text('email').notNull(),
+    role: text('role', { enum: SHARE_ROLES })
+      .notNull()
+      .references(() => videoShareRole.code),
+    invitedByUserId: text('invited_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    // When the video's current link was emailed to them. Null: not yet, or the link was replaced since.
+    emailedAt: ms('emailed_at'),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.email] }), index('video_share_person_email_idx').on(t.email)],
+)
+
+// Someone who opened a video's link without access and asked for it. The row goes when they get access. A declined one stays,
+// so that asking again emails nobody.
+export const videoAccessRequest = sqliteTable(
+  'video_access_request',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => video.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    message: text('message'),
+    declinedAt: ms('declined_at'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.userId] }), index('video_access_request_user_idx').on(t.userId)],
+)
+
+// The invite emails someone sent in the last day, for the daily limits (src/server/videos/invites.ts).
+export const videoInviteEmail = sqliteTable(
+  'video_invite_email',
+  {
+    id: text('id').primaryKey(),
+    sentByUserId: text('sent_by_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('video_invite_email_sender_idx').on(t.sentByUserId, t.createdAt)],
+)
+
 // The file behind an asset or a draft, in the MEDIA bucket under object_key.
 const videoFile = () => ({
   videoId: text('video_id')
@@ -2066,6 +2151,13 @@ export const videoComment = sqliteTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     // The AI app that wrote it for the author, such as "Claude". Null when they wrote it themselves.
     agent: text('agent'),
+    // Written through the video's link by someone outside the team, whatever they are now.
+    fromGuest: integer('from_guest', { mode: 'boolean' }).notNull().default(false),
+    // Whether only the team sees it, or everyone who can open the video's link. A reply in a team-only thread is team only.
+    teamOnly: integer('team_only', { mode: 'boolean' }).notNull().default(true),
+    // A reply an agent wrote for guests that nobody in the team has approved yet (src/server/videos/agent-replies.ts).
+    // Always team only until then, so whatever keeps those from guests keeps this too.
+    unsent: integer('unsent', { mode: 'boolean' }).notNull().default(false),
     body: text('body').notNull(),
     // The moment it's about. Null for the whole video. On a reply, the moment in moment_draft_id where its change shows.
     timeMs: integer('time_ms'),
@@ -2075,7 +2167,106 @@ export const videoComment = sqliteTable(
     resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index('video_comment_draft_idx').on(t.draftId, t.createdAt), index('video_comment_parent_idx').on(t.parentId)],
+  (t) => [index('video_comment_draft_idx').on(t.draftId, t.createdAt), index('video_comment_parent_idx').on(t.parentId), index('video_comment_created_idx').on(t.createdAt)],
+)
+
+// The replies each guest was emailed about, so that nobody gets one twice (src/server/videos/reply-emails.ts).
+export const videoReplyEmail = sqliteTable(
+  'video_reply_email',
+  {
+    commentId: text('comment_id')
+      .notNull()
+      .references(() => videoComment.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.userId] }), index('video_reply_email_user_idx').on(t.userId)],
+)
+
+// Guests who want no more emails about the replies on a video.
+export const videoReplyEmailStop = sqliteTable(
+  'video_reply_email_stop',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => video.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.userId] }), index('video_reply_email_stop_user_idx').on(t.userId)],
+)
+
+// What happened in a team that it is told about (src/server/notifications/). The rows of one batch are told in one message.
+export const notificationEvent = sqliteTable(
+  'notification_event',
+  {
+    // Made from what happened, so that a retry adds none.
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: NOTIFICATION_TYPES })
+      .notNull()
+      .references(() => notificationType.code),
+    // What it is about, such as the video. Events of one type about the same thing are told together.
+    subjectId: text('subject_id').notNull(),
+    // What happened to it, such as the comment. The type's `tell` reads both.
+    itemId: text('item_id').notNull(),
+    // Null: waiting for others until due_at.
+    batchId: text('batch_id'),
+    dueAt: ms('due_at').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    index('notification_event_waiting_idx').on(t.dueAt).where(sql`${t.batchId} IS NULL`),
+    index('notification_event_batch_idx').on(t.batchId),
+    index('notification_event_brand_idx').on(t.brandId),
+    index('notification_event_created_idx').on(t.createdAt),
+  ],
+)
+
+// One batch for one receiver.
+export const notificationDelivery = sqliteTable(
+  'notification_delivery',
+  {
+    batchId: text('batch_id').notNull(),
+    // `email:<user id>`. Not a foreign key: whether they still get it is checked as it is sent.
+    receiver: text('receiver').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    // When to try. Set to the next try before each one, so that no two runs send it, and one that stops halfway is tried
+    // again. Null: sent, or given up.
+    nextAt: ms('next_at'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    primaryKey({ columns: [t.batchId, t.receiver] }),
+    index('notification_delivery_next_idx').on(t.nextAt).where(sql`${t.nextAt} IS NOT NULL`),
+    index('notification_delivery_created_idx').on(t.createdAt),
+  ],
+)
+
+// Whether someone in a team wants the emails of a type about one thing, such as a video. No row: they do.
+export const notificationEmail = sqliteTable(
+  'notification_email',
+  {
+    brandId: text('brand_id').notNull(),
+    userId: text('user_id').notNull(),
+    type: text('type', { enum: NOTIFICATION_TYPES })
+      .notNull()
+      .references(() => notificationType.code),
+    // As in notification_event.
+    subjectId: text('subject_id').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.brandId, t.userId, t.type, t.subjectId] }),
+    foreignKey({ columns: [t.brandId, t.userId], foreignColumns: [brandMember.brandId, brandMember.userId] }).onDelete('cascade'),
+  ],
 )
 
 // The uploads attached to a review comment or a reply, in order. A link may come before its file is here: the comment

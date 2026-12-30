@@ -6,8 +6,10 @@ import type { McpClientInfo } from '#/lib/agent-actor'
 import { siteConfig } from '#/lib/site'
 import type { AgentCallAdmission } from '#/server/billing/agent-calls'
 import { SERVER_VERSION } from './protocol'
+import { NOTIFICATION_TOOLS } from './notification-tools'
 import { BILLING_TOOLS, TEAM_TOOLS } from './team-tools'
-import { listMcpTools, type McpToolDescriptor } from './tools'
+import { listMcpTools, VIDEO_REVIEW_TOOLS, type McpToolDescriptor } from './tools'
+import { VIDEO_SHARE_TOOLS } from './video-share-tools'
 
 type Json = Record<string, unknown>
 type Common = { distinctId: string; sessionId: string; protocolVersion?: string; clientUserAgent?: string }
@@ -53,8 +55,8 @@ const ERROR_TYPES: Record<string, string> = { invalid_input: 'validation', inter
 // Billing working as intended, so PostHog's error rate leaves these out.
 const LIMITS = new Set<string | undefined>(['weekly_free_limit_reached', 'monthly_limit_reached'] satisfies Extract<AgentCallAdmission, { ok: false }>['error'][])
 
-/** Their arguments and answers hold people's emails and links to billing, so only the outcome is recorded. */
-const PRIVATE_TOOLS = new Set([...TEAM_TOOLS, ...BILLING_TOOLS].map(({ tool }) => tool.name))
+/** Their arguments and answers hold people's emails, names and comments, links to billing and links that open a video, so only the outcome is recorded. */
+const PRIVATE_TOOLS = new Set([...TEAM_TOOLS, ...BILLING_TOOLS, ...VIDEO_REVIEW_TOOLS, ...VIDEO_SHARE_TOOLS, ...NOTIFICATION_TOOLS].map(({ tool }) => tool.name))
 
 /** These take or return a video draft's `prompt`, the creator's words from a private chat. Of their answers only the outcome is recorded: a refusal repeats what it refused. */
 const PROMPT_TOOLS = new Set(['request_video_draft_upload', 'finalize_video_upload', 'get_video', 'list_video_drafts'])

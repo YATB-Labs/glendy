@@ -75,6 +75,14 @@ export function Invites({ invites, mine, now, onChanged }: { invites: InviteView
 
 const validEmail = z.email()
 
+/** The addresses someone typed or pasted, or what is wrong with them. */
+export function readEmails(t: I18n['t'], text: string): { emails: string[]; problem: string | null } {
+  const emails = [...new Set(text.toLowerCase().split(/[\s,;]+/).filter(Boolean))]
+  const bad = emails.find((email) => !validEmail.safeParse(email).success)
+  if (bad) return { emails, problem: t('team.emailInvalid', { email: bad }) }
+  return { emails, problem: emails.length > MAX_INVITE_EMAILS ? t('team.tooMany', { max: MAX_INVITE_EMAILS }) : null }
+}
+
 function failure(t: I18n['t'], result: Extract<InviteResult, { ok: false }>) {
   const { email } = result
   if (result.error === 'already_member') return t('team.alreadyMember', { email })
@@ -93,10 +101,8 @@ export function InviteDialog({ brandId, mine, onClose, onChanged }: { brandId: s
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const emails = [...new Set(text.toLowerCase().split(/[\s,;]+/).filter(Boolean))]
-    const bad = emails.find((email) => !validEmail.safeParse(email).success)
-    if (bad) return setError(t('team.emailInvalid', { email: bad }))
-    if (emails.length > MAX_INVITE_EMAILS) return setError(t('team.tooMany', { max: MAX_INVITE_EMAILS }))
+    const { emails, problem } = readEmails(t, text)
+    if (problem) return setError(problem)
     if (!emails.length) return
     setSaving(true)
     setError(null)
