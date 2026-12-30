@@ -33,27 +33,34 @@ const LABEL = {
 
 function NotificationsPage() {
   const { t } = useI18n()
-  const { brandId, brandName, emails: loaded } = Route.useLoaderData()
-  const [emails, setEmails] = useState(loaded)
-  const [saving, setSaving] = useState<NotificationType | null>(null)
+  const loaded = Route.useLoaderData()
+  // What was changed here counts until the page loads again: then another team may be shown, or an agent changed something.
+  const [mine, setMine] = useState<{ over: typeof loaded; changed: Partial<Record<NotificationType, boolean>> }>({ over: loaded, changed: {} })
+  const changed = mine.over === loaded ? mine.changed : {}
+  const [saving, setSaving] = useState<NotificationType[]>([])
   const [failed, setFailed] = useState(false)
 
+  // A switch that is being saved ignores clicks. It isn't disabled, because that takes the keyboard's focus from it.
   async function change(type: NotificationType, enabled: boolean) {
-    setSaving(type)
+    if (saving.includes(type)) return
+    setSaving((now) => [...now, type])
     setFailed(false)
-    const result = await setNotificationEmailFn({ data: { brandId, type, enabled } }).catch(() => null)
-    if (result?.ok) setEmails(result.emails)
-    else setFailed(true)
-    setSaving(null)
+    setMine({ over: loaded, changed: { ...changed, [type]: enabled } })
+    const result = await setNotificationEmailFn({ data: { brandId: loaded.brandId, type, enabled } }).catch(() => null)
+    if (!result?.ok) {
+      setMine((now) => (now.over === loaded ? { over: loaded, changed: { ...now.changed, [type]: !enabled } } : now))
+      setFailed(true)
+    }
+    setSaving((now) => now.filter((one) => one !== type))
   }
 
   return (
     <main className="mx-auto max-w-3xl px-4 pt-10 pb-20">
       <h1 className="text-2xl font-semibold tracking-tight">{t('notifications.title')}</h1>
       <section className={`mt-6 space-y-5 p-6 ${CARD}`}>
-        <h2 className="font-semibold wrap-anywhere">{t('notifications.emailFor', { team: brandName })}</h2>
-        {emails.map(({ type, enabled }) => (
-          <SwitchField key={type} label={t(LABEL[type])} checked={saving === type ? !enabled : enabled} disabled={saving !== null} onChange={(on) => void change(type, on)} />
+        <h2 className="font-semibold wrap-anywhere">{t('notifications.emailFor', { team: loaded.brandName })}</h2>
+        {loaded.emails.map(({ type, enabled }) => (
+          <SwitchField key={type} label={t(LABEL[type])} checked={changed[type] ?? enabled} onChange={(on) => void change(type, on)} />
         ))}
         <FormError message={failed ? t('notifications.saveFailed') : null} />
       </section>

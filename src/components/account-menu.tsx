@@ -42,7 +42,7 @@ export function AccountMenu({ name, email, notifications }: { name: string; emai
     await navigate({ to: '/' })
   }
 
-  // The WAI-ARIA APG menu keys. Enter and Space click the focused item, as on any button.
+  // The WAI-ARIA APG menu keys. Enter and Space click the focused item, as on any button. A link takes only Enter by itself.
   function onKeyDown(e: KeyboardEvent) {
     if (!open) {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -59,6 +59,7 @@ export function AccountMenu({ name, email, notifications }: { name: string; emai
       close()
     } else if (e.key === 'ArrowDown') items[(at + 1) % items.length].focus()
     else if (e.key === 'ArrowUp') items.at(at <= 0 ? -1 : at - 1)!.focus()
+    else if (e.key === ' ' && items[at]?.matches('a')) items[at].click()
     else if (e.key === 'Home') items[0].focus()
     else if (e.key === 'End') items.at(-1)!.focus()
     else if (side === 1 && view === 'menu' && items[at]?.ariaHasPopup) setView('languages')

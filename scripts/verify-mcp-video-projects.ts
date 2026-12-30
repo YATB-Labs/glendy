@@ -753,8 +753,19 @@ try {
     await fromTeamMail.context().setOffline(false)
     await guestSwitch.click()
     await fromTeamMail.getByRole('alert').waitFor({ state: 'detached' })
-    await fromTeamMail.locator('[role=switch]:enabled').first().waitFor()
-    expect((await guestSwitch.isChecked()) && states(await w.call('get_notification_settings', {})) === 'video_guest_comment: true,video_access_request: true', 'turned on again there, it is on for their agent too')
+    // The other switch, there and back, while the first may still be on its way.
+    const askSwitch = fromTeamMail.getByRole('switch', { name: 'Someone asks to see a video' })
+    for (let i = 0; i < 2; i++) {
+      await Promise.all([fromTeamMail.waitForResponse((response) => response.request().method() === 'POST' && response.url().includes('/_serverFn/')), askSwitch.click()])
+      await fromTeamMail.waitForTimeout(500)
+    }
+    expect((await guestSwitch.isChecked()) && (await askSwitch.evaluate((el) => el === document.activeElement)) && states(await w.call('get_notification_settings', {})) === 'video_guest_comment: true,video_access_request: true', 'turned on again there, it is on for their agent too')
+    await w.call('set_notification_email', { type: 'video_guest_comment', enabled: false })
+    await fromTeamMail.locator('aside').getByRole('button', { name: 'Dana' }).click()
+    for (const key of ['ArrowDown', 'Space']) await fromTeamMail.keyboard.press(key)
+    await fromTeamMail.waitForFunction(() => !location.search && !document.querySelector<HTMLInputElement>('[role=switch]')!.checked)
+    await w.call('set_notification_email', { type: 'video_guest_comment', enabled: true })
+    expect((await fromTeamMail.getByRole('menu').count()) === 0, 'opened again from the menu, by keyboard, the page shows what their agent changed meanwhile')
     await fromTeamMail.setViewportSize({ width: 390, height: 844 })
     await fromTeamMail.goto(`${w.base}/videos`, { waitUntil: 'networkidle' })
     await fromTeamMail.locator('aside').getByRole('button', { expanded: false }).last().click()
