@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers'
 import { and, asc, eq, exists, inArray, isNull, lt, lte, min, ne, sql } from 'drizzle-orm'
 import { NOTIFICATIONS, type NotificationType } from '#/lib/notifications'
 import { db } from '#/server/db/client'
-import { brandMember, notificationDelivery, notificationEmail, notificationEvent, user } from '#/server/db/schema'
+import { brand, brandMember, notificationDelivery, notificationEmail, notificationEvent, user } from '#/server/db/schema'
 import { sendNotificationEmail } from '#/server/email'
 import { flagForUser } from '#/server/feature-flags'
 import { TELL } from './tell'
@@ -83,11 +83,18 @@ async function batch({ brandId, type, subjectId }: { brandId: string; type: Noti
   ])
 }
 
+/** A page of the app, for someone who may have to log in first. */
+const afterLogin = (path: string) => new URL(`/login?${new URLSearchParams({ next: path })}`, env.BETTER_AUTH_URL).toString()
+
 async function deliver(batchId: string, to: string[], now: number) {
-  const events = await db.select().from(notificationEvent).where(eq(notificationEvent.batchId, batchId))
+  const events = await db
+    .select({ type: notificationEvent.type, brandId: notificationEvent.brandId, subjectId: notificationEvent.subjectId, itemId: notificationEvent.itemId, team: brand.name })
+    .from(notificationEvent)
+    .innerJoin(brand, eq(brand.id, notificationEvent.brandId))
+    .where(eq(notificationEvent.batchId, batchId))
   // The team is gone, and its events with it.
   if (events.length === 0) return void (await db.delete(notificationDelivery).where(eq(notificationDelivery.batchId, batchId)))
-  const [{ type, brandId, subjectId }] = events
+  const [{ type, brandId, subjectId, team }] = events
   const { flag } = NOTIFICATIONS[type]
   const inBatch = eq(notificationDelivery.batchId, batchId)
   const claimed = await db
@@ -106,7 +113,7 @@ async function deliver(batchId: string, to: string[], now: number) {
         const address = members.get(receiver)
         if (told && address) {
           if (able[i] === undefined) throw new Error(`No answer about the flag ${flag}`)
-          if (able[i]) await sendNotificationEmail(address, { ...told, url: new URL(`/login?${new URLSearchParams({ next: told.path })}`, env.BETTER_AUTH_URL).toString() })
+          if (able[i]) await sendNotificationEmail(address, { ...told, team, url: afterLogin(told.path), settingsUrl: afterLogin(told.settingsPath) })
         }
       } catch (error) {
         failed(type, error)

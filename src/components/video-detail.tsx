@@ -1,7 +1,7 @@
 // One video project: a version of the cut in the player, with its comments, the project's files and the versions as tabs in a
 // panel beside it. In the wide view the player takes the full width and the panel goes underneath.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState, type ComponentProps } from 'react'
 import { WhenConnected } from '#/components/agent-handoff'
 import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
 import { VIEWER_BUTTON } from '#/components/full-screen-viewer'
@@ -24,7 +24,6 @@ import { ago, clock, fileSize } from '#/lib/format'
 import { MAX_REPLIES_SENT, videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
 import { deleteAssetFn } from '#/server/videos/functions'
 import type { VideoCommentThread } from '#/server/videos/comments'
-import type { VideoSharing } from '#/server/videos/share'
 import type { VideoAssetView, VideoDraftView, VideoThumbnails } from '#/server/videos/videos'
 
 type Video = { id: string; brandId: string; title: string; description: string | null }
@@ -43,7 +42,7 @@ function useRefresh() {
   return useCallback((sync = false) => router.invalidate({ sync, filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) }), [router])
 }
 
-type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; thumbnails?: VideoThumbnails[]; version?: number; tab?: Tab; now: number; review?: boolean; shared: boolean; requestCount?: number; sharing?: VideoSharing | null }
+type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; thumbnails?: VideoThumbnails[]; version?: number; tab?: Tab; now: number; review?: boolean; shared: boolean; requestCount?: number; sharing?: ComponentProps<typeof ShareVideo>['opened'] }
 type Tab = 'comments' | 'files' | 'versions' | 'thumbnails'
 const TAB = { comments: 'videos.comments', files: 'videos.assets', versions: 'videos.versions', thumbnails: 'videos.thumbnails' } as const satisfies Record<Tab, PlainKey>
 /** The page's column. In the wide view the player leaves it for the full width. */

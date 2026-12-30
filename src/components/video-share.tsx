@@ -1,6 +1,6 @@
 // The Share window of a video: who can open its link, by email or with the link alone, and what the link gives them.
 import { Link } from '@tanstack/react-router'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Dialog } from '#/components/sheet'
 import { readEmails } from '#/components/team/invites'
 import { useDay } from '#/components/team/members'
@@ -8,25 +8,40 @@ import { Icon, TeamMark } from '#/components/team/parts'
 import { Button, buttonClass, Field, FormError, Picker, SwitchField, TEXTAREA } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
+import type { NotificationType } from '#/lib/notifications'
 import { linkOff, SHARE_ROLES, type ShareAccess, type ShareRole } from '#/lib/video-share'
+import { fetchNotificationSettings, setNotificationEmailFn } from '#/server/notifications/functions'
 import { addVideoPeopleFn, declineVideoAccessFn, removeVideoPersonFn, replaceVideoLinkFn, setVideoPersonRoleFn, updateVideoSharingFn, videoSharingFn } from '#/server/videos/functions'
 import type { VideoSharing } from '#/server/videos/share'
 
 type Video = { id: string; title: string }
 type Settings = Omit<Parameters<typeof updateVideoSharingFn>[0]['data'], 'videoId'>
 type Added = Awaited<ReturnType<typeof addVideoPeopleFn>>
+/** Which emails about the video the person at the screen gets. */
+type Emails = { type: NotificationType; enabled: boolean; saving?: boolean }[]
+
+/** What the window shows, as it is now. Null: it didn't load. */
+export async function loadSharing(videoId: string) {
+  const [shared, settings] = await Promise.all([videoSharingFn({ data: { videoId } }).catch(() => null), fetchNotificationSettings({ data: { videoId } }).catch(() => null)])
+  return shared?.ok && settings?.ok ? { sharing: shared.sharing, emails: settings.emails as Emails } : null
+}
 
 /** What the page around the window shows of the sharing. */
 const pageOf = ({ access, requests }: VideoSharing) => ({ shared: access !== 'team', requestCount: requests.length })
 
 /**
  * `shared` and `requestCount`, how many ask for access, are what the page around the window shows, and `onRefresh` reads them again. Without a version to share (`ready`), the button
- * is there only for them. `opened` starts with the window open: the sharing, or null when it didn't load.
+ * is there only for them. `opened` starts with the window open.
  */
-export function ShareVideo({ video, ready, shared, requestCount, opened, onRefresh, onClose }: { video: Video; ready: boolean; shared: boolean; requestCount: number; opened?: VideoSharing | null; onRefresh: () => Promise<void>; onClose: () => void }) {
+export function ShareVideo({ video, ready, shared, requestCount, opened, onRefresh, onClose }: { video: Video; ready: boolean; shared: boolean; requestCount: number; opened?: Awaited<ReturnType<typeof loadSharing>>; onRefresh: () => Promise<void>; onClose: () => void }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(opened !== undefined)
-  const [sharing, setSharing] = useState<VideoSharing | null>(opened ?? null)
+  const [sharing, setSharing] = useState<VideoSharing | null>(opened?.sharing ?? null)
+  const [emails, setEmails] = useState<Emails>(opened?.emails ?? [])
+  const [emailFailed, setEmailFailed] = useState(false)
+  /** The email changes on their way, and which load is the latest: a window opened again must not show what was there before them. */
+  const saves = useRef<Promise<unknown>>(Promise.resolve())
+  const latest = useRef(0)
   const [failed, setFailed] = useState(opened === null)
   const count = open && sharing ? sharing.requests.length : requestCount
 
@@ -43,9 +58,28 @@ export function ShareVideo({ video, ready, shared, requestCount, opened, onRefre
     setOpen(true)
     setSharing(null)
     setFailed(false)
-    const result = await videoSharingFn({ data: { videoId: video.id } }).catch(() => null)
-    if (result?.ok) show(result.sharing)
-    else setFailed(true)
+    setEmailFailed(false)
+    const mine = ++latest.current
+    await saves.current
+    const now = await loadSharing(video.id)
+    if (mine !== latest.current) return
+    if (!now) return setFailed(true)
+    setEmails(now.emails)
+    show(now.sharing)
+  }
+
+  /** Here, because the window may show its link settings, or be closed, before it is saved. */
+  async function changeEmail(type: NotificationType, enabled: boolean) {
+    // It isn't disabled meanwhile, because that takes the keyboard's focus from it.
+    if (emails.some((one) => one.type === type && one.saving)) return
+    const put = (enabled: boolean, saving: boolean) => setEmails((now) => now.map((one) => (one.type === type ? { type, enabled, saving } : one)))
+    put(enabled, true)
+    setEmailFailed(false)
+    const save = setNotificationEmailFn({ data: { videoId: video.id, type, enabled } }).catch(() => null)
+    saves.current = Promise.all([saves.current, save])
+    const result = await save
+    put(result?.ok ? enabled : !enabled, false)
+    if (!result?.ok) setEmailFailed(true)
   }
 
   if (!ready && !open && requestCount === 0) return null
@@ -60,6 +94,7 @@ export function ShareVideo({ video, ready, shared, requestCount, opened, onRefre
         <ShareDialog
           title={video.title}
           sharing={sharing}
+          emailMe={<EmailMe emails={emails} failed={emailFailed} onChange={(type, enabled) => void changeEmail(type, enabled)} />}
           failed={failed}
           onLoad={load}
           onChange={show}
@@ -73,7 +108,7 @@ export function ShareVideo({ video, ready, shared, requestCount, opened, onRefre
   )
 }
 
-function ShareDialog({ title, sharing, failed, onLoad, onChange, onClose }: { title: string; sharing: VideoSharing | null; failed: boolean; onLoad: () => Promise<void>; onChange: (sharing: VideoSharing) => void; onClose: () => void }) {
+function ShareDialog({ title, sharing, emailMe, failed, onLoad, onChange, onClose }: { title: string; sharing: VideoSharing | null; emailMe: ReactNode; failed: boolean; onLoad: () => Promise<void>; onChange: (sharing: VideoSharing) => void; onClose: () => void }) {
   const { t } = useI18n()
   const heading = useId()
   const [settings, setSettings] = useState<'open' | 'closed' | null>(null)
@@ -105,6 +140,7 @@ function ShareDialog({ title, sharing, failed, onLoad, onChange, onClose }: { ti
         {sharing && settings !== 'open' && (
           <Access
             sharing={sharing}
+            emailMe={emailMe}
             onChange={onChange}
             onNotice={setNotice}
             fromSettings={settings === 'closed'}
@@ -171,12 +207,14 @@ function RolePicker({ label, role, disabled, onChange }: { label: string; role: 
 
 function Access({
   sharing,
+  emailMe,
   onChange,
   onNotice,
   fromSettings,
   onSettings,
 }: {
   sharing: VideoSharing
+  emailMe: ReactNode
   onChange: (sharing: VideoSharing) => void
   onNotice: (words: string | null) => void
   fromSettings: boolean
@@ -448,9 +486,27 @@ function Access({
             <button type="button" disabled={saving} onClick={() => void copy()} className={buttonClass()}>{t(copied === url ? 'common.copied' : 'videos.shareCopy')}</button>
             <button type="button" autoFocus={fromSettings} disabled={saving} onClick={onSettings} className={buttonClass('secondary')}>{t('videos.shareSettings')}</button>
           </div>
+          {emailMe}
         </>
       )}
     </div>
+  )
+}
+
+const EMAIL_ABOUT = { video_guest_comment: 'videos.shareEmailComments', video_access_request: 'videos.shareEmailRequests' } as const satisfies Record<NotificationType, PlainKey>
+
+/** Everyone chooses their own emails, video by video. */
+function EmailMe({ emails, failed, onChange }: { emails: Emails; failed: boolean; onChange: (type: NotificationType, enabled: boolean) => void }) {
+  const { t } = useI18n()
+  const heading = useId()
+  return (
+    <section aria-labelledby={heading} className="space-y-4 border-t border-zinc-100 pt-5">
+      <h3 id={heading} className="text-sm font-semibold">{t('videos.shareEmailMe')}</h3>
+      {emails.map(({ type, enabled }) => (
+        <SwitchField key={type} label={t(EMAIL_ABOUT[type])} checked={enabled} onChange={(on) => onChange(type, on)} />
+      ))}
+      <FormError message={failed ? t('videos.saveFailed') : null} />
+    </section>
   )
 }
 

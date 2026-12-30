@@ -9,6 +9,8 @@ export type Told = {
   /** The button, and the page of the app it opens. */
   action: string
   path: string
+  /** The page of the app where someone turns this email off. */
+  settingsPath: string
   /** Fine print of the email. */
   note?: string
 }
