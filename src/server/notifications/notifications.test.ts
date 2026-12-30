@@ -128,15 +128,15 @@ describe('a guest comments', () => {
 })
 
 describe('who is told', () => {
-  const settings = async (actor: { userId: string }) => must(await getNotificationSettings(actor, {})).emails
-  const turn = (actor: { userId: string }, type: 'video_guest_comment' | 'video_access_request', enabled: boolean) => setNotificationEmail(actor, { type, enabled })
+  const settings = async (actor: { userId: string }) => must(await getNotificationSettings(actor, { videoId: 'v1' })).emails
+  const turn = (actor: { userId: string }, type: 'video_guest_comment' | 'video_access_request', enabled: boolean) => setNotificationEmail(actor, { videoId: 'v1', type, enabled })
 
   it('is each for themselves, and members have no switch for access requests', async () => {
     expect(await settings(dana)).toEqual([{ type: 'video_guest_comment', enabled: true }, { type: 'video_access_request', enabled: true }])
     expect(await settings(sam)).toEqual([{ type: 'video_guest_comment', enabled: true }])
     expect(must(await turn(sam, 'video_guest_comment', false)).emails).toEqual([{ type: 'video_guest_comment', enabled: false }])
     expect(await turn(sam, 'video_access_request', false)).toEqual({ ok: false, error: 'not_available' })
-    expect(await setNotificationEmail({ userId: 'eve' }, { brandId: 'b1', type: 'video_guest_comment', enabled: true })).toEqual({ ok: false, error: 'not_found' })
+    expect(await setNotificationEmail({ userId: 'eve' }, { videoId: 'v1', type: 'video_guest_comment', enabled: true })).toEqual({ ok: false, error: 'not_found' })
     await says('Hello')
     await sweep()
     expect(to()).toEqual(['dana@x.co'])
@@ -155,7 +155,22 @@ describe('who is told', () => {
     expect(to()).toEqual(['dana@x.co'])
     Object.assign(env, { VIDEO_EDITING_ENABLED: 'false' })
     vi.mocked(getServerPostHog).mockReturnValue({ evaluateFlags: async (id: string) => ({ getFlag: () => id === 'sam' }) } as never)
-    expect(await settings(dana)).toEqual([])
+    expect(await getNotificationSettings(dana, { videoId: 'v1' })).toEqual({ ok: false, error: 'not_found' })
+  })
+
+  it('is for one video, and the others stay on', async () => {
+    sql(`
+      INSERT INTO video (id, brand_id, slug, title) VALUES ('v2', 'b1', 'teaser', 'Teaser');
+      INSERT INTO video_draft (id, video_id, file_name, content_type, size_bytes, status, object_key, version_number) VALUES ('d3', 'v2', '1.mp4', 'video/mp4', 4, 'ready', 'k3', 1);
+      INSERT INTO video_share (video_id, token, access) VALUES ('v2', 'tok2', 'link');
+    `)
+    must(await turn(dana, 'video_guest_comment', false))
+    expect(must(await getNotificationSettings(dana, { videoId: 'v2' })).emails[0]).toEqual({ type: 'video_guest_comment', enabled: true })
+    await says('Hello')
+    must(await postSharedComment(priya, { link: 'tok2', draftId: 'd3', timeMs: null, body: 'Nice' }))
+    await sweep()
+    expect(emails.filter((email) => email.to === 'dana@x.co').map((email) => email.subject)).toEqual(['Priya commented on “Teaser”'])
+    expect(emails.filter((email) => email.to === 'sam@x.co')).toHaveLength(2)
   })
 
   it('forgets the choices of someone who leaves', async () => {

@@ -1,7 +1,7 @@
 # Notifications
 
 One place decides who in a team hears about what happens there. A feature says that something happened, and each person
-chooses which emails they want.
+chooses which emails they want, video by video.
 
 An email that someone needs to go on isn't a notification and has no switch: sign-in codes, invites, a link shared with a
 guest, and answers to a guest, which have a stop link of their own ([video sharing](video-sharing.md)).
@@ -16,8 +16,9 @@ event waits for others.
 | `video_guest_comment`: a guest comments on a video, or replies | everyone in the team | 5 minutes |
 | `video_access_request`: someone asks to see a video | owners and admins | no |
 
-Every email starts as on. A row in `notification_email` is kept only for what someone changed, for one team and one type. It
-goes when they leave the team. Someone who doesn't have the type's flag gets none of it and has no switch for it.
+Every email starts as on. Each person turns a type off for one subject, such as a video, and its emails about other videos
+stay on. A row in `notification_email` is kept only for what someone changed. It goes when they leave the team. Someone who
+doesn't have the type's flag gets none of it and has no switch for it.
 
 ## From an event to an email
 
@@ -47,11 +48,11 @@ What people typed is shown as their words: no link is made of a web address in i
 
 ## Operations
 
-In `src/server/notifications/settings.ts`, for any member of the team, about their own settings.
+In `src/server/notifications/settings.ts`, for any member of the team, about their own settings for one video.
 
 | Operation | MCP tool |
 | --- | --- |
-| `getNotificationSettings`: the types that the person hears about, and whether each is on | `get_notification_settings` |
+| `getNotificationSettings`: the types that the person hears about the video, and whether each is on | `get_notification_settings` |
 | `setNotificationEmail` | `set_notification_email` |
 
 They use no MCP calls, and MCP analytics record only their outcome.

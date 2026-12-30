@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "de0f138f-1fee-412b-943d-4fc1610611ec",
+  "id": "5d2f8d61-69a0-4703-bc86-b6950e1bcb18",
   "prevId": "e327add1-8a25-4562-88db-27f92e5fd19d",
   "tables": {
     "account": {
@@ -5247,6 +5247,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "subject_id": {
+          "name": "subject_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "enabled": {
           "name": "enabled",
           "type": "integer",
@@ -5303,13 +5310,14 @@
         }
       },
       "compositePrimaryKeys": {
-        "notification_email_brand_id_user_id_type_pk": {
+        "notification_email_brand_id_user_id_type_subject_id_pk": {
           "columns": [
             "brand_id",
             "user_id",
-            "type"
+            "type",
+            "subject_id"
           ],
-          "name": "notification_email_brand_id_user_id_type_pk"
+          "name": "notification_email_brand_id_user_id_type_subject_id_pk"
         }
       },
       "uniqueConstraints": {},

@@ -19,13 +19,13 @@ const MAX_ATTEMPTS = 8
 /** A receiver is this and a user's id. */
 const EMAIL = 'email:'
 
-/** Who may hear about a type in this team now and didn't turn it off, by receiver. Whether they have its flag is asked before each send. */
-async function membersFor(type: NotificationType, brandId: string) {
+/** Who may hear about a type in this team now and didn't turn it off for this subject, by receiver. Whether they have its flag is asked before each send. */
+async function membersFor(type: NotificationType, brandId: string, subjectId: string) {
   const rows = await db
     .select({ userId: user.id, email: user.email, enabled: notificationEmail.enabled })
     .from(brandMember)
     .innerJoin(user, and(eq(user.id, brandMember.userId), eq(user.emailVerified, true)))
-    .leftJoin(notificationEmail, and(eq(notificationEmail.brandId, brandMember.brandId), eq(notificationEmail.userId, brandMember.userId), eq(notificationEmail.type, type)))
+    .leftJoin(notificationEmail, and(eq(notificationEmail.brandId, brandMember.brandId), eq(notificationEmail.userId, brandMember.userId), eq(notificationEmail.type, type), eq(notificationEmail.subjectId, subjectId)))
     .where(and(eq(brandMember.brandId, brandId), NOTIFICATIONS[type].managersOnly ? ne(brandMember.role, 'member') : undefined))
   return new Map(rows.filter(({ enabled }) => enabled !== false).map(({ userId, email }) => [EMAIL + userId, email]))
 }
@@ -65,7 +65,7 @@ const failed = (what: string, error: unknown) => console.error('Notification fai
 
 /** Puts the events about one thing together, for the people who hear of them. Of two runs at once, one finds them. */
 async function batch({ brandId, type, subjectId }: { brandId: string; type: NotificationType; subjectId: string }, now: number) {
-  const receivers = [...(await membersFor(type, brandId)).keys()]
+  const receivers = [...(await membersFor(type, brandId, subjectId)).keys()]
   const batchId = crypto.randomUUID()
   const taken = db.select({ one: sql`1` }).from(notificationEvent).where(eq(notificationEvent.batchId, batchId))
   const at = sql<Date>`${now}`
@@ -98,7 +98,7 @@ async function deliver(batchId: string, to: string[], now: number) {
   if (claimed.length === 0) return
   const able = await Promise.all(claimed.map(({ receiver }) => !flag || flagForUser(flag, receiver.slice(EMAIL.length))))
   // Read last, so that someone who left the team or turned it off meanwhile hears nothing.
-  const reading = Promise.all([membersFor(type, brandId), TELL[type]({ subjectId, itemIds: events.map((event) => event.itemId) })])
+  const reading = Promise.all([membersFor(type, brandId, subjectId), TELL[type]({ subjectId, itemIds: events.map((event) => event.itemId) })])
   await Promise.all(
     claimed.map(async ({ receiver, attempts }, i) => {
       try {

@@ -2245,7 +2245,7 @@ export const notificationDelivery = sqliteTable(
   ],
 )
 
-// Whether someone in a team wants a type by email. No row: they do.
+// Whether someone in a team wants the emails of a type about one thing, such as a video. No row: they do.
 export const notificationEmail = sqliteTable(
   'notification_email',
   {
@@ -2254,11 +2254,13 @@ export const notificationEmail = sqliteTable(
     type: text('type', { enum: NOTIFICATION_TYPES })
       .notNull()
       .references(() => notificationType.code),
+    // As in notification_event.
+    subjectId: text('subject_id').notNull(),
     enabled: integer('enabled', { mode: 'boolean' }).notNull(),
     ...timestamps,
   },
   (t) => [
-    primaryKey({ columns: [t.brandId, t.userId, t.type] }),
+    primaryKey({ columns: [t.brandId, t.userId, t.type, t.subjectId] }),
     foreignKey({ columns: [t.brandId, t.userId], foreignColumns: [brandMember.brandId, brandMember.userId] }).onDelete('cascade'),
   ],
 )

@@ -13,10 +13,11 @@ CREATE TABLE `notification_email` (
 	`brand_id` text NOT NULL,
 	`user_id` text NOT NULL,
 	`type` text NOT NULL,
+	`subject_id` text NOT NULL,
 	`enabled` integer NOT NULL,
 	`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
 	`updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,
-	PRIMARY KEY(`brand_id`, `user_id`, `type`),
+	PRIMARY KEY(`brand_id`, `user_id`, `type`, `subject_id`),
 	FOREIGN KEY (`type`) REFERENCES `notification_type`(`code`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`brand_id`,`user_id`) REFERENCES `brand_member`(`brand_id`,`user_id`) ON UPDATE no action ON DELETE cascade
 );
