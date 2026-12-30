@@ -9,7 +9,7 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
 import { uploadAssets, uploadDraft, useVideoUploads, type VideoUploads } from '#/components/video-upload'
-import { AddressWithAi, CommentForm, useShowMoment, VideoComments } from '#/components/video-comments'
+import { AddressedComments, AddressWithAi, CommentForm, useShowMoment, VideoComments, type MomentIn } from '#/components/video-comments'
 import { VideoPlayer } from '#/components/video-player'
 import { ShareVideo } from '#/components/video-share'
 import { Thumbnails } from '#/components/video-thumbnails'
@@ -98,9 +98,24 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
         )}
         <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="min-w-0">
-            <h1 id={heading} dir="auto" className="text-2xl font-semibold tracking-tight break-words">
-              {video.title}
-            </h1>
+            <div className="flex items-start gap-1">
+              <h1 id={heading} dir="auto" className="min-w-0 text-2xl font-semibold tracking-tight break-words">
+                {video.title}
+              </h1>
+              {!review && (
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  aria-label={t('videos.rename')}
+                  title={t('videos.rename')}
+                  className="-my-1.5 grid size-11 flex-none cursor-pointer place-items-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 sm:-my-0.5 sm:size-9"
+                >
+                  <svg aria-hidden viewBox="0 0 24 24" className="size-[18px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+                    <path d="M4 20h4L19 9l-4-4L4 16ZM13 7l4 4" />
+                  </svg>
+                </button>
+              )}
+            </div>
             {video.description && (
               <p dir="auto" className="mt-1 max-w-2xl text-sm break-words whitespace-pre-wrap text-zinc-600">
                 {video.description}
@@ -109,11 +124,6 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {shown && <VersionBadge number={shown.versionNumber} />}
-            {!review && (
-              <button type="button" onClick={() => setEditing(true)} aria-label={t('videos.editVideo')} className={buttonClass('secondary', 'sm')}>
-                {t('common.edit')}
-              </button>
-            )}
             {!review && (
               <button type="button" onClick={() => setPrompting(true)} className={buttonClass('secondary', 'sm')}>
                 <GlendyMark size={20} animated={false} />
@@ -156,12 +166,13 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
                   }}
                   wide={wide}
                   onWide={() => setWide(!wide)}
+                  download={{ href: `${videoFilePath({ type: 'draft', fileId: shown.id })}?download=1`, label: t('videos.downloadLabel', { name: shown.fileName }) }}
                   className={wide ? 'aspect-video max-h-[calc(100dvh-11rem)] w-full' : 'aspect-video rounded-3xl'}
                 />
               ) : (
                 <p className={`flex aspect-video items-center justify-center bg-zinc-100 px-6 text-center text-sm text-zinc-600 ${wide ? 'max-h-[calc(100dvh-11rem)] w-full' : 'rounded-3xl'}`}>{t('videos.notUploadedPlayer')}</p>
               )}
-              <Note draft={shown} className={wide ? `mt-4 ${COLUMN}` : 'mt-4'} />
+              <Note draft={shown} comments={comments} onShow={show} className={wide ? `mt-4 ${COLUMN}` : 'mt-4'} />
             </>
           ) : (
             <div className="flex aspect-video flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed border-zinc-200 px-6 text-center">
@@ -296,26 +307,26 @@ function Upload({ videoId, upload }: { videoId: string; upload: NonNullable<Vide
   )
 }
 
-/** What changed in the version in the player, and its file. */
-function Note({ draft, className }: { draft: Version; className: string }) {
+/** What the creator asked for in the version in the player, in the chat and in comments. Without either, its change note. */
+function Note({ draft, comments, onShow, className }: { draft: Version; comments: VideoCommentThread[]; onShow: (at: MomentIn) => void; className: string }) {
   const { t } = useI18n()
+  const heading = useId()
+  const addressed = comments.filter((comment) => draft.commentIds.includes(comment.id))
+  const asked = draft.prompt !== null || addressed.length > 0
+  const words = asked ? draft.prompt : draft.changeNote
   return (
-    <div className={`flex items-start justify-between gap-4 ${className}`}>
-      <div className="min-w-0">
-        <h2 className="text-sm font-semibold">{t('videos.whatChanged')}</h2>
-        {draft.changeNote ? (
-          <p dir="auto" className="mt-1 max-w-2xl text-sm break-words whitespace-pre-wrap text-zinc-700">
-            {draft.changeNote}
-          </p>
-        ) : (
-          <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>
-        )}
-      </div>
-      {draft.status === 'ready' && (
-        <a href={`${videoFilePath({ type: 'draft', fileId: draft.id })}?download=1`} download aria-label={t('videos.downloadLabel', { name: draft.fileName })} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
-          {t('videos.download')}
-        </a>
+    <div className={className}>
+      <h2 id={heading} className="text-sm font-semibold">
+        {t(asked ? 'videos.editPrompt' : 'videos.whatChanged')}
+      </h2>
+      {words && (
+        // Long words scroll. By keyboard too, which needs the focus.
+        <p key={draft.id} dir="auto" role="region" aria-labelledby={heading} tabIndex={0} className="mt-1 max-h-64 max-w-2xl overflow-y-auto text-sm break-words whitespace-pre-wrap text-zinc-700 focus-visible:outline-2 focus-visible:outline-brand-500">
+          {words}
+        </p>
       )}
+      {addressed.length > 0 && <AddressedComments key={`${draft.id} comments`} comments={addressed} shown={draft} onShow={onShow} />}
+      {!asked && !words && <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>}
     </div>
   )
 }

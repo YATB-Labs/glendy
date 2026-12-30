@@ -3,10 +3,11 @@
 import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { siteConfig } from '#/lib/site'
 import { assetKindOf, VIDEO_FILE_TYPES, videoFilePath, videoPosterPath, type VideoFileRef } from '#/lib/videos'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brandMember, video, VIDEO_ASSET_KINDS, videoAsset, videoDraft } from '#/server/db/schema'
+import { brandMember, video, VIDEO_ASSET_KINDS, videoAsset, videoComment, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
 import { completeUploadInput, isPosterJpeg, PART_BYTES, partCount, partSize, uploadPartInput, type UploadPartResult } from '#/server/publish/media'
 import { r2FileResponse } from '#/server/r2-file'
@@ -124,6 +125,14 @@ const latest = (videoId: string, column: 'version_number' | 'id') =>
 const nextVersion = (videoId: string) => sql`coalesce(${latest(videoId, 'version_number')}, 0) + 1`
 
 export const createDraftInput = startDraftUploadInput.extend({
+  prompt: text(20_000).describe(
+    `The creator's own words that led to this version, copied exactly from your chat. Don't summarize, translate or correct them. Several messages: all of them, in order, with a blank line between. Review comments go in commentIds instead. Leave out prompts copied from ${siteConfig.name}, passwords, keys and other secrets, private content that isn't about the video, and long pasted material, with […] where something is missing. Everyone in the brand's team can read it. Omit it if you don't have their words. Never write it yourself.`,
+  ),
+  commentIds: z
+    .array(z.string().min(1))
+    .max(500)
+    .default([])
+    .describe('The review comments you were told to address in this version: the id of each thread from list_video_comments, not of a reply. The page lists them with the prompt. comment_not_found names the ids that start no thread on this video.'),
   requestId: z.uuid().optional().describe('Optional UUID. Send the same one when you retry, so it makes no second version.'),
 })
 
@@ -131,6 +140,12 @@ export const createDraftInput = startDraftUploadInput.extend({
 export async function createDraft(actor: VideoActor, { requestId: id = crypto.randomUUID(), ...input }: z.infer<typeof createDraftInput>) {
   const owned = await ownedVideo(actor, input.videoId)
   if (!owned) return NOT_FOUND
+  if (input.commentIds.length) {
+    const found = await db.select({ id: videoComment.id }).from(videoComment).innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId)).where(and(eq(videoDraft.videoId, owned.id), isNull(videoComment.parentId)))
+    const threads = new Set(found.map((comment) => comment.id))
+    const commentIds = input.commentIds.filter((commentId) => !threads.has(commentId))
+    if (commentIds.length) return { ok: false, error: 'comment_not_found', commentIds } as const
+  }
   await db.batch([
     db
       .insert(videoDraft)

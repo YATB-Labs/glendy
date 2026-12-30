@@ -308,6 +308,29 @@ export function Place({ at: { versionNumber, timeMs }, shown, onShow }: { at: { 
   return versionNumber === shown.versionNumber ? null : <VersionBadge number={versionNumber} />
 }
 
+/** The comments an agent was told to address in the version shown. */
+export function AddressedComments({ comments, shown, onShow }: { comments: VideoCommentThread[] } & Pick<ListProps, 'shown' | 'onShow'>) {
+  const { t } = useI18n()
+  const heading = useId()
+  return (
+    <>
+      <h3 id={heading} className="mt-4 text-sm font-medium text-zinc-500">
+        {t('videos.addressed', { count: comments.length })}
+      </h3>
+      <ul aria-labelledby={heading} tabIndex={0} className="mt-2 max-h-64 max-w-2xl space-y-2 overflow-y-auto text-sm focus-visible:outline-2 focus-visible:outline-brand-500">
+        {comments.map(({ id, versionNumber, timeMs, body }) => (
+          <li key={id} className="flex items-start gap-3">
+            {versionNumber !== null && <Place at={{ versionNumber, timeMs }} shown={shown} onShow={onShow} />}
+            <p dir="auto" className="min-w-0 flex-1 leading-6 break-words whitespace-pre-wrap text-zinc-700">
+              {body}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 /** The files attached to a comment. One not here yet has its name only. */
 export function Attachments({ files, onOpenFile }: { files: VideoCommentFile[] } & Pick<ListProps, 'onOpenFile'>) {
   const { t, locale } = useI18n()

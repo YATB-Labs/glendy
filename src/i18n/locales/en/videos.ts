@@ -3,6 +3,7 @@ import { siteConfig } from '#/lib/site'
 export default {
   newVideo: 'New video',
   editVideo: 'Edit video',
+  rename: 'Rename or edit description',
   title: 'Title',
   description: 'Description (optional)',
   save: 'Save',
@@ -20,6 +21,8 @@ export default {
   versionLabel: 'Version {number}',
   versions: 'Versions',
   latest: 'Latest',
+  editPrompt: 'Edit prompt',
+  addressed: { one: '{count} comment to address', other: '{count} comments to address' },
   whatChanged: 'What changed',
   noChangeNote: 'No note for this version.',
   player: '{title}, version {number}',

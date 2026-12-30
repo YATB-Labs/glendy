@@ -2124,6 +2124,10 @@ export const videoDraft = sqliteTable(
     versionNumber: integer('version_number'),
     title: text('title'),
     changeNote: text('change_note'),
+    // The creator's own words that led to this version, as their agent copied them. Null when no agent sent any: a change note is never one.
+    prompt: text('prompt'),
+    // The review comments the agent was told to address in it. An id stays when its comment is deleted.
+    commentIds: text('comment_ids', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     // The version this one follows. Null for the first.
     parentDraftId: text('parent_draft_id').references((): AnySQLiteColumn => videoDraft.id, { onDelete: 'set null' }),
     // Null is the main line. Nothing writes it until forks exist.

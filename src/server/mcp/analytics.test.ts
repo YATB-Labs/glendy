@@ -117,6 +117,20 @@ describe('MCP analytics', () => {
     expect(JSON.stringify(events)).not.toMatch(/@example\.com/)
   })
 
+  it("records a video draft's calls without the creator's prompt, also when it is refused", async () => {
+    Object.assign(env, { VIDEO_EDITING_ENABLED: 'true', MEDIA: { head: async () => null, list: async () => ({ objects: [] }), createMultipartUpload: async () => ({ uploadId: 'up' }) } })
+    await mcp(initialize)
+    const { video } = (await mcp(call(2, 'create_video', { title: 'Launch day' }))).result.structuredContent as unknown as { video: { id: string } }
+    const draft = { videoId: video.id, fileName: 'cut.mp4', contentType: 'video/mp4', sizeBytes: 100, changeNote: 'Trimmed the intro' }
+    expect((await mcp(call(3, 'request_video_draft_upload', { ...draft, prompt: 'cut my rambling' }))).result.isError).toBe(false)
+    const refused = await mcp(call(4, 'request_video_draft_upload', { ...draft, prompt: 'cut my rambling '.repeat(2000) }))
+    expect(refused.result.structuredContent.error).toBe('invalid_input')
+    for (const tool of ['get_video', 'list_video_drafts']) expect(JSON.stringify(await mcp(call(5, tool, { videoId: video.id })))).toContain('cut my rambling')
+    expect(named('$mcp_tool_call')).toHaveLength(5)
+    expect(JSON.stringify(events)).toContain('Trimmed the intro')
+    expect(JSON.stringify(events)).not.toContain('rambling')
+  })
+
   it("never records a video's link, or an address it is shared with", async () => {
     Object.assign(env, { VIDEO_EDITING_ENABLED: 'true' })
     await mockDb.insert(video).values({ id: 'v1', brandId: 'b1', slug: 'v', title: 'Launch' })

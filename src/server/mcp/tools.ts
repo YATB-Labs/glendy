@@ -433,7 +433,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'list_video_drafts',
-    "Lists a video project's drafts, the newest version first, with each one's changeNote and the draft it follows (parentDraftId): only that half of get_video.",
+    "Lists a video project's drafts, the newest version first, with each one's changeNote, the creator's prompt for it, the review comments it was to address (commentIds), and the draft it follows (parentDraftId): only that half of get_video.",
     videoIdInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => videoRefusal(await listVideoDrafts(actor, input)),
@@ -447,7 +447,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_video_draft_upload',
-    `Adds a cut to a video project as its next version (versionNumber: v1, v2, …) at once, and opens the upload of its file. Use it when you have something for the creator to review. You decide what is worth a version. The creator can watch and comment on the version while the file is still on your computer (request_video_review), so send it in the background and don't make them wait. A version can't be deleted. Say what changed in changeNote, and give durationMs, width and height (ffprobe), which the page has only from you until the file is here. ${UPLOAD_STEPS}`,
+    `Adds a cut to a video project as its next version (versionNumber: v1, v2, …) at once, and opens the upload of its file. Use it when you have something for the creator to review. You decide what is worth a version. The creator can watch and comment on the version while the file is still on your computer (request_video_review), so send it in the background and don't make them wait. A version can't be deleted. Put the creator's own words that asked for it in prompt, exactly as they wrote them, and the review comments you were told to address in commentIds. The page shows both with the version. Say what changed in changeNote, and give durationMs, width and height (ffprobe), which the page has only from you until the file is here. ${UPLOAD_STEPS}`,
     requestDraftUploadInput,
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => videoRefusal(await requestDraftUpload(actor, input)),
