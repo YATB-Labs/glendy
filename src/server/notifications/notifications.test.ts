@@ -49,6 +49,7 @@ const says = async (body: string, more: { draftId?: string; timeMs?: number; req
 
 beforeEach(() => {
   Object.assign(env, { VIDEO_EDITING_ENABLED: 'true' })
+  vi.mocked(getServerPostHog).mockReset()
   emails.length = 0
   sendEmail.mockReset().mockImplementation(async (email) => void emails.push(email))
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -149,7 +150,6 @@ describe('who is told', () => {
     Object.assign(env, { VIDEO_EDITING_ENABLED: 'false' })
     vi.mocked(getServerPostHog).mockReturnValue({ evaluateFlags: async (id: string) => ({ getFlag: () => id === 'sam' }) } as never)
     expect(await settings(dana)).toEqual([])
-    vi.mocked(getServerPostHog).mockReset()
   })
 
   it('forgets the choices of someone who leaves', async () => {
@@ -182,6 +182,18 @@ describe('asking for access', () => {
     emails.length = 0
     await new Promise((resolve) => setTimeout(resolve, 2))
     await ask()
+    expect(emails.map((email) => email.subject)).toEqual(['Priya asks to see “Launch day”'])
+  })
+
+  it('tells once of a new request while the email about an answered one is waiting', async () => {
+    sendEmail.mockRejectedValueOnce(new Error('down'))
+    await ask()
+    must(await addVideoPeople(dana, { videoId: 'v1', emails: ['priya@guest.co'], role: 'view' }))
+    sql('DELETE FROM video_share_person')
+    emails.length = 0
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    await ask()
+    await sweep()
     expect(emails.map((email) => email.subject)).toEqual(['Priya asks to see “Launch day”'])
   })
 
@@ -222,6 +234,42 @@ describe('sending', () => {
     await sendNotifications({ now: Date.now() + 11 * MINUTE })
     expect(emails.filter((email) => email.text.includes('First'))).toHaveLength(2)
     for (const { text } of emails) expect(text.includes('First') && text.includes('Second')).toBe(false)
+  })
+
+  it('waits for an answer about the flag, and takes a no for one', async () => {
+    await says('Hello')
+    Object.assign(env, { VIDEO_EDITING_ENABLED: 'false' })
+    const flags: Record<string, boolean | undefined> = { dana: undefined, sam: false }
+    vi.mocked(getServerPostHog).mockReturnValue({ evaluateFlags: async (id: string) => ({ getFlag: () => flags[id] }) } as never)
+    await sweep()
+    expect(emails).toEqual([])
+    Object.assign(flags, { dana: true, sam: true })
+    await sweep(12)
+    expect(to()).toEqual(['dana@x.co'])
+  })
+
+  it('doesn’t send to someone who is taken out of the team while it asks about the flag', async () => {
+    await says('Hello')
+    Object.assign(env, { VIDEO_EDITING_ENABLED: 'false' })
+    vi.mocked(getServerPostHog).mockReturnValue({
+      evaluateFlags: async () => {
+        sql(`DELETE FROM brand_member WHERE user_id = 'sam'`)
+        return { getFlag: () => true }
+      },
+    } as never)
+    await sweep()
+    expect(to()).toEqual(['dana@x.co'])
+  })
+
+  it('waits longer each time when its words can’t be read', async () => {
+    await says('Hello')
+    sql('ALTER TABLE profile RENAME TO gone')
+    await sweep()
+    sql('ALTER TABLE gone RENAME TO profile')
+    await sweep(8)
+    expect(emails).toEqual([])
+    await sweep(12)
+    expect(emails).toHaveLength(2)
   })
 
   it('sends once when two runs meet', async () => {

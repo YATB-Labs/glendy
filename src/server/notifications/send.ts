@@ -1,12 +1,12 @@
 // Tells teams what happened, by what ./record.ts wrote (docs/design/notifications.md). The five-minute cron runs this, and
 // so does an operation whose type doesn't wait.
 import { env } from 'cloudflare:workers'
-import { and, asc, eq, exists, isNull, lt, lte, min, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, inArray, isNull, lt, lte, min, ne, sql } from 'drizzle-orm'
 import { NOTIFICATIONS, type NotificationType } from '#/lib/notifications'
 import { db } from '#/server/db/client'
 import { brandMember, notificationDelivery, notificationEmail, notificationEvent, user } from '#/server/db/schema'
 import { sendNotificationEmail } from '#/server/email'
-import { flagEnabledForUser } from '#/server/feature-flags'
+import { flagForUser } from '#/server/feature-flags'
 import { TELL } from './tell'
 
 const MINUTE = 60_000
@@ -16,31 +16,22 @@ const MAX_BATCHES = 20
 const MAX_SENDS = 50
 /** The first retry comes after 5 minutes, and each waits twice as long as the one before: about 10 hours in all. */
 const MAX_ATTEMPTS = 8
+/** A receiver is this and a user's id. */
+const EMAIL = 'email:'
 
-type Receivers = Map<string, { email: string }>
-
-/** Who hears about a type in this team now: those who may, who have its flag, and who didn't turn it off. */
-async function receiversOf(type: NotificationType, brandId: string): Promise<Receivers> {
-  const { flag, managersOnly } = NOTIFICATIONS[type]
-  const members = await db
+/** Who may hear about a type in this team now and didn't turn it off, by receiver. Whether they have its flag is asked before each send. */
+async function membersFor(type: NotificationType, brandId: string) {
+  const rows = await db
     .select({ userId: user.id, email: user.email, enabled: notificationEmail.enabled })
     .from(brandMember)
     .innerJoin(user, and(eq(user.id, brandMember.userId), eq(user.emailVerified, true)))
     .leftJoin(notificationEmail, and(eq(notificationEmail.brandId, brandMember.brandId), eq(notificationEmail.userId, brandMember.userId), eq(notificationEmail.type, type)))
-    .where(and(eq(brandMember.brandId, brandId), managersOnly ? ne(brandMember.role, 'member') : undefined))
-  const wanted = members.filter(({ enabled }) => enabled !== false)
-  const able = await Promise.all(wanted.map(({ userId }) => !flag || flagEnabledForUser(flag, userId)))
-  return new Map(wanted.filter((_, i) => able[i]).map(({ userId, email }) => [`email:${userId}`, { email }]))
+    .where(and(eq(brandMember.brandId, brandId), NOTIFICATIONS[type].managersOnly ? ne(brandMember.role, 'member') : undefined))
+  return new Map(rows.filter(({ enabled }) => enabled !== false).map(({ userId, email }) => [EMAIL + userId, email]))
 }
 
 /** Sends everything that is due, of one team or of all. What fails is tried again later, and one failure holds up nothing else. */
 export async function sendNotifications({ brandId, now = Date.now() }: { brandId?: string; now?: number } = {}) {
-  const asked = new Map<string, Promise<Receivers>>()
-  const receivers = (type: NotificationType, team: string) => {
-    const key = `${type}/${team}`
-    if (!asked.has(key)) asked.set(key, receiversOf(type, team))
-    return asked.get(key)!
-  }
   const inTeam = brandId ? eq(notificationEvent.brandId, brandId) : undefined
 
   const due = await db
@@ -51,7 +42,7 @@ export async function sendNotifications({ brandId, now = Date.now() }: { brandId
     .having(sql`${min(notificationEvent.dueAt)} <= ${now}`)
     .orderBy(asc(min(notificationEvent.dueAt)))
     .limit(MAX_BATCHES)
-  await Promise.all(due.map((about) => receivers(about.type, about.brandId).then((found) => batch(about, [...found.keys()], now)).catch((error) => failed(about.type, error))))
+  await Promise.all(due.map((about) => batch(about, now).catch((error) => failed(about.type, error))))
 
   const ofTeam = db.select({ one: sql`1` }).from(notificationEvent).where(and(eq(notificationEvent.batchId, notificationDelivery.batchId), inTeam))
   const waiting = await db
@@ -60,7 +51,8 @@ export async function sendNotifications({ brandId, now = Date.now() }: { brandId
     .where(and(lte(notificationDelivery.nextAt, new Date(now)), brandId ? exists(ofTeam) : undefined))
     .orderBy(asc(notificationDelivery.nextAt))
     .limit(MAX_SENDS)
-  await Promise.all([...new Set(waiting.map((row) => row.batchId))].map((batchId) => deliver(batchId, waiting.filter((row) => row.batchId === batchId).map((row) => row.receiver), receivers, now)))
+  const receiversIn = (batchId: string) => waiting.filter((row) => row.batchId === batchId).map((row) => row.receiver)
+  await Promise.all([...new Set(waiting.map((row) => row.batchId))].map((batchId) => deliver(batchId, receiversIn(batchId), now).catch((error) => failed(batchId, error))))
 
   if (brandId) return
   await db.batch([
@@ -69,10 +61,11 @@ export async function sendNotifications({ brandId, now = Date.now() }: { brandId
   ])
 }
 
-const failed = (type: NotificationType, error: unknown) => console.error('Notification failed', { type, error: String(error) })
+const failed = (what: string, error: unknown) => console.error('Notification failed', { what, error: String(error) })
 
 /** Puts the events about one thing together, for the people who hear of them. Of two runs at once, one finds them. */
-async function batch({ brandId, type, subjectId }: { brandId: string; type: NotificationType; subjectId: string }, receivers: string[], now: number) {
+async function batch({ brandId, type, subjectId }: { brandId: string; type: NotificationType; subjectId: string }, now: number) {
+  const receivers = [...(await membersFor(type, brandId)).keys()]
   const batchId = crypto.randomUUID()
   const taken = db.select({ one: sql`1` }).from(notificationEvent).where(eq(notificationEvent.batchId, batchId))
   const at = sql<Date>`${now}`
@@ -90,34 +83,36 @@ async function batch({ brandId, type, subjectId }: { brandId: string; type: Noti
   ])
 }
 
-async function deliver(batchId: string, to: string[], receivers: (type: NotificationType, brandId: string) => Promise<Receivers>, now: number) {
+async function deliver(batchId: string, to: string[], now: number) {
   const events = await db.select().from(notificationEvent).where(eq(notificationEvent.batchId, batchId))
   // The team is gone, and its events with it.
   if (events.length === 0) return void (await db.delete(notificationDelivery).where(eq(notificationDelivery.batchId, batchId)))
   const [{ type, brandId, subjectId }] = events
-  try {
-    const [told, found] = await Promise.all([TELL[type]({ subjectId, itemIds: events.map((event) => event.itemId) }), receivers(type, brandId)])
-    await Promise.all(
-      to.map(async (receiver) => {
-        const row = and(eq(notificationDelivery.batchId, batchId), eq(notificationDelivery.receiver, receiver))
-        const [claimed] = await db
-          .update(notificationDelivery)
-          .set({ attempts: sql`${notificationDelivery.attempts} + 1`, nextAt: sql`${now} + (${5 * MINUTE} << ${notificationDelivery.attempts})` })
-          .where(and(row, lte(notificationDelivery.nextAt, new Date(now))))
-          .returning({ attempts: notificationDelivery.attempts })
-        if (!claimed) return
-        const address = found.get(receiver)
-        try {
-          // Someone who left the team or turned it off since hears nothing.
-          if (told && address) await sendNotificationEmail(address.email, { ...told, url: new URL(`/login?${new URLSearchParams({ next: told.path })}`, env.BETTER_AUTH_URL).toString() })
-        } catch (error) {
-          failed(type, error)
-          if (claimed.attempts < MAX_ATTEMPTS) return
+  const { flag } = NOTIFICATIONS[type]
+  const inBatch = eq(notificationDelivery.batchId, batchId)
+  const claimed = await db
+    .update(notificationDelivery)
+    .set({ attempts: sql`${notificationDelivery.attempts} + 1`, nextAt: sql`${now} + (${5 * MINUTE} << ${notificationDelivery.attempts})` })
+    .where(and(inBatch, inArray(notificationDelivery.receiver, to), lte(notificationDelivery.nextAt, new Date(now))))
+    .returning({ receiver: notificationDelivery.receiver, attempts: notificationDelivery.attempts })
+  if (claimed.length === 0) return
+  const able = await Promise.all(claimed.map(({ receiver }) => !flag || flagForUser(flag, receiver.slice(EMAIL.length))))
+  // Read last, so that someone who left the team or turned it off meanwhile hears nothing.
+  const reading = Promise.all([membersFor(type, brandId), TELL[type]({ subjectId, itemIds: events.map((event) => event.itemId) })])
+  await Promise.all(
+    claimed.map(async ({ receiver, attempts }, i) => {
+      try {
+        const [members, told] = await reading
+        const address = members.get(receiver)
+        if (told && address) {
+          if (able[i] === undefined) throw new Error(`No answer about the flag ${flag}`)
+          if (able[i]) await sendNotificationEmail(address, { ...told, url: new URL(`/login?${new URLSearchParams({ next: told.path })}`, env.BETTER_AUTH_URL).toString() })
         }
-        await db.update(notificationDelivery).set({ nextAt: null }).where(row)
-      }),
-    )
-  } catch (error) {
-    failed(type, error)
-  }
+      } catch (error) {
+        failed(type, error)
+        if (attempts < MAX_ATTEMPTS) return
+      }
+      await db.update(notificationDelivery).set({ nextAt: null }).where(and(inBatch, eq(notificationDelivery.receiver, receiver)))
+    }),
+  )
 }

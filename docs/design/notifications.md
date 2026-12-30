@@ -26,13 +26,13 @@ goes when they leave the team. Someone who doesn't have the type's flag gets non
 2. `sendNotifications` runs with the five-minute cron. Once an event is due, it gives all the waiting events of the same type
    about the same subject, such as a video, one `batch_id`, and writes a `notification_delivery` for each receiver. A type
    that doesn't wait is also sent right after its operation, in `waitUntil`.
-3. For each batch, the type's `tell` reads what is there now and writes the message. What was deleted or answered since isn't
-   in it, and when nothing is left nobody hears anything.
-4. Just before each send it checks again that the receiver is still one: in the team, with the role, the flag, a confirmed
-   address and the email on.
-5. `next_at` is set to the next try before each send. So two runs at once can't both send it, and a run that stops halfway is
-   tried again. Null means sent or given up, after 8 tries in about 10 hours. A failure holds up nobody else, and new events
-   don't wait for it.
+3. Each delivery is claimed before anything else: its `next_at` becomes the time of the next try. So two runs at once can't
+   both send it, and a run that stops halfway is tried again. Null means sent or given up, after 8 tries in about 10 hours. A
+   failure holds up nobody else, and new events don't wait for it.
+4. PostHog says whether the receiver has the type's flag. No answer isn't a no: it is a failed try.
+5. Last, it reads whether the receiver is still one (in the team, with the role, a confirmed address and the email on), and the
+   type's `tell` reads what is there now and writes the message. What was deleted or answered since isn't in it, and when
+   nothing is left nobody hears anything.
 6. Events and deliveries go after a week.
 
 If the Worker stops after a send and before it is noted, that email goes out twice. The other order would lose it.
