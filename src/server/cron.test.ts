@@ -16,12 +16,13 @@ const jobs = vi.hoisted(() => ({
   refreshOpenMetrics: vi.fn(async () => {}),
   pruneYoutubeData: vi.fn(async () => {}),
   reportUnconnected: vi.fn(async () => {}),
+  reportFreeCallsReset: vi.fn(async () => {}),
 }))
 vi.mock('#/server/publish/schedule', () => ({ dispatchDuePosts: jobs.dispatchDuePosts }))
 vi.mock('#/server/replies/recover', () => ({ recoverReplies: jobs.recoverReplies }))
 vi.mock('#/server/library/generate-image', () => ({ refundAbandonedImages: jobs.refundAbandonedImages }))
 vi.mock('#/server/mcp/oauth', () => ({ pruneExpiredOAuthRows: jobs.pruneExpiredOAuthRows }))
-vi.mock('#/server/billing/agent-calls', () => ({ pruneOldFreeCallUsage: jobs.pruneOldFreeCallUsage }))
+vi.mock('#/server/billing/agent-calls', () => ({ pruneOldFreeCallUsage: jobs.pruneOldFreeCallUsage, reportFreeCallsReset: jobs.reportFreeCallsReset }))
 vi.mock('#/server/library/media-upload', () => ({ pruneMediaUploads: jobs.pruneMediaUploads }))
 vi.mock('#/server/publish/agent-upload', () => ({ pruneVideoUploads: jobs.pruneVideoUploads }))
 vi.mock('#/server/videos/files', () => ({ pruneVideoFiles: jobs.pruneVideoFiles }))
@@ -65,10 +66,12 @@ describe('runScheduled', () => {
     expect(jobs.syncConnectedAccounts).not.toHaveBeenCalled()
   })
 
-  it('follows up on missing agents on weekday mornings and does nothing else', async () => {
+  it('tells Loops about missing agents and free calls that came back on weekday mornings, the second even when the first fails', async () => {
     const now = new Date('2026-12-21T15:00:00Z')
-    await runScheduled('0 15 * * mon-fri', now)
+    jobs.reportUnconnected.mockRejectedValueOnce(new Error('Loops is down'))
+    await expect(runScheduled('0 15 * * mon-fri', now)).rejects.toThrow('Loops is down')
     expect(jobs.reportUnconnected).toHaveBeenCalledWith(now)
+    expect(jobs.reportFreeCallsReset).toHaveBeenCalledWith(now)
     expect(jobs.refreshOpenMetrics).not.toHaveBeenCalled()
   })
 

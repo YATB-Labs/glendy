@@ -196,8 +196,8 @@ function PrivacyPolicy() {
           </li>
           <li>
             <strong>Loops</strong> sends our product updates and tips. We give it your email address, name, account ID and
-            sign-up date, and tell it if you haven't connected an AI agent, so that it can send you a reminder. It records
-            whether you open these emails and click their links. See{' '}
+            sign-up date, and tell it if you haven't connected an AI agent, or when your free weekly calls are available again,
+            so that it can email you about it. It records whether you open these emails and click their links. See{' '}
             <a href="https://loops.so/privacy">Loops' privacy policy</a>.
           </li>
           <li>

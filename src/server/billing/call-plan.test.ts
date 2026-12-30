@@ -826,6 +826,79 @@ describe('Limit reached alert', () => {
   })
 })
 
+describe('Plan renewed email', () => {
+  const RENEWED_S = PERIOD_START_S + 3600
+  const renewal = (event: Record<string, unknown> = {}, invoice: Record<string, unknown> = {}) =>
+    webhook({ id: 'evt_renewal', type: 'invoice.paid', created: RENEWED_S, data: { object: { id: 'in_renewal', billing_reason: 'subscription_cycle', subscription: 'sub_unl_1', ...invoice } }, ...event })
+  const settled = () => new Promise((r) => setTimeout(r, 20))
+  let send: ReturnType<typeof vi.fn>
+  let subs: Record<string, Record<string, unknown>>
+
+  beforeEach(() => {
+    send = vi.fn(async () => ({}))
+    testEnv.EMAIL = { send }
+    testEnv.EMAIL_FROM = 'hello@glendy.ai'
+    insertSub('sub_unl_1', 'active', Date.now())
+    subs = { sub_unl_1: makeSub({ items: { data: [makeItem({ quantity: 2 })] } }) }
+    stubStripe(subs)
+  })
+
+  it('goes to the owner and admins once per period, however often Stripe delivers the paid renewal', async () => {
+    sqlite.exec(`
+      INSERT INTO user (id, name, email, email_verified) VALUES ('u3', 'Mo', 'mo@example.com', 1);
+      INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'admin'), ('b1', 'u3', 'member');
+    `)
+    await Promise.all([renewal(), renewal()])
+    await renewal({ id: 'evt_again' })
+    await settled()
+    expect(send.mock.calls.map(([mail]) => mail.to).sort()).toEqual(['dana@example.com', 'eli@example.com'])
+    expect(send.mock.calls[0][0]).toMatchObject({
+      subject: 'Dana Studio has its full monthly MCP calls again',
+      text: "Dana Studio's plan renewed, so all 200,000 monthly MCP calls are available again. See your usage: https://glendy.ai/billing?brand=b1",
+    })
+
+    const next = PERIOD_START_S + 30 * 86_400
+    subs.sub_unl_1 = makeSub({ current_period_start: next })
+    await renewal({ created: next + 3600 })
+    await settled()
+    expect(send).toHaveBeenCalledTimes(4)
+  })
+
+  it.each([
+    ['a first payment', {}, { billing_reason: 'subscription_create' }],
+    ['a plan change', {}, { billing_reason: 'subscription_update' }],
+    ['a failed renewal', { type: 'invoice.payment_failed' }, {}],
+    ['the new period alone, before its payment', { type: 'customer.subscription.updated', data: { object: makeSub() } }, {}],
+    ['an old renewal delivered again in the next period', { created: PERIOD_START_S - 1 }, {}],
+  ])('is not sent for %s', async (_, event, invoice) => {
+    expect((await renewal(event, invoice)).status).toBe(200)
+    await settled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('waits for the payment that ends a past due renewal', async () => {
+    subs.sub_unl_1 = makeSub({ status: 'past_due' })
+    await renewal({ type: 'invoice.payment_failed' })
+    await renewal()
+    await settled()
+    expect(send).not.toHaveBeenCalled()
+    subs.sub_unl_1 = makeSub()
+    await renewal()
+    await settled()
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('never fails the webhook, and is not sent again after a failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    send.mockRejectedValueOnce(new Error('mail down'))
+    expect((await renewal()).status).toBe(200)
+    await settled()
+    expect((await renewal()).status).toBe(200)
+    await settled()
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('Billing analytics', () => {
   const CHECKOUT_ID = '3f0c8a52-6a5e-4c0b-9d53-0a4c1d1c7a11'
   const createdS = Math.floor(Date.now() / 1000) - 3600

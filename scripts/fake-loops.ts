@@ -38,5 +38,5 @@ export async function startFakeLoops(port = FAKE_LOOPS_PORT) {
     })
   })
   await new Promise<void>((resolve) => server.listen(port, resolve))
-  return { contacts, events, requests, close: () => server.close() }
+  return { contacts, events, requests, address: () => server.address(), close: () => server.close() }
 }

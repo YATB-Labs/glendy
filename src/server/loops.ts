@@ -1,6 +1,6 @@
 // Loops sends the product updates and tips. Self-hosted builds leave LOOPS_API_KEY unset, so nobody is ever added.
 // The privacy policy names what Loops gets: email address, name, account ID, sign-up date, and that someone hasn't
-// connected an AI agent. Send nothing else.
+// connected an AI agent or that their free weekly MCP calls reset. Send nothing else.
 import { env, waitUntil } from 'cloudflare:workers'
 import { and, eq, gt, lte, notExists } from 'drizzle-orm'
 import { db } from './db/client'
@@ -56,6 +56,21 @@ export function syncProductUpdates(choice: ProductUpdatesChoice) {
 
 const DAY_MS = 86_400_000
 
+/** Sends `eventName` for each person whom `claim` lets through, and throws at the end if any failed. */
+export async function sendLoopsEvents(eventName: string, userIds: string[], claim: (userId: string) => Promise<boolean> = async () => true) {
+  const failures: unknown[] = []
+  // shortcut: one at a time, which stays under Loops' 10 requests a second; use a Workflow past about 1,000 people a day.
+  for (const userId of userIds) {
+    try {
+      // By user ID alone, Loops refuses someone it doesn't have. With an email address it would add them.
+      if (await claim(userId)) await loops('POST', '/events/send', { userId, eventName })
+    } catch (error) {
+      failures.push(error)
+    }
+  }
+  if (failures.length) throw new Error(`Loops event ${eventName} failed for ${failures.length} of ${userIds.length}`, { cause: failures[0] })
+}
+
 /**
  * Tells Loops about each person who signed up 2 to 7 days ago, wants product updates and never connected an agent. The
  * event starts a workflow there, which must let each contact in once: a person gets the event on every weekday run
@@ -75,11 +90,5 @@ export async function reportUnconnected(now: Date) {
         notExists(db.select({ id: mcpOauthGrant.id }).from(mcpOauthGrant).where(eq(mcpOauthGrant.userId, user.id))),
       ),
     )
-  const failures: unknown[] = []
-  // shortcut: one at a time, which stays under Loops' 10 requests a second; use a Workflow past about 1,000 people a day.
-  for (const { userId } of people) {
-    // By user ID alone, Loops refuses someone it doesn't have. With an email address it would add them.
-    await loops('POST', '/events/send', { userId, eventName: 'agent_not_connected' }).catch((error) => failures.push(error))
-  }
-  if (failures.length) throw new Error(`Loops follow-up failed for ${failures.length} of ${people.length}`, { cause: failures[0] })
+  await sendLoopsEvents('agent_not_connected', people.map(({ userId }) => userId))
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
 import { migratedDrizzle } from '#/server/db/test-db'
@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { admitFreeCall, getBrandCallsOverview, getFreeWeeklyUsage, getMcpCallsStatus, pruneOldFreeCallUsage } = await import('./agent-calls')
+const { admitFreeCall, getBrandCallsOverview, getFreeWeeklyUsage, getMcpCallsStatus, pruneOldFreeCallUsage, reportFreeCallsReset } = await import('./agent-calls')
 
 const SUNDAY_END = new Date('2026-12-20T23:59:59.999Z')
 const MONDAY_START = new Date('2026-12-21T00:00:00.000Z')
@@ -108,6 +108,100 @@ describe('getMcpCallsStatus', () => {
     subscribe('sub_b2', 'b2')
     expect((await getMcpCallsStatus({ userId: 'u1' })).planBrands).toBe('all')
     expect((await getMcpCallsStatus({ userId: 'u2' })).planBrands).toBe('none')
+  })
+})
+
+describe('reportFreeCallsReset', () => {
+  const testEnv = env as unknown as Record<string, unknown>
+  const MONDAY = new Date('2026-12-21T15:00:00.000Z')
+  const TUESDAY = new Date('2026-12-22T15:00:00.000Z')
+  const LAST_WEEK = Date.parse('2026-12-14T00:00:00.000Z')
+  const THIS_WEEK = Date.parse(NEXT_MONDAY)
+  const DAY_MS = 86_400_000
+  const used = (userId: string, weekStartMs: number, calls: number) =>
+    sqlite.prepare('INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES (?, ?, ?)').run(userId, weekStartMs, calls)
+  const plan = (brandId: string, status = 'active') =>
+    sqlite
+      .prepare(
+        `INSERT INTO agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, current_period_start, current_period_end, stripe_synced_at)
+         VALUES (?, ?, 'u1', 'cus_1', ?, ?, ?, 0)`,
+      )
+      .run(`sub_${brandId}`, brandId, status, LAST_WEEK, MONDAY.getTime() + 20 * DAY_MS)
+  /** Loops, recording each event it gets as [name, user]. */
+  function loops(status = 200) {
+    const events: [string, string][] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const { eventName, userId, ...rest } = JSON.parse(init!.body as string) as Record<string, string>
+      expect(rest).toEqual({})
+      events.push([eventName, userId])
+      return Response.json({}, { status })
+    })
+    return events
+  }
+
+  beforeEach(() => {
+    testEnv.LOOPS_API_KEY = 'key'
+    sqlite.exec(`INSERT INTO profile (user_id, display_name, use_case, product_updates) VALUES ('u1', 'Dana', 'creator', 1), ('u2', 'Eli', 'creator', 1)`)
+  })
+  afterEach(() => {
+    delete testEnv.LOOPS_API_KEY
+    vi.restoreAllMocks()
+  })
+
+  it('tells Loops once a week about someone who used calls last week, however often it runs', async () => {
+    used('u1', LAST_WEEK, 3)
+    const events = loops()
+    await Promise.all([reportFreeCallsReset(MONDAY), reportFreeCallsReset(MONDAY)])
+    await reportFreeCallsReset(TUESDAY)
+    expect(events).toEqual([['free_calls_reset', 'u1']])
+    used('u1', THIS_WEEK, 1)
+    await reportFreeCallsReset(new Date(MONDAY.getTime() + 7 * DAY_MS))
+    expect(events).toHaveLength(2)
+  })
+
+  it('leaves out who used none last week, opted out, or has already spent this week’s', async () => {
+    used('u1', LAST_WEEK - 7 * DAY_MS, 3)
+    used('u2', LAST_WEEK, 3)
+    sqlite.exec(`UPDATE profile SET product_updates = 0 WHERE user_id = 'u2'`)
+    const events = loops()
+    await reportFreeCallsReset(MONDAY)
+    used('u1', LAST_WEEK, 3)
+    used('u1', THIS_WEEK, FREE_WEEKLY_MCP_LIMIT)
+    await reportFreeCallsReset(MONDAY)
+    expect(events).toEqual([])
+  })
+
+  it('leaves out who moved to a plan with every brand, and tells who has a brand without one', async () => {
+    used('u1', LAST_WEEK, 3)
+    plan('b1')
+    plan('b2')
+    const events = loops()
+    await reportFreeCallsReset(MONDAY)
+    expect(events).toEqual([])
+    sqlite.exec(`UPDATE agent_call_subscription SET status = 'past_due' WHERE brand_id = 'b2'`)
+    await reportFreeCallsReset(MONDAY)
+    expect(events).toEqual([['free_calls_reset', 'u1']])
+  })
+
+  it('tries everyone when Loops fails, fails the run, and does not send again', async () => {
+    used('u1', LAST_WEEK, 3)
+    used('u2', LAST_WEEK, 3)
+    const events = loops(500)
+    await expect(reportFreeCallsReset(MONDAY)).rejects.toThrow('Loops event free_calls_reset failed for 2 of 2')
+    await reportFreeCallsReset(TUESDAY)
+    expect(events).toHaveLength(2)
+  })
+
+  it('does nothing without a Loops key or with billing off', async () => {
+    used('u1', LAST_WEEK, 3)
+    const events = loops()
+    testEnv.BILLING_ENABLED = 'false'
+    await reportFreeCallsReset(MONDAY)
+    testEnv.BILLING_ENABLED = 'true'
+    delete testEnv.LOOPS_API_KEY
+    await reportFreeCallsReset(MONDAY)
+    expect(events).toEqual([])
+    expect(sqlite.prepare('SELECT * FROM billing_analytics_event').all()).toEqual([])
   })
 })
 

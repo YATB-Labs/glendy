@@ -3,7 +3,7 @@ import { refundAbandonedImages } from '#/server/library/generate-image'
 import { pruneMediaUploads } from '#/server/library/media-upload'
 import { reportUnconnected } from '#/server/loops'
 import { pruneExpiredOAuthRows } from '#/server/mcp/oauth'
-import { pruneOldFreeCallUsage } from '#/server/billing/agent-calls'
+import { pruneOldFreeCallUsage, reportFreeCallsReset } from '#/server/billing/agent-calls'
 import { pruneVideoUploads } from '#/server/publish/agent-upload'
 import { dispatchDuePosts } from '#/server/publish/schedule'
 import { recoverReplies } from '#/server/replies/recover'
@@ -24,7 +24,8 @@ export const CRON_JOBS: Record<string, ((now: Date) => Promise<unknown>)[]> = {
   // Midnight UTC: the public metrics, over the day that just ended, and the YouTube data glendy may no longer keep.
   '0 0 * * *': [refreshOpenMetrics, pruneYoutubeData],
   // 15 UTC on weekdays: 10 AM EST (11 AM EDT). Loops emails these people at once, so this is when the email arrives.
-  '0 15 * * mon-fri': [reportUnconnected],
+  // One after the other, because Loops takes 10 requests a second.
+  '0 15 * * mon-fri': [(now) => reportUnconnected(now).finally(() => reportFreeCallsReset(now))],
 }
 
 export async function runScheduled(cron: string, now = new Date()) {
