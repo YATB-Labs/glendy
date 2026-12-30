@@ -32,7 +32,7 @@ const must = <R extends { ok: boolean }>(result: R) => {
 
 /** Claude's answer to Priya, who asked in `q`. It waits. */
 const draft = async (body = 'Six seconds now.', more: object = {}) => must(await createVideoCommentReply(claude, { commentId: 'q', body, forGuests: true, ...more })).commentId
-const send = (replies: { commentId: string; body?: string; lastCommentId?: string }[], more: object = {}, actor: Parameters<typeof sendVideoReplies>[0] = dana) =>
+const send = (replies: { commentId: string; body?: string; lastCommentId?: string; resolve?: boolean }[], more: object = {}, actor: Parameters<typeof sendVideoReplies>[0] = dana) =>
   sendVideoReplies(actor, sendVideoRepliesInput.parse({ videoId: 'v1', replies: replies.map((reply) => ({ body: 'Six seconds now.', lastCommentId: 'q', ...reply })), ...more }))
 const thread = async () => must(await listVideoComments(dana, { videoId: 'v1', status: 'all' })).comments.find((found) => found.id === 'q')!
 /** What Priya reads on the page behind the link. */
@@ -101,7 +101,7 @@ describe("an agent's reply for guests", () => {
   it('stops when someone wrote in the thread since the approver looked', async () => {
     const id = await draft()
     sql(`INSERT INTO video_comment (id, draft_id, parent_id, author_user_id, from_guest, team_only, body, created_at) VALUES ('q2', 'd1', 'q', 'priya', 1, 0, 'Never mind.', ${Date.now() + 1})`)
-    expect(await send([{ commentId: id }], { resolve: true })).toEqual({ ok: false, error: 'thread_changed', commentIds: [id] })
+    expect(await send([{ commentId: id, resolve: true }])).toEqual({ ok: false, error: 'thread_changed', commentIds: [id] })
     expect(await thread()).toMatchObject({ resolvedAt: null })
     must(await send([{ commentId: id, lastCommentId: 'q2' }]))
   })
@@ -117,7 +117,7 @@ describe("an agent's reply for guests", () => {
     vi.spyOn(Date, 'now').mockReturnValue(NOW)
     const batch = harness.current.db.batch.bind(harness.current.db)
     vi.spyOn(harness.current.db, 'batch').mockImplementationOnce((queries) => (sql(statement), batch(queries)))
-    expect(await send(ids.map((commentId) => ({ commentId })), { resolve: true })).toEqual({ ok: false, error: 'thread_changed', commentIds: ids })
+    expect(await send(ids.map((commentId) => ({ commentId, resolve: true })))).toEqual({ ok: false, error: 'thread_changed', commentIds: ids })
     expect(await thread()).toMatchObject({ resolvedAt: null })
     expect((await thread()).replies.find((reply) => reply.id === ids[0])).toMatchObject({ unsent: true, teamOnly: true, body: 'One' })
   })
@@ -125,13 +125,21 @@ describe("an agent's reply for guests", () => {
   it('sends several in their order, also in one thread, and resolves only when asked, keeping the time of one resolved before', async () => {
     const ids = [await draft('One'), await draft('Two')]
     sql(`UPDATE video_comment SET resolved_at = 5 WHERE id = 'q'`)
-    must(await send([{ commentId: ids[1], body: 'Two' }, { commentId: ids[0], body: 'One' }], { resolve: true }))
+    must(await send([{ commentId: ids[1], body: 'Two', resolve: true }, { commentId: ids[0], body: 'One' }]))
     expect(await forGuest()).toEqual([['Dana', 'Two'], ['Dana', 'One']])
     expect((await thread()).resolvedAt).toEqual(new Date(5))
     sql(`UPDATE video_comment SET resolved_at = NULL`)
     const last = ids[0]
-    must(await send([{ commentId: await draft('Three'), body: 'Three', lastCommentId: last }], { resolve: true }))
+    must(await send([{ commentId: await draft('Three'), body: 'Three', lastCommentId: last, resolve: true }]))
     expect((await thread()).resolvedAt).toBeInstanceOf(Date)
+  })
+
+  it('resolves only the threads whose reply asks for it', async () => {
+    sql(`INSERT INTO video_comment (id, draft_id, author_user_id, from_guest, team_only, body) VALUES ('other', 'd1', 'priya', 1, 0, 'And the logo?')`)
+    const onLogo = await draft('Bigger now.', { commentId: 'other' })
+    must(await send([{ commentId: await draft(), resolve: true }, { commentId: onLogo, body: 'Bigger now.', lastCommentId: 'other' }]))
+    const { comments } = must(await listVideoComments(dana, { videoId: 'v1', status: 'open' }))
+    expect(comments.map((comment) => comment.id).sort()).toEqual(['inside', 'other'])
   })
 
   it('sends none when one can’t go', async () => {

@@ -30,5 +30,6 @@ export const Route = createFileRoute('/_app/videos/$videoId')({
 function VideoPage() {
   const { video, assets, drafts, comments, thumbnails, shared, accessRequestCount, sharing, now } = Route.useLoaderData()
   const { v, tab } = Route.useSearch()
-  return <VideoDetail video={video} assets={assets} drafts={drafts} comments={comments} thumbnails={thumbnails} version={v} tab={tab} now={now} shared={shared} requestCount={accessRequestCount} sharing={sharing} />
+  // By video, so that nothing of one, such as a reply that failed to send, stays on the next.
+  return <VideoDetail key={video.id} video={video} assets={assets} drafts={drafts} comments={comments} thumbnails={thumbnails} version={v} tab={tab} now={now} shared={shared} requestCount={accessRequestCount} sharing={sharing} />
 }

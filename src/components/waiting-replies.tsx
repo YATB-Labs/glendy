@@ -1,12 +1,14 @@
 // The replies an agent wrote for guests, on the video's page: how many wait, the window to read, change and send them, and
 // the moments after Send in which Undo still stops them.
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useBlocker } from '@tanstack/react-router'
+import { useEffect, useId, useRef, useState } from 'react'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { buttonClass, CHECKBOX, TEXTAREA } from '#/components/ui'
 import { Attachments, Moment, Words, type MomentIn } from '#/components/video-comments'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
+import { MAX_REPLIES_SENT } from '#/lib/videos'
 import type { VideoCommentThread } from '#/server/videos/comments'
 import { editVideoReplyFn, sendVideoRepliesFn } from '#/server/videos/functions'
 
@@ -25,85 +27,114 @@ const UNDO_MS = 6000
 
 const REFUSED = {
   not_found: 'videos.replyGone',
-  already_sent: 'videos.replyAlreadySent',
+  already_sent: 'videos.repliesAlreadySent',
   thread_changed: 'videos.replyThreadChanged',
   version_not_ready: 'videos.replyVersionNotReady',
   not_shared: 'videos.replyNotShared',
 } as const satisfies Record<Extract<Awaited<ReturnType<typeof sendVideoRepliesFn>>, { ok: false }>['error'], PlainKey>
 
-type Queued = { videoId: string; replies: { commentId: string; body: string; lastCommentId: string }[]; resolve: boolean }
+type Queued = { commentId: string; body: string; lastCommentId: string; resolve?: boolean }[]
 
 export function useWaitingReplies(videoId: string, onChange: () => Promise<void>) {
   /** What the creator changed and the server doesn't have yet. It stays when a save or a send fails. */
-  const [words, setWords] = useState<Record<string, string>>({})
-  const [queued, setQueued] = useState<Queued | null>(null)
+  const [words, setWords] = useState<Record<string, string | undefined>>({})
+  const [queued, setQueued] = useState<Queued>([])
   const [leaving, setLeaving] = useState<string[]>([])
   const [error, setError] = useState<PlainKey | null>(null)
-  const queue = useRef<Queued | null>(null)
+  const [writing, setWriting] = useState(0)
+  const queue = useRef<Queued>([])
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const writes = useRef(Promise.resolve())
+  const failures = useRef(0)
 
-  function hold(next: Queued | null) {
+  function hold(next: Queued) {
     clearTimeout(timer.current)
     queue.current = next
     setQueued(next)
-    if (next) timer.current = setTimeout(() => void flush(), UNDO_MS)
+    if (next.length > 0) timer.current = setTimeout(() => void flush(), UNDO_MS)
   }
 
-  async function flush() {
+  function fail(key: PlainKey) {
+    failures.current++
+    setError((before) => before ?? key)
+  }
+
+  /** One after the other, so that an older save never lands on top of a newer one. */
+  function inOrder(write: () => Promise<void>) {
+    setWriting((count) => count + 1)
+    writes.current = writes.current.then(write, write).finally(() => setWriting((count) => count - 1))
+    return writes.current
+  }
+
+  // An untouched one may have newer words on the server, from a teammate or another tab.
+  const changedOf = (replies: { commentId: string; body: string }[]) => replies.filter(({ commentId }) => words[commentId] !== undefined)
+
+  function flush() {
     const batch = queue.current
-    if (!batch) return
-    hold(null)
-    const ids = batch.replies.map((reply) => reply.commentId)
+    if (batch.length === 0) return writes.current
+    hold([])
+    const ids = batch.map((reply) => reply.commentId)
+    const changed = changedOf(batch)
     setLeaving((others) => [...others, ...ids])
-    const result = await sendVideoRepliesFn({ data: batch }).catch(() => null)
-    if (!result?.ok) {
-      setError(result ? REFUSED[result.error] : 'videos.repliesNotSent')
-      await save(batch.replies)
-    }
-    // Reloading with no connection would replace the page with an error.
-    if (result) await onChange()
-    setLeaving((others) => others.filter((id) => !ids.includes(id)))
+    return inOrder(async () => {
+      const result = await sendVideoRepliesFn({ data: { videoId, replies: batch } }).catch(() => null)
+      if (!result?.ok) {
+        fail(result ? REFUSED[result.error] : 'videos.repliesNotSent')
+        await write(changed)
+      }
+      // Reloading with no connection would replace the page with an error.
+      if (result) await onChange()
+      setLeaving((others) => others.filter((id) => !ids.includes(id)))
+    })
+  }
+
+  async function write(changed: { commentId: string; body: string }[]) {
+    if (changed.length === 0) return
+    const saved = await Promise.all(changed.map(({ commentId, body }) => editVideoReplyFn({ data: { commentId, body } }).catch(() => null)))
+    if (saved.includes(null)) return fail('videos.repliesNotSaved')
+    await onChange()
+    setWords((all) => Object.fromEntries(Object.entries(all).filter(([id, text]) => !changed.some(({ commentId, body }) => commentId === id && body === text?.trim()))))
   }
 
   /** Keeps changed words with the replies that wait. */
-  async function save(changed: { commentId: string; body: string }[]) {
-    if (changed.length === 0) return
-    const saved = await Promise.all(changed.map(({ commentId, body }) => editVideoReplyFn({ data: { commentId, body } }).catch(() => null)))
-    if (saved.includes(null)) return setError((before) => before ?? 'videos.repliesNotSaved')
-    await onChange()
-    setWords((all) => Object.fromEntries(Object.entries(all).filter(([id, text]) => !changed.some(({ commentId, body }) => commentId === id && body === text.trim()))))
+  function save(replies: { commentId: string; body: string }[]) {
+    const changed = changedOf(replies)
+    if (changed.length > 0) void inOrder(() => write(changed))
   }
 
-  const unsafeToLeave = queued !== null || leaving.length > 0
-  const leave = useEffectEvent(() => void flush())
-  // Going to another page of the app sends what waits here.
-  useEffect(() => () => leave(), [videoId])
-  useEffect(() => {
-    if (!unsafeToLeave) return
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', ask)
-    return () => window.removeEventListener('beforeunload', ask)
-  }, [unsafeToLeave])
+  const pending = queued.length > 0 || writing > 0
+  useBlocker({
+    disabled: !pending,
+    // Another page of the app waits for what is on its way, which goes at once. When that fails, this page stays to say so.
+    shouldBlockFn: async ({ current, next }) => {
+      if (current.pathname === next.pathname) return false
+      const before = failures.current
+      await flush()
+      return failures.current > before
+    },
+    enableBeforeUnload: true,
+  })
 
   return {
-    queued: queued?.replies.length ?? 0,
+    queued: queued.length,
     leaving: leaving.length,
     error,
     dismiss: () => setError(null),
-    isLeaving: (id: string) => leaving.includes(id) || (queued?.replies.some((reply) => reply.commentId === id) ?? false),
+    isLeaving: (id: string) => leaving.includes(id) || queued.some((reply) => reply.commentId === id),
     wordsOf: ({ id, body }: Reply) => words[id] ?? body,
-    setWords: (id: string, text: string) => setWords((all) => ({ ...all, [id]: text })),
+    /** Without `text`, those the server has. */
+    setWords: (id: string, text?: string) => setWords((all) => ({ ...all, [id]: text })),
     save,
-    send(replies: Queued['replies'], resolve = false) {
+    send(replies: Queued) {
       setError(null)
-      // Together with those that can still be undone, so that two in one thread don't get in each other's way.
-      if (queue.current && queue.current.resolve !== resolve) void flush()
-      hold({ videoId, replies: [...(queue.current?.replies ?? []), ...replies], resolve })
+      if (queue.current.length + replies.length > MAX_REPLIES_SENT) void flush()
+      // Together with those that can still be undone, so that Undo stops all, and two in one thread don't get in each other's way.
+      hold([...queue.current, ...replies])
     },
     undo() {
-      const undone = queue.current?.replies ?? []
-      hold(null)
-      void save(undone.filter(({ commentId }) => commentId in words))
+      const undone = queue.current
+      hold([])
+      save(undone)
     },
   }
 }
@@ -134,10 +165,10 @@ export function ReviewReplies({ waiting, replies, shown, onClose }: { waiting: W
   const bodyOf = ({ reply }: Waiting) => replies.wordsOf(reply).trim()
 
   function close(sent: Waiting[]) {
-    if (sent.length > 0) replies.send(sent.map((one) => ({ commentId: one.reply.id, body: bodyOf(one), lastCommentId: one.lastCommentId })), resolve)
+    if (sent.length > 0) replies.send(sent.map((one) => ({ commentId: one.reply.id, body: bodyOf(one), lastCommentId: one.lastCommentId, resolve })))
     // Nothing to keep of one that was emptied.
-    for (const one of waiting) if (bodyOf(one) === '') replies.setWords(one.reply.id, one.reply.body)
-    void replies.save(waiting.filter((one) => !sent.includes(one) && bodyOf(one) !== '' && bodyOf(one) !== one.reply.body).map((one) => ({ commentId: one.reply.id, body: bodyOf(one) })))
+    for (const one of waiting) if (bodyOf(one) === '') replies.setWords(one.reply.id)
+    replies.save(waiting.filter((one) => !sent.includes(one) && bodyOf(one) !== '').map((one) => ({ commentId: one.reply.id, body: bodyOf(one) })))
     onClose()
   }
 
@@ -223,6 +254,9 @@ export function ReplyProof({ reply, shown, onShow, onOpenFile = () => {} }: { re
 export function RepliesToast({ replies: { queued, leaving, error, undo, dismiss } }: { replies: WaitingReplies }) {
   const { t } = useI18n()
   const count = queued || leaving
+  const undoButton = useRef<HTMLButtonElement>(null)
+  // The button that sent them is gone, and with the keyboard Undo would be too far away to reach in time.
+  useEffect(() => undoButton.current?.focus(), [queued])
   if (count === 0 && !error) return null
   const button = 'h-9 cursor-pointer rounded-full px-3 font-semibold text-brand-100 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-brand-500'
   return (
@@ -230,7 +264,7 @@ export function RepliesToast({ replies: { queued, leaving, error, undo, dismiss 
       <p role={count > 0 ? 'status' : 'alert'} className="pointer-events-auto flex min-h-12 items-center gap-3 rounded-3xl bg-zinc-900 py-1.5 ps-4 pe-1.5 text-sm text-white shadow-soft">
         <span className="pe-2.5">{count > 0 ? t('videos.sendingReplies', { count }) : t(error!)}</span>
         {queued > 0 && (
-          <button type="button" onClick={undo} className={button}>
+          <button ref={undoButton} type="button" onClick={undo} className={button}>
             {t('videos.undo')}
           </button>
         )}

@@ -21,7 +21,7 @@ import { editVideoPrompt } from '#/lib/agent-handoff'
 import { rowStep } from '#/lib/direction'
 import { fileKind } from '#/lib/file-kind'
 import { ago, clock, fileSize } from '#/lib/format'
-import { videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
+import { MAX_REPLIES_SENT, videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
 import { deleteAssetFn } from '#/server/videos/functions'
 import type { VideoCommentThread } from '#/server/videos/comments'
 import type { VideoSharing } from '#/server/videos/share'
@@ -175,7 +175,7 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
               {/* Kept while another tab shows: a comment being written or sent goes on. */}
               {shown && (
                 <div hidden={tab !== 'comments'} className="space-y-3">
-                  <RepliesReady count={waiting.length} onReview={() => setReviewing(waiting.map(({ reply }) => reply.id))} />
+                  <RepliesReady count={waiting.length} onReview={() => setReviewing(waiting.slice(0, MAX_REPLIES_SENT).map(({ reply }) => reply.id))} />
                   <CommentForm key={`${shown.id} ${shown.status}`} draft={shown} player={player} shared={shared} onSaved={refresh} />
                   <AddressWithAi videoId={video.id} threads={comments} review={review} />
                   <VideoComments key={shown.id} threads={threads} earlier={earlier} shown={shown} shared={shared} replies={review ? null : replies} onEdit={(id) => setReviewing([id])} onShow={show} onOpenFile={() => player.current?.pause()} now={now} onChange={refresh} />
