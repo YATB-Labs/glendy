@@ -1,4 +1,4 @@
-// The API keys section of the MCP page: the user's keys, making one (its secret shows once), and revoking one.
+// The API keys section of the MCP page: the user's keys and, for an owner or admin, the team's, making one (its secret shows once), and revoking one.
 import { Link, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useId, useState, type FormEvent } from 'react'
@@ -59,7 +59,7 @@ function KeyRow({ apiKey, onRevoke }: { apiKey: ApiKeyView; onRevoke: () => void
           <bdi>{apiKey.name}</bdi> <code dir="ltr" className="ms-1 text-xs font-normal text-zinc-500">{`${apiKey.prefix}…`}</code>
         </p>
         <p className="text-xs text-zinc-500">
-          <bdi>{apiKey.brandName}</bdi> · {list(apiKey.scopes.map((scope) => t(SCOPE[scope][0])))} · {t('api.created', { date: day.format(apiKey.createdAt) })} ·{' '}
+          <bdi>{apiKey.brandName}</bdi> · {list(apiKey.scopes.map((scope) => t(SCOPE[scope][0])))} · {apiKey.you ? t('api.created', { date: day.format(apiKey.createdAt) }) : t('api.createdBy', { name: apiKey.madeBy, date: day.format(apiKey.createdAt) })} ·{' '}
           {apiKey.lastUsedAt ? t('api.lastUsed', { date: day.format(apiKey.lastUsedAt) }) : t('api.neverUsed')}
         </p>
       </div>

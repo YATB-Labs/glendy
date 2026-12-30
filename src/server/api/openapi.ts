@@ -176,6 +176,7 @@ export function apiReference() {
     const { path, fields, required, inBody } = routeInput(route)
     return {
       id: route.tool,
+      limited: isLimited(route),
       tag: route.tag,
       method: route.method,
       path: route.path,
@@ -191,7 +192,10 @@ export function apiReference() {
   return {
     baseUrl: env.BETTER_AUTH_URL ? new URL(API_BASE, env.BETTER_AUTH_URL).href : API_BASE,
     metered: billingEnabled(),
-    groups: [...new Set(endpoints.map(({ tag }) => tag))].map((tag) => ({ tag, endpoints: endpoints.filter((endpoint) => endpoint.tag === tag) })),
+    groups: [...new Set(endpoints.map(({ tag }) => tag))].map((tag) => {
+      const own = endpoints.filter((endpoint) => endpoint.tag === tag)
+      return { tag, limited: own.every(({ limited }) => limited), endpoints: own }
+    }),
     errors: [...new Set(Object.values(ERROR_STATUS))].sort((a, b) => a - b).map((status) => ({ status, codes: Object.keys(ERROR_STATUS).filter((code) => ERROR_STATUS[code] === status) })),
   }
 }

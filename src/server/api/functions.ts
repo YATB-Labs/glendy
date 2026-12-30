@@ -5,7 +5,7 @@ import { webActor } from '#/server/session'
 import { createApiKey, createApiKeyInput, listApiKeys, revokeApiKey, revokeApiKeyInput } from './keys'
 import { apiReference } from './openapi'
 
-/** The user's keys, and the team that a new one would be for. */
+/** The keys the user sees, and the team that a new one would be for. */
 export const fetchApiKeys = createServerFn({ method: 'GET' }).handler(async () => {
   const who = await webActor()
   const [{ keys }, team] = await Promise.all([listApiKeys(who), ownedBrand(who)])

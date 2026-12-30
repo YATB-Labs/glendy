@@ -11,9 +11,9 @@ it saves screenshots, a video of each browser, the OpenAPI spec, and `curl.md`: 
 - **`Idempotency-Key`:** a `POST` sent again gets the same bytes with `Idempotency-Replayed: true`, and D1 still has one row. The same key with another body gets 422.
 - **Errors:** 400, 401, 403, 404, 422 and 429, each as `application/problem+json`. The cookies of a signed-in browser get 401.
 - **No YouTube:** the team has a YouTube channel, a video, a sync and a post that goes to YouTube and Instagram. No list has any of them, and the post and the video get 404 by id.
-- **Roles and scopes:** a member's key with every scope gets 403 for billing and invites. A key with only `read` gets 403 for a write.
-- **Docs:** the spec needs no key, and `/docs/api` has each of its endpoints. Nothing scrolls sideways on a phone, or in Arabic.
-- **Revoke:** the next request gets 401, and `api_key_event` has the key's creation, its write and its end.
+- **Roles and scopes:** a member's key with every scope gets 403 for billing and invites. Once its owner is an admin, it reads billing. A key with only `read` gets 403 for a write.
+- **Docs:** the spec needs no key, and `/docs/api` has each of its endpoints. Those behind a feature flag have a "Limited access" label, and answer 403 `feature_not_enabled` without the flag. Nothing scrolls sideways on a phone, or in Arabic.
+- **Revoke:** an owner or admin sees and revokes the team's keys, and a member only their own. The next request gets 401, and `api_key_event` has the key's creation, its write and its end.
 
 `src/server/api/routes.test.ts` guards parity: every MCP tool has one route, or a reason in `NOT_IN_API`. `http.test.ts` calls every list route and every YouTube path.
 

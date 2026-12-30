@@ -52,7 +52,7 @@ const LINK = 'font-medium text-brand-600 underline underline-offset-2 hover:text
 
 function ApiDocs() {
   const { baseUrl, metered, groups, errors } = Route.useLoaderData()
-  const { t, rich } = useI18n()
+  const { t, rich, lang } = useI18n()
   return (
     <div className="flex min-h-dvh flex-col bg-white text-zinc-900">
       <header className="border-b border-zinc-100">
@@ -124,9 +124,13 @@ function ApiDocs() {
           <Section id="endpoints" title={t('api.endpointsTitle')}>
             <p>{t('api.endpointsYoutube')}</p>
             <div lang="en" className="space-y-10 pt-4">
-              {groups.map(({ tag, endpoints }) => (
+              {groups.map(({ tag, limited, endpoints }) => (
                 <section key={tag} id={slug(tag)} className="scroll-mt-6">
-                  <h3 className="text-lg font-semibold text-zinc-900">{tag}</h3>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h3 className="text-lg font-semibold text-zinc-900">{tag}</h3>
+                    {limited && <span lang={lang} className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">{t('api.limited')}</span>}
+                  </div>
+                  {limited && <p lang={lang} className="mt-1 text-sm">{rich('api.limitedBody', { code: <Code>{'feature_not_enabled'}</Code> })}</p>}
                   <div className="mt-3 divide-y divide-zinc-100 rounded-2xl border border-zinc-200">
                     {endpoints.map((endpoint) => <Endpoint key={endpoint.id} endpoint={endpoint} />)}
                   </div>
