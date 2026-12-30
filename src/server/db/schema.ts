@@ -321,6 +321,19 @@ export const profile = sqliteTable('profile', {
   ...timestamps,
 })
 
+// What a user has done in onboarding that no other row shows. Apart from `profile`, whose row means About you is saved.
+export const onboardingProgress = sqliteTable('onboarding_progress', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  // The id of the welcome story screen they last saw (WELCOME_SCREENS). It may name a screen that is gone since.
+  welcomeScreen: text('welcome_screen'),
+  welcomeCompletedAt: integer('welcome_completed_at', { mode: 'timestamp_ms' }),
+  // When they left the connect step by Continue or Skip for now.
+  connectPassedAt: integer('connect_passed_at', { mode: 'timestamp_ms' }),
+  ...timestamps,
+})
+
 // What Glendy makes content for. Owns its social connections. `owner_user_id` is who created it and grants nothing: who may
 // use a brand is brand_member. A trigger adds the creator there as an owner.
 export const brand = sqliteTable(

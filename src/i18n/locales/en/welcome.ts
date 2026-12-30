@@ -3,7 +3,6 @@ import { siteConfig } from '#/lib/site'
 // The story a new user sees before onboarding, and the sample interface its scenes draw.
 export default {
   pageTitle: 'Welcome',
-  skip: 'Skip',
   screenOf: 'Screen {screen} of {total}',
   getStarted: 'Get started',
 

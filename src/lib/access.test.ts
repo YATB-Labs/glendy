@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveStep, onboardingEntry, onboardingStepRedirect, redirectFor, type Area, type ViewerStatus } from './access'
+import { deriveStep, onboardingStepRedirect, redirectFor, resumePage, type Area, type OnboardingMilestones, type ViewerStatus } from './access'
 
 describe('redirectFor', () => {
   const cases: Array<[ViewerStatus, Area, string | null]> = [
@@ -29,13 +29,19 @@ describe('deriveStep', () => {
   })
 })
 
-describe('onboardingEntry', () => {
+describe('resumePage', () => {
+  const none: OnboardingMilestones = { welcome: false, you: false, brand: false, connect: false, agent: false }
+
   it.each([
-    ['you', 'welcome'],
-    ['brand', 'brand'],
-    ['agent', 'connect'],
-  ] as const)('a user on %s enters at %s', (step, entry) => {
-    expect(onboardingEntry(step)).toBe(entry)
+    [[], 'welcome'],
+    [['welcome'], 'you'],
+    [['welcome', 'you'], 'brand'],
+    [['welcome', 'you', 'brand'], 'connect'],
+    [['welcome', 'you', 'brand', 'agent'], 'connect'],
+    [['welcome', 'you', 'brand', 'connect'], 'agent'],
+    [['welcome', 'you', 'brand', 'connect', 'agent'], 'start'],
+  ] as const)('with %j finished -> %s', (finished, page) => {
+    expect(resumePage({ ...none, ...Object.fromEntries(finished.map((m) => [m, true])) })).toBe(page)
   })
 })
 

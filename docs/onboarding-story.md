@@ -1,13 +1,15 @@
 # The welcome story
 
-A new user sees this story once the account exists and before onboarding's first step, About you. It shows what Glendy does and how each feature is used. It asks for nothing and saves nothing.
+A new user sees this story once the account exists and before onboarding's first step, About you. It shows what Glendy does and how each feature is used. It asks for nothing, and every new user goes through it: there is no Skip.
 
 ## Where it sits
 
 - The story is the route `/onboarding/welcome` (`src/routes/onboarding_.welcome.tsx`). The route is outside the `/onboarding` layout so that it can fill the screen.
-- `/onboarding` sends a user to the story until About you is saved (`onboardingEntry` in `src/lib/access.ts`). After that, it sends them to the step they are on. A user who has finished onboarding is redirected to `/posts` and never sees the story.
-- Skip and the last screen's button both go to `/onboarding/you`. A user can also open `/onboarding/you` directly.
-- The app does not store that the story was seen. PostHog gets each screen viewed and how the story ended ([onboarding-funnel.md](onboarding-funnel.md)). A user who reloads `/onboarding` before saving About you sees it again.
+- `/onboarding` sends a user to the story until they finish it, and then to the first thing they have not finished (`resumePage` in `src/lib/access.ts`). About you and the later steps send them back to the story until then. A user who has finished onboarding is redirected to `/posts` and never sees the story.
+- The last screen's button finishes the story and goes on to About you. Nothing holds a screen back, so a user can press Continue as fast as they like.
+- The app saves the screen a user last saw and when they finished the story (`onboarding_progress`, written by `src/server/onboarding-progress.ts`). They come back to that screen after a reload, a new login or on another device. PostHog gets each screen viewed and the finish ([onboarding-funnel.md](onboarding-funnel.md)).
+- Whoever has saved About you is past the story, finished or not. That covers people who signed up before it was required, and teammates who joined by an invite.
+- If you remove a screen, a user who was on it starts the story over.
 
 ## Screens
 
@@ -26,9 +28,9 @@ Each screen has a headline, a scene, and a Continue button. Screen 2 also has a 
 
 ## How the scenes work
 
-- `src/components/welcome-story.tsx` is the shell: progress bars, Back, Skip, the headline, the stage and Continue. The Left and Right arrow keys also move between screens.
-- Under 1024px wide (Tailwind's `lg`), the shell is one column, like a phone app's first run: Back, the progress bars and Skip on top, then the headline, the scene, and a full-width Continue.
-- From 1024px, the shell is two panels. The left panel holds the logo and Skip on top, then the progress bars, the headline, and Continue with Back beside it. This block has a fixed height, so Continue does not move between screens. The right panel is a tinted surface that holds the scene.
+- `src/components/welcome-story.tsx` is the shell: progress bars, Back, the headline, the stage and Continue. The Left and Right arrow keys also move between screens.
+- Under 1024px wide (Tailwind's `lg`), the shell is one column, like a phone app's first run: Back and the progress bars on top, then the headline, the scene, and a full-width Continue.
+- From 1024px, the shell is two panels. The left panel holds the logo on top, then the progress bars, the headline, and Continue with Back beside it. This block has a fixed height, so Continue does not move between screens. The right panel is a tinted surface that holds the scene.
 - `src/components/welcome-scenes.tsx` holds the phone scenes and the parts both layouts share: the beats, the composer, the Create from scratch dialog and the look shelves. `src/components/welcome-scenes-desktop.tsx` holds the desktop scenes. `src/components/welcome-agent.tsx` holds the agent scene's chat and browser, which both layouts place.
 - A scene moves through a few timed beats, then holds the last one. It never blocks Continue. Both layouts of a scene use the same beats.
 - A scene is a picture that ignores the pointer, except one marked `live` in `WELCOME_SCREENS`. The first is: its phone is `PhoneCarousel` from `src/components/carousel-editor/feed-preview.tsx`, with a trackpad, touch, its dots, the arrow keys while it has focus and, on a desktop, the buttons beside it.

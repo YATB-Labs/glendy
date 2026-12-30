@@ -18,7 +18,7 @@ import { verifyUploadsPage } from './verify-uploads.ts'
 import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
-import { ACCOUNT, type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, finishWithAgent, hydrated, logOutFromMenu, ok, r2Keys, r2Object, section, shot, shots, signInAgent, skipWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
+import { ACCOUNT, type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, finishWithAgent, hydrated, logOutFromMenu, ok, r2Keys, r2Object, section, shot, shots, signInAgent, finishWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_LOOPS_KEY, FAKE_LOOPS_PORT, startFakeLoops } from './fake-loops.ts'
@@ -364,12 +364,35 @@ async function main() {
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('heading', { name: 'Made to pair with your existing AI subscription' }).waitFor()
     ok('the story opens on the promise, and Continue moves to the next screen')
+    expectEqual('the story has no Skip', await page.getByRole('button', { name: 'Skip' }).count(), 0)
+    const savedScreen = () => d1Rows(`select p.welcome_screen as screen from onboarding_progress p join user u on u.id = p.user_id where u.email = '${user.email}'`)[0]?.screen
+    const onScreen = (n: number) => page.getByText(`Screen ${n} of 8`).waitFor({ state: 'attached' })
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await onScreen(4)
+    // Screen 3 was saved on the way here too, so wait for this one before going back.
+    await until('screen 4 to be saved', () => (savedScreen() === 'carousel' ? true : null))
+    await page.keyboard.press('ArrowLeft')
+    await onScreen(3)
+    await until('the story screen to be saved', () => (savedScreen() === 'posts' ? true : null))
+    await page.reload()
+    await onScreen(3)
+    await shots(page, 'onboarding-welcome-resumed')
+    ok('a reload stays on the story screen last seen, after going back too')
+    const phone = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 390, height: 844 } })
+    const second = await phone.newPage()
+    await second.goto(`${BASE}/login`)
+    await second.getByText('Screen 3 of 8').waitFor({ state: 'attached' })
+    await phone.close()
+    ok('a second browser opens the story on that screen')
     expectEqual('unfinished user is sent from /posts to the welcome story', await landedOn(page, '/posts'), '/onboarding/welcome')
     expectEqual('unfinished user is sent from /login to the welcome story', await landedOn(page, '/login'), '/onboarding/welcome')
-    expectEqual('step 1 user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/you')
+    expectEqual('step 1 user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/welcome')
+    expectEqual('About you stays closed until the story is finished', await landedOn(page, '/onboarding/you'), '/onboarding/welcome')
     await page.goto(`${BASE}/onboarding`)
-    await skipWelcomeStory(page, BASE)
-    ok('Skip leaves the welcome story for About you')
+    await finishWelcomeStory(page, BASE)
+    ok('the last screen leaves the welcome story for About you')
+    expectEqual('a finished story is not shown again', await landedOn(page, '/onboarding'), '/onboarding/you')
 
     await hydrated(page, 'input[name=displayName]')
     await shots(page, 'onboarding-you')
@@ -753,7 +776,7 @@ async function main() {
       await page.getByText('Waiting for your agent to connect…').waitFor()
       await shots(page, 'onboarding-agent')
       expectEqual('the agent step holds Continue back until an agent connects', await proceed.isDisabled(), true)
-      expectEqual('no page of the app opens before that', await landedOn(page, '/posts'), '/onboarding/connect')
+      expectEqual('no page of the app opens before that, and the connect step is not shown again', await landedOn(page, '/posts'), '/onboarding/agent')
       expectEqual('the agent step stays open to come back to', await landedOn(page, '/onboarding/agent'), '/onboarding/agent')
       expectEqual('the first-session prompt waits for an agent', await landedOn(page, '/onboarding/start'), '/onboarding/agent')
       await page.goto(`${BASE}/onboarding/agent`)
@@ -775,7 +798,7 @@ async function main() {
       await page.getByRole('heading', { name: 'New to glendy?' }).waitFor()
       await page.getByText("I'm new to glendy.").waitFor()
       await shots(page, 'onboarding-start')
-      expectEqual('the app stays closed until Continue on the first-session prompt', await landedOn(page, '/posts'), '/onboarding/connect')
+      expectEqual('the app stays closed until Continue on the first-session prompt', await landedOn(page, '/posts'), '/onboarding/start')
       expectEqual('the first-session prompt opens once an agent is connected', await landedOn(page, '/onboarding/start'), '/onboarding/start')
       await hydrated(page, 'pre + div button')
       await proceed.click()
@@ -2558,7 +2581,7 @@ async function main() {
       await submitWhenTurnstileReady(page, 'Create account')
       await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, skipper, since))
       await page.getByRole('button', { name: 'Create account' }).click()
-      await skipWelcomeStory(page, BASE)
+      await finishWelcomeStory(page, BASE)
       await hydrated(page, 'input[name=displayName]')
       await page.getByLabel('Your name').fill('Skip Person')
       await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
@@ -2572,7 +2595,11 @@ async function main() {
       await page.getByRole('button', { name: 'Skip for now' }).waitFor()
       await hydrated(page, 'button')
       await shots(page, 'onboarding-connect-skip')
+      expectEqual('leaving the connect step open brings them back to it', await landedOn(page, '/mcp'), '/onboarding/connect')
+      await hydrated(page, 'button')
       await page.getByRole('button', { name: 'Skip for now' }).click()
+      await page.waitForURL(`${BASE}/onboarding/agent`)
+      expectEqual('a skipped connect step is not shown again', await landedOn(page, '/mcp'), '/onboarding/agent')
       await finishWithAgent(page, BASE, { recover: true })
       expectEqual('Continue after the agent is gone logs no_agent', serverLog.includes("reason: 'no_agent'"), true)
       await page.goto(`${BASE}/posts`)

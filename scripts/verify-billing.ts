@@ -53,7 +53,7 @@ import { gunzipSync } from 'node:zlib'
 import { chromium, type Browser, type FrameLocator, type Page } from 'playwright-core'
 import { FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } from '../src/lib/billing.ts'
 import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
-import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, skipWelcomeStory, sleep, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, finishWelcomeStory, sleep, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const SPENT = `${FREE_WEEKLY_MCP_LIMIT} / ${FREE_WEEKLY_MCP_LIMIT}`
@@ -233,7 +233,7 @@ async function signUp(page: Page) {
   await page.getByText('Check your email').waitFor()
   await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, user.email, since))
   await page.getByRole('button', { name: 'Create account' }).click()
-  await skipWelcomeStory(page, BASE)
+  await finishWelcomeStory(page, BASE)
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill(user.name)
   await page.getByRole('radio', { name: /Myself/ }).check()

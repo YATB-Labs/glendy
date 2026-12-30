@@ -6,7 +6,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { STARTER_STYLES } from '../src/server/styles/starter-catalog.ts'
 import { startFakeApify } from './fake-apify.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, submitWhenTurnstileReady, pickOption, until, skipWelcomeStory } from './verify-harness.ts'
+import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, r2Keys, r2Object, submitWhenTurnstileReady, pickOption, until, finishWelcomeStory } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 // Its own port and a fresh copy of the migrated, seeded state (starter slides included), on the fake .dev.vars.
@@ -229,7 +229,7 @@ async function signUp(page: Page) {
   await page.getByText('Check your email').waitFor()
   await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, user.email, since))
   await page.getByRole('button', { name: 'Create account' }).click()
-  await skipWelcomeStory(page, BASE)
+  await finishWelcomeStory(page, BASE)
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill(user.name)
   await page.getByRole('radio', { name: /Myself/ }).check()

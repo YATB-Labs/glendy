@@ -1,9 +1,18 @@
+import type { WelcomeScreenId } from './welcome-story'
+
 export const ONBOARDING_STEPS = ['you', 'brand', 'connect', 'agent'] as const
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
 
+/** What a user finishes in onboarding, in order: the welcome story, then the steps. */
+export const ONBOARDING_MILESTONES = ['welcome', ...ONBOARDING_STEPS] as const
+export type OnboardingMilestones = Record<(typeof ONBOARDING_MILESTONES)[number], boolean>
+/** `start` is the first-session prompt after the last step. */
+export type OnboardingPage = keyof OnboardingMilestones | 'start'
+
 export type Viewer =
   | { status: 'anonymous' }
-  | { status: 'needs-onboarding'; step: OnboardingStep; userId: string; email: string; name: string }
+  /** `step` is the furthest step they may open, `resume` the page they left off on, and `welcomeScreen` the story screen they last saw. */
+  | { status: 'needs-onboarding'; step: OnboardingStep; resume: OnboardingPage; welcomeScreen: WelcomeScreenId | null; userId: string; email: string; name: string }
   | { status: 'ready'; userId: string; email: string; displayName: string }
 
 export type ViewerStatus = Viewer['status']
@@ -35,11 +44,8 @@ export function deriveStep(saved: { hasProfile: boolean; hasBrand: boolean }): O
   return saved.hasBrand ? 'agent' : 'brand'
 }
 
-/** Where `/onboarding` sends a user: the welcome story until About you is saved, then the step they are on. With a brand saved, that is the connect step, so nobody misses it. */
-export function onboardingEntry(step: OnboardingStep): 'welcome' | OnboardingStep {
-  if (step === 'you') return 'welcome'
-  return step === 'agent' ? 'connect' : step
-}
+/** Where `/onboarding` sends a user: the first thing they have not finished. */
+export const resumePage = (done: OnboardingMilestones): OnboardingPage => ONBOARDING_MILESTONES.find((m) => !done[m]) ?? 'start'
 
 /** A user may go back to any earlier step, but not ahead of the step they are on. */
 export function onboardingStepRedirect(requested: OnboardingStep, current: OnboardingStep): OnboardingStep | null {

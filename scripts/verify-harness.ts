@@ -211,15 +211,17 @@ export async function logOutFromMenu(page: Page, base: string) {
   await page.waitForURL(`${base}/`)
 }
 
-/** A new user's first screen is the welcome story (docs/onboarding-story.md). Waits for it and skips it, onto About you. */
-export async function skipWelcomeStory(page: Page, base: string) {
+/** A new user's first screen is the welcome story (docs/onboarding-story.md). Waits for it and goes through the screens that are left, onto About you. */
+export async function finishWelcomeStory(page: Page, base: string) {
   await page.waitForURL(`${base}/onboarding/welcome`)
   await hydrated(page, 'main button')
-  await page.getByRole('button', { name: 'Skip' }).click()
+  const start = page.getByRole('button', { name: 'Get started' })
+  while (!(await start.isVisible())) await page.getByRole('button', { name: 'Continue' }).click()
+  await start.click()
   await page.waitForURL(`${base}/onboarding/you`)
 }
 
-/** Signs up a new user called `name` and finishes onboarding with an agent and no social account connected, ending on /mcp. `atWelcome` runs on the welcome story, before it is skipped. */
+/** Signs up a new user called `name` and finishes onboarding with an agent and no social account connected, ending on /mcp. `atWelcome` runs on the welcome story's first screen. */
 export async function signUpAndOnboard(page: Page, base: string, log: () => string, name: string, atWelcome?: () => Promise<void>) {
   const email = `${name.toLowerCase().replaceAll(' ', '-')}+${Date.now()}@example.com`
   await page.goto(`${base}/signup`)
@@ -232,7 +234,7 @@ export async function signUpAndOnboard(page: Page, base: string, log: () => stri
   await page.getByRole('button', { name: 'Create account' }).click()
   await page.waitForURL(`${base}/onboarding/welcome`)
   await atWelcome?.()
-  await skipWelcomeStory(page, base)
+  await finishWelcomeStory(page, base)
   await hydrated(page, 'input[name=displayName]')
   await page.getByLabel('Your name').fill(name)
   await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
