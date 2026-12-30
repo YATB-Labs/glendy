@@ -2,7 +2,7 @@
 // data its scenes add to the showcase's posts and carousel (src/server/showcase/), which the scenes run the app's components on.
 import type { I18n, PlainKey } from '#/i18n/translate'
 import type { Slide } from '#/lib/carousel-doc'
-import type { FontName } from '#/lib/brand-kit'
+import type { FontName } from '#/lib/fonts'
 import type { PostStatus } from '#/lib/publish'
 import { siteConfig } from '#/lib/site'
 import type { PostView } from '#/server/publish/posts'
@@ -15,15 +15,15 @@ export const WELCOME_SCREENS = [
   { id: 'posts', headline: 'welcome.postsHeadline', shows: 'welcome.postsShows' },
   { id: 'carousel', headline: 'welcome.carouselHeadline', shows: 'welcome.carouselShows' },
   { id: 'scratch', headline: 'welcome.scratchHeadline', shows: 'welcome.scratchShows' },
-  { id: 'look', headline: 'welcome.lookHeadline', shows: 'welcome.lookShows' },
+  { id: 'look', headline: 'welcome.lookHeadline', shows: 'welcome.lookStyleShows' },
   { id: 'calendar', headline: 'welcome.calendarHeadline', shows: 'welcome.calendarShows' },
   { id: 'setup', headline: 'welcome.setupHeadline', shows: 'welcome.setupShows' },
 ] as const
 
 export type WelcomeScreenId = (typeof WELCOME_SCREENS)[number]['id']
 
-/** A look to put a slide in: a font for all its text, and a color in place of its accent (null keeps the accent). */
-type Look = { font: FontName; accent: string | null }
+/** A look to put a slide in: a font for all its text, and a color in place of its accent. */
+type Look = { font: FontName; accent: string }
 
 const HEX = /#[0-9a-f]{6}\b/gi
 /** How far a hex color is from gray, 0 to 255. */
@@ -45,7 +45,7 @@ export function accentOf(slide: Slide): string | null {
 /** `slide` in another look. Works on any slide, since the story restyles whichever carousel the showcase holds. */
 export function restyle(slide: Slide, look: Look): Slide {
   const accent = accentOf(slide)
-  const recolor = (color: string) => (look.accent && color.toLowerCase() === accent ? look.accent : color)
+  const recolor = (color: string) => (color.toLowerCase() === accent ? look.accent : color)
   return {
     ...slide,
     layers: slide.layers.map((l) => {
@@ -56,15 +56,15 @@ export function restyle(slide: Slide, look: Look): Slide {
   }
 }
 
-/** The look scene's second and third styles, and brand kit, all invented. The first style is the carousel's own. */
+/** The look scene's second and third styles, and the second one's look, all invented. The first style is the carousel's own. */
 export const DEMO_STYLES = ['welcome.styleBoldPoster', 'welcome.styleSoftNote'] as const satisfies readonly PlainKey[]
-export const DEMO_KIT: { colors: string[]; font: FontName } = { colors: ['#e11d48', '#15803d', '#fbbf24'], font: 'Anton' }
+const DEMO_LOOK: Look = { font: 'Anton', accent: '#e11d48' }
 
 /** The slide the look scene restyles: the last with an accent to recolor, since a closing slide is mostly type. Else the first. */
 export const lookSlideOf = (slides: Slide[]) => [...slides].reverse().find((s) => accentOf(s)) ?? slides[0]
 
-/** A slide as the look scene steps through it: as made, in the second style's font, then with the brand color. */
-export const lookSlides = (slide: Slide) => [slide, restyle(slide, { font: DEMO_KIT.font, accent: null }), restyle(slide, { font: DEMO_KIT.font, accent: DEMO_KIT.colors[0] })]
+/** A slide as the look scene steps through it: as made, then in the second style. */
+export const lookSlides = (slide: Slide) => [slide, restyle(slide, DEMO_LOOK)]
 
 const PLATFORMS: Platform[] = ['instagram', 'tiktok', 'facebook']
 
@@ -207,7 +207,7 @@ export const AGENT_SKINS: AgentSkin[] = [
 export const SETUP_STEPS = ['welcome.setupAbout', 'welcome.setupBrand', 'welcome.setupAccounts', 'welcome.setupAi'] as const satisfies readonly PlainKey[]
 
 /** The app's sidebar as the desktop scenes draw it: the labels of NAV in src/routes/_app.tsx. */
-export const DEMO_NAV = ['common.navCalendar', 'common.navPosts', 'common.navCarousels', 'common.navStyles', 'common.navUploads', 'common.navBrand', 'common.navMcp'] as const satisfies readonly PlainKey[]
+export const DEMO_NAV = ['common.navCalendar', 'common.navPosts', 'common.navCarousels', 'common.navStyles', 'common.navUploads', 'common.navMcp'] as const satisfies readonly PlainKey[]
 
 /** The agent scene's job at one beat: which agent the window is dressed as, and how far the chat and the carousel have come. */
 export type AgentJob = {

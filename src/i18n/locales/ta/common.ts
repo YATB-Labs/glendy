@@ -35,7 +35,6 @@ export default {
   terms: 'விதிமுறைகள்',
   navApp: 'ஆப்ஸ்',
   navBilling: 'பில்லிங்',
-  navBrand: 'பிராண்டு கிட்',
   navCalendar: 'உள்ளடக்கக் காலெண்டர்',
   navCarousels: 'கேரோசல்கள்',
   navMcp: 'MCP',

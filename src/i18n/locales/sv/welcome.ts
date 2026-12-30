@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Eller börja på en karusell från grunden',
   scratchShows: `På sidan Karuseller öppnar Skapa från grunden en dialogruta. En stil väljs, ett ämne skrivs in och ${siteConfig.name} gör ett utkast till karusellen bild för bild.`,
   lookHeadline: 'Spara ditt utseende en gång, använd det överallt',
-  lookShows: 'En bild ändras när en karusellstil och en färg från varumärkeskitet väljs. Under Uppladdningar finns foton och videor att återanvända.',
   calendarHeadline: 'Publicera nu, eller schemalägg till senare',
   calendarShows: 'En karusell schemaläggs på tre konton till torsdag 09:00 och visas i innehållskalendern.',
   setupHeadline: 'Fyra snabba steg så är du igång',

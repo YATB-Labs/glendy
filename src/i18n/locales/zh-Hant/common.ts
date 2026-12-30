@@ -35,7 +35,6 @@ export default {
   terms: '條款',
   navApp: '應用程式',
   navBilling: '帳單',
-  navBrand: '品牌工具組',
   navCalendar: '內容行事曆',
   navCarousels: '輪播',
   navMcp: 'MCP',

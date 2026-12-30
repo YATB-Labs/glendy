@@ -1,7 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useRefreshWhile } from '#/components/carousel'
 import { CarouselEditor } from '#/components/carousel-editor/editor'
-import { BrandKitContext } from '#/components/carousel-editor/shared'
 import { isFinal } from '#/lib/carousel'
 import { slideFontLinks } from '#/lib/fonts'
 import { fetchCarouselEditor } from '#/server/carousel/functions'
@@ -19,18 +18,16 @@ export const Route = createFileRoute('/_app/carousels/$conversionId_/$carouselId
 })
 
 function CarouselPage() {
-  const { carousel, doc, brandKit, source, conversion, photos } = Route.useLoaderData()
+  const { carousel, doc, source, conversion, photos } = Route.useLoaderData()
   // An agent's board opens before its video is ready.
   useRefreshWhile(!isFinal(conversion.status), 3000)
   return (
-    <BrandKitContext value={brandKit}>
-      <CarouselEditor
-        key={carousel.id}
-        carousel={carousel}
-        doc={doc}
-        source={source}
-        photos={photos}
-      />
-    </BrandKitContext>
+    <CarouselEditor
+      key={carousel.id}
+      carousel={carousel}
+      doc={doc}
+      source={source}
+      photos={photos}
+    />
   )
 }

@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Vagy kezdj egy karusszelt nulláról',
   scratchShows: `A Karusszelek oldalon a Létrehozás nulláról gomb párbeszédablakot nyit. Kiválasztanak egy stílust, beírnak egy témát, és a ${siteConfig.name} diáról diára megírja a karusszel piszkozatát.`,
   lookHeadline: 'Mentsd el egyszer a stílusodat, és használd mindenhol',
-  lookShows: 'Egy dia megváltozik, ahogy kiválasztanak egy karusszelstílust és egy színt a márkakészletből. A Feltöltések fotókat és videókat tárol újbóli használatra.',
   calendarHeadline: 'Tedd közzé most, vagy ütemezd későbbre',
   calendarShows: 'Egy karusszelt csütörtök 9:00-ra ütemeznek három fiókba, és megjelenik a tartalomnaptárban.',
   setupHeadline: 'Négy gyors lépés a beállításig',

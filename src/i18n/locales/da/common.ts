@@ -35,7 +35,6 @@ export default {
   terms: 'Vilkår',
   navApp: 'App',
   navBilling: 'Betaling',
-  navBrand: 'Brandkit',
   navCalendar: 'Indholdskalender',
   navCarousels: 'Karruseller',
   navMcp: 'MCP',

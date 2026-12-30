@@ -35,7 +35,6 @@ export default {
   terms: 'Умови',
   navApp: 'Застосунок',
   navBilling: 'Оплата',
-  navBrand: 'Набір бренду',
   navCalendar: 'Контент-календар',
   navCarousels: 'Каруселі',
   navMcp: 'MCP',

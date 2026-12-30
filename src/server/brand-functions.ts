@@ -1,11 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getBrandKit, getBrandKitInput, updateBrandKit, updateBrandKitInput } from './brands'
+import { ownedBrand } from './brands'
 import { webActor } from './session'
 
-export const fetchBrandKit = createServerFn({ method: 'GET' })
-  .validator(getBrandKitInput)
-  .handler(async ({ data }) => getBrandKit(await webActor(), data))
-
-export const saveBrandKit = createServerFn({ method: 'POST' })
-  .validator(updateBrandKitInput)
-  .handler(async ({ data }) => updateBrandKit(await webActor(), data))
+/** The id of the brand the app shows, or null for someone in none. */
+export const fetchActiveBrandId = createServerFn({ method: 'GET' }).handler(async () => (await ownedBrand(await webActor()))?.id ?? null)

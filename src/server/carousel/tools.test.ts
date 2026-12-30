@@ -62,8 +62,6 @@ describe('the tool registry', () => {
     expect(names).toEqual([
       'get_carousel',
       'list_carousels',
-      'get_brand_kit',
-      'update_brand_kit',
       'get_style',
       'get_transcript',
       'list_uploads',

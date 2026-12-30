@@ -35,7 +35,6 @@ export default {
   terms: 'ਸ਼ਰਤਾਂ',
   navApp: 'ਐਪ',
   navBilling: 'ਬਿਲਿੰਗ',
-  navBrand: 'ਬ੍ਰਾਂਡ ਕਿੱਟ',
   navCalendar: 'ਕੰਟੈਂਟ ਕੈਲੰਡਰ',
   navCarousels: 'ਕੈਰੋਸਲ',
   navMcp: 'MCP',

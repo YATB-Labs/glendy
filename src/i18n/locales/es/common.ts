@@ -36,7 +36,6 @@ export default {
 
   navApp: 'Aplicación',
   navBilling: 'Facturación',
-  navBrand: 'Kit de marca',
   navCalendar: 'Calendario de contenido',
   navCarousels: 'Carruseles',
   navMcp: 'MCP',

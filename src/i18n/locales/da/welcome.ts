@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Eller start en karrusel fra bunden',
   scratchShows: `På siden Karruseller åbner Start fra bunden en dialog. En stil vælges, et emne skrives, og ${siteConfig.name} laver udkastet til karrusellen, slide for slide.`,
   lookHeadline: 'Gem dit udtryk én gang, og brug det overalt',
-  lookShows: 'Et slide ændrer sig, når der vælges en karruselstil og en farve fra brandkittet. Uploads rummer fotos og videoer, der kan genbruges.',
   calendarHeadline: 'Slå op nu, eller planlæg det til senere',
   calendarShows: 'En karrusel planlægges til tre konti torsdag kl. 9.00 og dukker op i indholdskalenderen.',
   setupHeadline: 'Fire hurtige trin, så er du klar',

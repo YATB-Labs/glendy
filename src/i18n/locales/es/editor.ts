@@ -191,10 +191,8 @@ export default {
   layerReorder: 'Reordenar {name}',
 
   // Inspector
-  fontBrand: 'Marca',
   size: 'Tamaño',
   swatchNone: 'Ninguno',
-  swatchBrand: '{color} (marca)',
   swatchPick: 'Tomar de la pantalla: {name}',
   swatchDropper: 'Cuentagotas',
   swatchCustomHint: 'Color personalizado',

@@ -2,7 +2,6 @@ import accounts from './accounts'
 import auth from './auth'
 import billing from './billing'
 import blogPage from './blogPage'
-import brand from './brand'
 import carousels from './carousels'
 import changelogPage from './changelogPage'
 import comments from './comments'
@@ -28,7 +27,6 @@ export default {
   auth,
   billing,
   blogPage,
-  brand,
   carousels,
   changelogPage,
   comments,

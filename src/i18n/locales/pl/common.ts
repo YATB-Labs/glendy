@@ -35,7 +35,6 @@ export default {
   terms: 'Regulamin',
   navApp: 'Aplikacja',
   navBilling: 'Rozliczenia',
-  navBrand: 'Zestaw marki',
   navCalendar: 'Kalendarz treści',
   navCarousels: 'Karuzele',
   navMcp: 'MCP',

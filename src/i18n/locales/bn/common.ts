@@ -35,7 +35,6 @@ export default {
   terms: 'শর্তাবলি',
   navApp: 'অ্যাপ',
   navBilling: 'বিলিং',
-  navBrand: 'ব্র্যান্ড কিট',
   navCalendar: 'কনটেন্ট ক্যালেন্ডার',
   navCarousels: 'ক্যারোসেল',
   navMcp: 'MCP',

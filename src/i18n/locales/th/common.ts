@@ -35,7 +35,6 @@ export default {
   terms: 'ข้อกำหนด',
   navApp: 'แอป',
   navBilling: 'การชำระเงิน',
-  navBrand: 'ชุดแบรนด์',
   navCalendar: 'ปฏิทินคอนเทนต์',
   navCarousels: 'แครูเซล',
   navMcp: 'MCP',

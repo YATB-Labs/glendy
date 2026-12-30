@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Oder beginne ein Karussell ganz neu',
   scratchShows: `Auf der Seite „Karussells“ öffnet „Neu erstellen“ einen Dialog. Ein Stil wird ausgewählt, ein Thema eingegeben und ${siteConfig.name} entwirft das Karussell Slide für Slide.`,
   lookHeadline: 'Deinen Look einmal speichern, überall verwenden',
-  lookShows: 'Ein Slide verändert sich, während ein Karussell-Stil und eine Farbe aus dem Markenkit ausgewählt werden. Unter „Uploads“ liegen Fotos und Videos zum Wiederverwenden.',
   calendarHeadline: 'Poste sofort oder plane es für später',
   calendarShows: 'Ein Karussell wird für Donnerstag um 9:00 Uhr auf drei Konten geplant und erscheint im Content-Kalender.',
   setupHeadline: 'In vier kurzen Schritten eingerichtet',

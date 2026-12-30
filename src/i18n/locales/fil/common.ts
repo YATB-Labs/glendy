@@ -35,7 +35,6 @@ export default {
   terms: 'Mga tuntunin',
   navApp: 'App',
   navBilling: 'Pagsingil',
-  navBrand: 'Brand kit',
   navCalendar: 'Content calendar',
   navCarousels: 'Mga carousel',
   navMcp: 'MCP',

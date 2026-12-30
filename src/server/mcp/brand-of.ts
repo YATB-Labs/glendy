@@ -96,7 +96,7 @@ export async function byListCarousels(actor: McpActor, input: { brandId?: string
   return conv
 }
 
-/** `carouselId` xor optional `brandId`, defaulting to the oldest brand (list_uploads, get_brand_kit, list_posts, upload_media, ...). Both: the tool answers why. */
+/** `carouselId` xor optional `brandId`, defaulting to the oldest brand (list_uploads, list_posts, upload_media, ...). Both: the tool answers why. */
 export async function byBrandTarget(actor: McpActor, input: { carouselId?: string; brandId?: string }): Promise<ResolvedToolBrand> {
   if (input.carouselId !== undefined && input.brandId !== undefined) return { kind: 'unowned' }
   if (input.carouselId !== undefined) return byCarouselId(actor, { carouselId: input.carouselId })

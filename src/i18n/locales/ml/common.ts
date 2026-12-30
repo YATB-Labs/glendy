@@ -35,7 +35,6 @@ export default {
   terms: 'നിബന്ധനകൾ',
   navApp: 'ആപ്പ്',
   navBilling: 'ബില്ലിംഗ്',
-  navBrand: 'ബ്രാൻഡ് കിറ്റ്',
   navCalendar: 'കണ്ടന്റ് കലണ്ടർ',
   navCarousels: 'കറൗസലുകൾ',
   navMcp: 'MCP',

@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Alebo začnite karusel od nuly',
   scratchShows: `Na stránke Karusely otvorí tlačidlo Vytvoriť od nuly dialógové okno. Vyberie sa štýl, napíše sa téma a ${siteConfig.name} navrhne karusel snímku po snímke.`,
   lookHeadline: 'Uložte si svoj vzhľad raz a používajte ho všade',
-  lookShows: 'Snímka sa mení podľa vybraného štýlu karuselu a farby zo sady značky. V nahraných súboroch sú fotky a videá na opätovné použitie.',
   calendarHeadline: 'Zverejnite hneď alebo naplánujte na neskôr',
   calendarShows: 'Karusel je naplánovaný na troch účtoch na štvrtok o 9:00 a zobrazí sa v kalendári obsahu.',
   setupHeadline: 'Štyri rýchle kroky na nastavenie',

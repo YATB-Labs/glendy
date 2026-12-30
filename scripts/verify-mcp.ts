@@ -1,6 +1,6 @@
 // The MCP server over real HTTP on a fresh local Worker (port 3149, VERIFY_PORT to change): the 401 challenge,
 // initialize, tools/list without retired tools, upload_media (inline and a blocked URL), the board tools on an upload,
-// list_uploads with no brand and with a bad field (its issues), the brand kit and its owner check, a retired tool rejected, the getting-started prompt and guide, and then the /mcp
+// list_uploads with no brand and with a bad field (its issues), another account's refusals, a retired tool rejected, the getting-started prompt and guide, and then the /mcp
 // page in Chrome. Exits non-zero at the first failed check. VERIFY_MEDIA=<dir> keeps the screenshots and the recording.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { siteConfig } from '../src/lib/site.ts'
 import { codeSentTo, hydrated, submitWhenTurnstileReady } from './verify-harness.ts'
 import { startMcpWorker } from './verify-mcp-worker.ts'
 
-const RETIRED = ['add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'list_versions', 'use_version']
+const RETIRED = ['add_photo', 'replace_photo', 'update_layer', 'remove_layer', 'move_layer', 'edit_slide', 'list_versions', 'use_version', 'get_brand_kit', 'update_brand_kit']
 let checks = 0
 const expect = (ok: boolean, what: string, detail?: unknown) => {
   if (!ok) throw new Error(`FAIL ${what}${detail === undefined ? '' : `: ${JSON.stringify(detail).slice(0, 400)}`}`)
@@ -32,7 +32,7 @@ try {
   expect(init.result?.protocolVersion === '2025-06-18', 'initialize answers protocol 2025-06-18', init)
 
   const names = ((await w.rpc(1, 'tools/list')).result?.tools as { name: string }[]).map((t) => t.name)
-  expect(['upload_media', 'get_frame', 'create_carousel', 'update_frame', 'get_brand_kit'].every((n) => names.includes(n)), `tools/list has the board and upload tools (${names.length} tools)`)
+  expect(['upload_media', 'get_frame', 'create_carousel', 'update_frame', 'list_brands'].every((n) => names.includes(n)), `tools/list has the board and upload tools (${names.length} tools)`)
   expect(!RETIRED.some((n) => names.includes(n)), 'tools/list has no retired tool', names.filter((n) => RETIRED.includes(n)))
 
   const png = readFileSync('public/brand/glendy-1024.png').toString('base64')
@@ -64,12 +64,8 @@ try {
   const carousel = await w.call('get_carousel', { carouselId })
   expect(JSON.stringify(carousel.slides).includes(frameId) && JSON.stringify(carousel).includes('"ph_'), 'get_carousel shows the edited slide and its photo', carousel.slides)
 
-  const kit = await w.call('update_brand_kit', { carouselId, colors: ['#548cff', '#18181b'], fonts: ['Inter'] })
-  expect(kit.ok === true && JSON.stringify(kit.colors) === '["#548cff","#18181b"]', 'update_brand_kit saves the colors', kit)
-  expect(JSON.stringify((await w.call('get_brand_kit', { brandId: 'vm_b1' })).colors) === '["#548cff","#18181b"]', 'get_brand_kit reads them back')
-  expect(JSON.stringify((await w.call('get_carousel', { carouselId })).brandKit).includes('#548cff'), 'get_carousel carries the brand kit')
-  expect((await w.call('get_brand_kit', { brandId: 'vm_b1' }, 2)).error === 'not_found', "another account reads the kit: not_found")
-  expect((await w.call('update_brand_kit', { carouselId, colors: ['#000000'] }, 2)).error === 'not_found', "another account writes the kit: not_found")
+  expect((await w.call('list_uploads', { brandId: 'vm_b1' }, 2)).error === 'not_found', "another account reads the brand's uploads: not_found")
+  expect((await w.call('update_frame', { carouselId, frameId, background: '#000000' }, 2)).error === 'not_found', "another account changes the carousel: not_found")
 
   const retired = await w.rpc(1, 'tools/call', { name: 'edit_slide', arguments: {} })
   expect(retired.error?.code === -32602, 'a retired tool (edit_slide) is JSON-RPC -32602', retired)

@@ -35,7 +35,6 @@ export default {
   terms: 'Terma',
   navApp: 'Aplikasi',
   navBilling: 'Pengebilan',
-  navBrand: 'Kit jenama',
   navCalendar: 'Kalendar kandungan',
   navCarousels: 'Karusel',
   navMcp: 'MCP',

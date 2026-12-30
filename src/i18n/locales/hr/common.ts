@@ -35,7 +35,6 @@ export default {
   terms: 'Uvjeti',
   navApp: 'Aplikacija',
   navBilling: 'Naplata',
-  navBrand: 'Komplet brenda',
   navCalendar: 'Kalendar sadržaja',
   navCarousels: 'Karuseli',
   navMcp: 'MCP',

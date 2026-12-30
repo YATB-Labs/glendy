@@ -13,8 +13,8 @@ Every edit is a typed operation on one document. The editor and the MCP server s
 | --- | --- | --- |
 | Versions | Duplicate a draft or copy it at another aspect ratio (4:5, 1:1, 9:16, 16:9) from the title menu or agent tools; `/carousels` links to each version under its conversion | Side-by-side compare, guidance for a new version ("shorter", "for founders") |
 | Slides | Add, duplicate, delete, reorder. Photo layers from any moment of the video or from Uploads, zoom, **Remove captions** on a photo from the video on request | Generate a photo, other AI photo edits, slide templates, blank color slides |
-| Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles, and the html layers an agent draws (move, resize, turn, crop a photo, opacity, order, delete) | More fonts and brand fonts, stickers, uploaded images (a logo), lines and arrows |
-| Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, copy and paste between slides, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), brand kit, contrast warnings, history panel |
+| Layers | Any number of text boxes in TikTok Sans with an outline or a pill, rectangles, circles, and the html layers an agent draws (move, resize, turn, crop a photo, opacity, order, delete) | More fonts, stickers, uploaded images (a logo), lines and arrows |
+| Editing | An infinite canvas with every slide on it, pan and zoom, move, resize, snapping, layer order, copy and paste between slides, undo and redo, keyboard shortcuts. The same tools on phones | Multi-select (and styling several texts at once), contrast warnings, history panel |
 | Export | JPEGs at 4:5, 1:1, 9:16 (1080 wide), 16:9 (1920 × 1080) or a custom size, downloaded as a zip | Video slides, PDF |
 | Publish | Share's Post tab posts the pick to connected accounts: Instagram carousels, Facebook Page multi-photo posts and TikTok photo posts | Scheduling |
 | Agents | Every operation exists headless, and the creator's own agent drives them over MCP | |

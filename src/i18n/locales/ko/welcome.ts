@@ -19,7 +19,6 @@ export default {
   scratchHeadline: '캐러셀을 처음부터 만들 수도 있어요',
   scratchShows: `캐러셀 페이지에서 ‘처음부터 만들기’를 누르면 대화상자가 열려요. 스타일을 고르고 주제를 입력하면 ${siteConfig.name}가 캐러셀 초안을 한 장씩 만들어요.`,
   lookHeadline: '나만의 디자인을 한 번 저장하고 어디에나 쓰세요',
-  lookShows: '캐러셀 스타일과 브랜드 키트 색상을 고르면 슬라이드가 바뀌어요. 업로드 항목에는 다시 쓸 수 있는 사진과 영상이 보관돼요.',
   calendarHeadline: '지금 게시하거나 나중으로 예약하세요',
   calendarShows: '캐러셀을 계정 세 개에 목요일 오전 9:00로 예약하면 콘텐츠 캘린더에 표시돼요.',
   setupHeadline: '간단한 네 단계로 설정하세요',

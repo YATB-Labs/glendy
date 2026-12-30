@@ -864,43 +864,6 @@ describe('Free weekly and plan external agent call metering', () => {
   })
 })
 
-describe('brand kit tools', () => {
-  const run = async (who: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) => {
-    const r = await executeMcpTool(who, name, args)
-    if (r.kind !== 'result') throw new Error('unknown tool')
-    return r
-  }
-
-  it('reads and replaces the kit by carouselId or brandId, shows it in get_carousel, and keeps it private', async () => {
-    expect(listMcpTools().map((t) => t.name)).toEqual(expect.arrayContaining(['get_brand_kit', 'update_brand_kit']))
-
-    const { actor } = await issueGrant('u1')
-    const { actor: other } = await issueGrant('u2')
-    const created = await run(actor, 'create_carousel', {})
-    const carouselId = (created.result.carousel as { id: string }).id
-
-    expect((await run(actor, 'get_brand_kit', { brandId: 'b1' })).result).toMatchObject({ ok: true, brandId: 'b1', colors: [], fonts: [] })
-    const saved = await run(actor, 'update_brand_kit', { carouselId, colors: ['#548CFF', '#ffffff', '#548cff'], fonts: ['TikTok Sans'] })
-    expect(saved.result).toMatchObject({ ok: true, brandId: 'b1', colors: ['#548cff', '#ffffff'], fonts: ['TikTok Sans'] })
-
-    // A list you omit stays; a list you send replaces.
-    expect((await run(actor, 'update_brand_kit', { brandId: 'b1', colors: ['#000000'] })).result).toMatchObject({ colors: ['#000000'], fonts: ['TikTok Sans'] })
-    expect((await run(actor, 'get_brand_kit', { carouselId })).result).toMatchObject({ colors: ['#000000'], fonts: ['TikTok Sans'] })
-    expect((await run(actor, 'get_carousel', { carouselId })).result.brandKit).toEqual({ colors: ['#000000'], fonts: ['TikTok Sans'] })
-
-    expect((await run(actor, 'get_brand_kit', {})).result).toMatchObject({ ok: true, brandId: 'b1' })
-    expect((await run(actor, 'get_brand_kit', { carouselId, brandId: 'b1' })).result).toEqual({ ok: false, error: 'invalid_input', issues: [{ path: 'brandId', message: 'Give carouselId or brandId, not both.', received: '"b1"', expected: 'omitted when carouselId is given' }] })
-    expect((await run(actor, 'update_brand_kit', { brandId: 'b1', colors: ['red'] })).result).toMatchObject({ ok: false, error: 'invalid_input', issues: [{ path: 'colors.0', received: '"red"' }] })
-
-    for (const [name, args] of [['get_brand_kit', {}], ['update_brand_kit', { colors: ['#111111'] }]] as const) {
-      expect((await run(other, name, { ...args, brandId: 'b1' })).result).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
-      expect((await run(other, name, { ...args, carouselId })).result).toMatchObject({ ok: false, error: 'not_found', message: expect.any(String) })
-    }
-    expect((await run(actor, 'get_brand_kit', { brandId: 'b1' })).result).toMatchObject({ colors: ['#000000'] })
-  })
-
-})
-
 describe('style editing tools', () => {
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
   const run = async (who: Awaited<ReturnType<typeof issueGrant>>['actor'], name: string, args: Record<string, unknown>) => {

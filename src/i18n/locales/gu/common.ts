@@ -35,7 +35,6 @@ export default {
   terms: 'શરતો',
   navApp: 'ઍપ',
   navBilling: 'બિલિંગ',
-  navBrand: 'બ્રાન્ડ કિટ',
   navCalendar: 'કન્ટેન્ટ કૅલેન્ડર',
   navCarousels: 'કૅરોસેલ',
   navMcp: 'MCP',

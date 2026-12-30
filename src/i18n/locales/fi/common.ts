@@ -35,7 +35,6 @@ export default {
   terms: 'Käyttöehdot',
   navApp: 'Sovellus',
   navBilling: 'Laskutus',
-  navBrand: 'Brändipaketti',
   navCalendar: 'Sisältökalenteri',
   navCarousels: 'Karusellit',
   navMcp: 'MCP',

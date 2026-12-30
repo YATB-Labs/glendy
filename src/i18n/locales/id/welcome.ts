@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Atau mulai carousel dari nol',
   scratchShows: `Di halaman Carousel, Buat dari nol membuka sebuah dialog. Gaya dipilih, topik diketik, lalu ${siteConfig.name} membuat draf carousel slide demi slide.`,
   lookHeadline: 'Simpan tampilan Anda sekali, pakai di mana saja',
-  lookShows: 'Sebuah slide berubah saat Gaya carousel dan warna dari Kit merek dipilih. Unggahan menyimpan foto dan video untuk dipakai lagi.',
   calendarHeadline: 'Posting sekarang, atau jadwalkan untuk nanti',
   calendarShows: 'Sebuah carousel dijadwalkan ke tiga akun untuk Kamis pukul 09.00 dan muncul di kalender konten.',
   setupHeadline: 'Empat langkah singkat untuk mulai',

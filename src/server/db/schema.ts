@@ -4,7 +4,7 @@ import { CONNECT_FEATURES } from '#/lib/connect'
 import { REPLY_DM_MODES, REPLY_RULE_STATUSES, REPLY_SEND_STATES, REPLY_TARGETS, REPLY_TRIGGERS, type ReplyFailure } from '#/lib/replies'
 import type { McpClientInfo } from '#/lib/agent-actor'
 import type { CarouselError, CarouselProgress, ConversionError, ExportError, PhotoEditError, PostError } from '#/lib/carousel'
-import type { FontName } from '#/lib/brand-kit'
+import type { FontName } from '#/lib/fonts'
 import type { Category } from '#/lib/changelog'
 import type { Aspect, CarouselDoc, Op, Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
@@ -351,6 +351,7 @@ export const brand = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    // Nothing reads or writes `colors` and `fonts`. They hold what creators saved in the brand kit, which was removed.
     colors: text('colors', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     fonts: text('fonts', { mode: 'json' }).$type<FontName[]>().notNull().default(sql`'[]'`),
     ...timestamps,

@@ -35,7 +35,6 @@ export default {
   terms: 'अटी',
   navApp: 'ॲप',
   navBilling: 'बिलिंग',
-  navBrand: 'ब्रँड किट',
   navCalendar: 'कंटेंट कॅलेंडर',
   navCarousels: 'कॅरोसेल',
   navMcp: 'MCP',

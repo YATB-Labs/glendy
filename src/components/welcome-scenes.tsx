@@ -20,7 +20,7 @@ import { aspectRatio, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { coverSrc, demoPhotoSrc } from '#/lib/landing-demo'
 import { YATB_HANDLE, YATB_TAKES, YATB_VIDEO } from '#/lib/landing-yatb'
 import { AgentBrowser, AgentChat, AgentSwitcher, skinVars, useAgentJob } from '#/components/welcome-agent'
-import { DEMO_KIT, DEMO_STYLES, SETUP_STEPS, demoWeek, lookSlideOf, lookSlides, type WelcomeScreenId } from '#/lib/welcome-story'
+import { DEMO_STYLES, SETUP_STEPS, demoWeek, lookSlideOf, lookSlides, type WelcomeScreenId } from '#/lib/welcome-story'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 
 /** What the scenes show: the showcase's posts and carousel, or the snapshot of them (pickerPosts, DEMO_SHOWCASE). */
@@ -262,7 +262,7 @@ function Scratch({ carousel }: StoryData) {
   )
 }
 
-export const LOOK_MS = [900, 1100, 1100, 900]
+export const LOOK_MS = [900, 1100, 900]
 
 function Shelf({ title, active, children }: { title: string; active: boolean; children: ReactNode }) {
   return (
@@ -273,7 +273,7 @@ function Shelf({ title, active, children }: { title: string; active: boolean; ch
   )
 }
 
-/** The look scene's three shelves: Carousel Styles, the Brand kit and Uploads, each lit on its beat. `className` places them; `zoom` draws them larger on the desktop canvas. */
+/** The look scene's two shelves: Carousel Styles and Uploads, each lit on its beat. `className` places them; `zoom` draws them larger on the desktop canvas. */
 export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & { beat: number; className: string; zoom?: number }) {
   const { t } = useI18n()
   const styles = stylesOf(carousel, t)
@@ -289,21 +289,9 @@ export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & 
           </span>
         ))}
       </Shelf>
-      <Shelf title={t('common.navBrand')} active={beat === 2}>
-        {DEMO_KIT.colors.map((color, i) => (
-          <span
-            key={color}
-            className={`size-6 rounded-full ring-offset-2 ${MOVE} ${i === 0 && beat >= 2 ? 'ring-2 ring-brand-500' : 'ring-1 ring-zinc-900/10 ring-offset-0'}`}
-            style={{ backgroundColor: color }}
-          />
-        ))}
-        <span className="ms-1.5 rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 text-xs text-zinc-800" style={{ fontFamily: DEMO_KIT.font }}>
-          {DEMO_KIT.font}
-        </span>
-      </Shelf>
-      <Shelf title={t('common.navUploads')} active={beat === 3}>
+      <Shelf title={t('common.navUploads')} active={beat === 2}>
         {posts.slice(0, 6).map((p, i) => (
-          <span key={p.id} className={`flex size-8 items-end overflow-hidden rounded-lg ${arrive(beat >= 3)}`} style={stagger(i)}>
+          <span key={p.id} className={`flex size-8 items-end overflow-hidden rounded-lg ${arrive(beat >= 2)}`} style={stagger(i)}>
             <PickerCover post={p} className="w-full" />
           </span>
         ))}
@@ -312,13 +300,13 @@ export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & 
   )
 }
 
-/** The slide as the look scene steps through it, and which of the three it is on. */
+/** The slide as the look scene steps through it, and which of the two it is on. */
 export function useLook(carousel: ShowcaseCarousel, beat: number) {
   const slides = useMemo(() => lookSlides(lookSlideOf(carousel.doc.slides)), [carousel])
   return { slides, look: Math.min(beat, slides.length - 1) }
 }
 
-/** One slide, restyled as a Carousel Style and then a Brand kit color are picked, and Uploads filling up. */
+/** One slide, restyled as a Carousel Style is picked, and Uploads filling up. */
 function Look({ posts, carousel }: StoryData) {
   const beat = useBeat(LOOK_MS)
   const { slides, look } = useLook(carousel, beat)
@@ -326,10 +314,10 @@ function Look({ posts, carousel }: StoryData) {
     <>
       {slides.map((slide, i) => (
         <div key={i} className={`absolute inset-x-0 top-1 flex justify-center ${MOVE} ${i === look ? '' : 'opacity-0'}`}>
-          <StorySlide slide={slide} aspect={carousel.doc.aspect} width={190} />
+          <StorySlide slide={slide} aspect={carousel.doc.aspect} width={252} />
         </div>
       ))}
-      <Shelves beat={beat} posts={posts} carousel={carousel} className="inset-x-4 top-[262px]" />
+      <Shelves beat={beat} posts={posts} carousel={carousel} className="inset-x-4 top-[340px]" />
     </>
   )
 }

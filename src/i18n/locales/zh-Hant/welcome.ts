@@ -19,7 +19,6 @@ export default {
   scratchHeadline: '也可以從零開始製作輪播',
   scratchShows: `在「輪播」頁面，「從零開始製作」會開啟一個對話框。選擇風格、輸入主題後，${siteConfig.name} 會逐張起草輪播圖卡。`,
   lookHeadline: '外觀只要儲存一次，到處都能重複使用',
-  lookShows: '選擇輪播風格和品牌工具組顏色時，圖卡會隨之改變。素材庫中存放可重複使用的相片和影片。',
   calendarHeadline: '立即發佈，或排程稍後發佈',
   calendarShows: '一則輪播已排程於星期四上午 9:00 發佈到三個帳號，並顯示在內容行事曆上。',
   setupHeadline: '簡單四步驟，完成設定',

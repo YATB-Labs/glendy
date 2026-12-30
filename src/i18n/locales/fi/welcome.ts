@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'Tai aloita karuselli alusta',
   scratchShows: `Karusellit-sivulla Luo alusta avaa valintaikkunan. Tyyli valitaan, aihe kirjoitetaan ja ${siteConfig.name} luonnostelee karusellin dia kerrallaan.`,
   lookHeadline: 'Tallenna ilmeesi kerran, käytä sitä kaikkialla',
-  lookShows: 'Dia muuttuu, kun karusellityyli ja brändipaketin väri valitaan. Mediakirjastossa on kuvia ja videoita uudelleen käytettäväksi.',
   calendarHeadline: 'Julkaise nyt tai ajasta myöhemmäksi',
   calendarShows: 'Karuselli ajastetaan kolmelle tilille torstaiksi klo 9.00, ja se ilmestyy sisältökalenteriin.',
   setupHeadline: 'Neljä nopeaa vaihetta käyttöönottoon',

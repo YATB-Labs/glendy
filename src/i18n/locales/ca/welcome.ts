@@ -19,7 +19,6 @@ export default {
   scratchHeadline: 'O comença un carrusel des de zero',
   scratchShows: `A la pàgina Carrusels, el botó Crea des de zero obre un diàleg. Es tria un estil, s’escriu un tema i ${siteConfig.name} fa l’esborrany del carrusel diapositiva a diapositiva.`,
   lookHeadline: 'Desa el teu estil un cop i fes-lo servir a tot arreu',
-  lookShows: 'Una diapositiva canvia a mesura que es trien un estil de carrusel i un color del kit de marca. A Fitxers pujats hi ha fotos i vídeos per reutilitzar.',
   calendarHeadline: 'Publica ara o programa-ho per a més tard',
   calendarShows: 'Es programa un carrusel en tres comptes per a dijous a les 9:00 i apareix al calendari de contingut.',
   setupHeadline: 'Quatre passos ràpids per configurar-ho',

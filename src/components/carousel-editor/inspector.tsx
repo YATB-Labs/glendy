@@ -1,35 +1,32 @@
 // The properties panel (docs/design/carousel-editor.md, "Layout", "The layer panel", "Remove captions"):
 // the slide's panel, or a layer's, in sections under a header. The layer
 // stack sits above it. Every control keeps its value local while it moves and sends one op when it settles.
-import { Fragment, use, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { use, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { duration } from '#/components/carousel'
 import { photoUrl } from '#/components/carousel-slide'
 import { CARD, INPUT, Picker, TEXTAREA, buttonClass } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n, PlainKey } from '#/i18n/translate'
-import { mergeSwatches, orderFonts, type FontName } from '#/lib/brand-kit'
 import { DEFAULT_FRAME_BACKGROUND, DEFAULT_STROKE_WIDTH, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, MAX_TEXT, round, type HtmlLayer, type Layer, type LayerPatch, type PhotoLayer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { flipPatch, type AlignKind, type DistributeAxis } from '#/lib/carousel-geometry'
 import { isLineShape, resolvedShapeStyle } from '#/lib/carousel-shape'
+import { FONTS } from '#/lib/fonts'
 import { extractHtmlColors, extractHtmlTextSlots, replaceHtmlColor, setHtmlTextSlot } from '#/lib/html-layer'
 import { LayerIcon } from './layer-stack'
-import { BrandKitContext, Photos, layerRowLabel, momentOf, photoSource, useSource } from './shared'
+import { Photos, layerRowLabel, momentOf, photoSource, useSource } from './shared'
 
 // Layer colors are the creator's content, not UI styling, so they are values in the document.
 const SWATCHES = ['#ffffff', '#000000', '#548cff', '#facc15', '#f472b6', '#22c55e']
 const HEX = /^#[0-9a-f]{6}$/
-function fontOptions(t: I18n['t'], brandFonts: readonly FontName[]) {
-  return orderFonts(brandFonts).map(({ font, brand }) => ({
-    value: font,
-    label: font,
-    detail: brand ? t('editor.fontBrand') : undefined,
-    icon: (
-      <span className="text-base leading-none text-zinc-700" style={{ fontFamily: `'${font}', ui-sans-serif, system-ui` }}>
-        {'Aa'}
-      </span>
-    ),
-  }))
-}
+const FONT_OPTIONS = FONTS.map((font) => ({
+  value: font,
+  label: font,
+  icon: (
+    <span className="text-base leading-none text-zinc-700" style={{ fontFamily: `'${font}', ui-sans-serif, system-ui` }}>
+      {'Aa'}
+    </span>
+  ),
+}))
 
 /**
  * A text field that sends its words once typing settles: on blur, or after 1 second idle. It keeps what the creator is
@@ -195,8 +192,6 @@ type EyeDropperCtor = new () => { open: () => Promise<{ sRGBHex: string }> }
 
 function Swatches({ label, value, onChange, allowNone }: { label: string; value: string | null; onChange: (v: string | null) => void; allowNone?: boolean }) {
   const { t } = useI18n()
-  const { colors: brandColors } = use(BrandKitContext)
-  const { brand, rest } = mergeSwatches(brandColors, SWATCHES)
   const [hex, setHex] = useState<string | null>(null)
   const [sampling, setSampling] = useState(false)
   const colorInput = useRef<HTMLInputElement>(null)
@@ -233,19 +228,17 @@ function Swatches({ label, value, onChange, allowNone }: { label: string; value:
             {t('editor.swatchNone')}
           </button>
         )}
-        {[...brand, ...rest].map((c, i) => (
-          <Fragment key={c}>
-            {i === brand.length && i > 0 && <span aria-hidden className="h-5 w-px bg-zinc-200" />}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={value === c}
-              aria-label={i < brand.length ? t('editor.swatchBrand', { color: c }) : c}
-              onClick={() => pick(c)}
-              className="size-9 rounded-full border border-zinc-200 aria-checked:ring-2 aria-checked:ring-brand-500 aria-checked:ring-offset-2"
-              style={{ background: c }}
-            />
-          </Fragment>
+        {SWATCHES.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={value === c}
+            aria-label={c}
+            onClick={() => pick(c)}
+            className="size-9 rounded-full border border-zinc-200 aria-checked:ring-2 aria-checked:ring-brand-500 aria-checked:ring-offset-2"
+            style={{ background: c }}
+          />
         ))}
         <button
           type="button"
@@ -1011,7 +1004,6 @@ function HtmlSection({
 
 function LayerPanel({ slide, layer, editing, onStopEditing, onUpdate, onOrder, onRemoveLayer, onDuplicateLayer, onRepeatLayer, previewMs = null, replace, photoTools, onCrop, onLive }: PanelProps & { layer: Layer }) {
   const { t } = useI18n()
-  const { fonts: brandFonts } = use(BrandKitContext)
   const update = (patch: LayerPatch) => onUpdate(layer, patch)
   return (
     <div>
@@ -1028,7 +1020,7 @@ function LayerPanel({ slide, layer, editing, onStopEditing, onUpdate, onOrder, o
           <Section title={t('editor.layerText')}>
             <DraftText key={layer.id} label={t('editor.layerText')} value={layer.text} onCommit={(text) => update({ text })} />
             <StylePresets layer={layer} onUpdate={update} />
-            <Picker label={t('editor.font')} value={layer.font} options={fontOptions(t, brandFonts)} onChange={(font) => update({ font: font as TextLayer['font'] })} />
+            <Picker label={t('editor.font')} value={layer.font} options={FONT_OPTIONS} onChange={(font) => update({ font: font as TextLayer['font'] })} />
             <Segmented label={t('editor.weight')} value={String(layer.weight)} options={[['400', t('editor.weightRegular')], ['700', t('editor.weightBold')], ['800', t('editor.weightHeavy')]]} onChange={(v) => update({ weight: Number(v) as TextLayer['weight'] })} />
             <div className="flex items-end gap-3">
               <SizeField key={`${layer.id}-size`} layer={layer} onUpdate={update} />

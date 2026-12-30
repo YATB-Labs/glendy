@@ -1,8 +1,6 @@
 // What the carousel editor opens with (docs/design/carousel-editor.md, "The editor"): the carousel, the source video
 // it is cut from, and the photos its layers can show, in one read.
 import { z } from 'zod'
-import { EMPTY_BRAND_KIT } from '#/lib/brand-kit'
-import { getBrandKit } from '#/server/brands'
 import { getCarousel } from './carousels'
 import { getConversion } from './conversions'
 import { listCarouselPhotos } from './library-photos'
@@ -24,14 +22,12 @@ export async function getCarouselEditor(actor: Actor, input: z.infer<typeof getC
     listCarouselPhotos(actor, { carouselId }),
   ])
   if (!result.ok || result.carousel.conversionId !== conversionId || !conversion.ok) return { ok: false, error: 'not_found' } as const
-  const kit = await getBrandKit(actor, { brandId: result.carousel.brandId })
   const video = conversion.assets.find((a) => a.role === 'video' && a.ordinal === 0)
   const shown = photos.ok ? photos.photos : []
   return {
     ok: true as const,
     carousel: result.carousel,
     doc: result.doc,
-    brandKit: kit.ok ? { colors: kit.colors, fonts: kit.fonts } : EMPTY_BRAND_KIT,
     post: conversion.conversion.post,
     conversion: { status: conversion.conversion.status, errorCode: conversion.conversion.errorCode },
     photos: shown,

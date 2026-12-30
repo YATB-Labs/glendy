@@ -35,7 +35,6 @@ export default {
   terms: 'Podmienky',
   navApp: 'Aplikácia',
   navBilling: 'Fakturácia',
-  navBrand: 'Sada značky',
   navCalendar: 'Kalendár obsahu',
   navCarousels: 'Karusely',
   navMcp: 'MCP',

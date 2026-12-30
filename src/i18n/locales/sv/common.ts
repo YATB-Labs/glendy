@@ -35,7 +35,6 @@ export default {
   terms: 'Villkor',
   navApp: 'App',
   navBilling: 'Betalning',
-  navBrand: 'Varumärkeskit',
   navCalendar: 'Innehållskalender',
   navCarousels: 'Karuseller',
   navMcp: 'MCP',

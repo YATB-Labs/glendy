@@ -35,7 +35,6 @@ export default {
   terms: 'ನಿಯಮಗಳು',
   navApp: 'ಆ್ಯಪ್',
   navBilling: 'ಬಿಲ್ಲಿಂಗ್',
-  navBrand: 'ಬ್ರ್ಯಾಂಡ್ ಕಿಟ್',
   navCalendar: 'ಕಂಟೆಂಟ್ ಕ್ಯಾಲೆಂಡರ್',
   navCarousels: 'ಕ್ಯಾರೊಸೆಲ್‌ಗಳು',
   navMcp: 'MCP',
