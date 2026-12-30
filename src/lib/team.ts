@@ -1,4 +1,4 @@
-// Who is in a brand, and what each role may do. Shared by the server's checks and the app.
+// Who is in a brand, what each role may do, and how long its name may be. Shared by the server's checks and the app.
 
 export const ROLES = ['owner', 'admin', 'member'] as const
 export type Role = (typeof ROLES)[number]
@@ -6,11 +6,13 @@ export type Role = (typeof ROLES)[number]
 export const INVITE_STATUSES = ['pending', 'accepted', 'declined', 'revoked'] as const
 
 export const INVITE_TTL_MS = 7 * 86_400_000
+export const BRAND_NAME_MAX = 80
 /** How many emails one invite form or call takes. */
 export const MAX_INVITE_EMAILS = 20
 
-/** Owners and admins manage members, invites and billing. */
+/** Owners and admins manage members, invites, billing and the brand's name. */
 export const canManage = (role: Role) => role !== 'member'
+export const MANAGERS = ROLES.filter(canManage)
 
 /** The roles someone may give: an owner any, an admin any but owner. */
 export const grantable = (role: Role): readonly Role[] => (role === 'owner' ? ROLES : role === 'admin' ? ['admin', 'member'] : [])

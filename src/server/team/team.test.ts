@@ -15,7 +15,7 @@ vi.mock('#/server/carousel/browser', () => ({ screenshotPages: async () => [] })
 
 const { changeMemberRole, listMembers, removeMember, transferBrand } = await import('./members')
 const { acceptInvite, declineInvite, inviteMembers, listInvites, listMyInvites, previewInvite, resendInvite, revokeInvite } = await import('./invites')
-const { getBrandKit, listBrands, saveBrand } = await import('#/server/brands')
+const { getBrandKit, listBrands, renameBrand, saveBrand } = await import('#/server/brands')
 const { setActiveBrand } = await import('#/server/mcp/oauth')
 const { executeMcpTool } = await import('#/server/mcp/tools')
 
@@ -103,6 +103,54 @@ describe('who may do what', () => {
     expect(await removeMember(as('member'), { brandId: 'b1', userId: 'member' })).toEqual({ ok: true, userId: 'member' })
     expect(await getBrandKit(as('member'), { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
     expect(await removeMember(as('owner'), { brandId: 'b1', userId: 'member' })).toEqual({ ok: false, error: 'member_not_found' })
+  })
+})
+
+describe('renaming a team', () => {
+  const nameOf = (id = 'b1') => (harness.current.sqlite.prepare('SELECT name FROM brand WHERE id = ?').get(id) as { name: string }).name
+  const rename = (userId: string, name: string, brandId = 'b1') => renameBrand(as(userId), { brandId, name })
+
+  it.each(ROLES)('lets an owner and an admin rename it, and not a member: %s', async (role) => {
+    const may = role !== 'member'
+    expect(await rename(role, '  New name ')).toEqual(may ? { ok: true, brandId: 'b1', name: 'New name' } : { ok: false, error: 'forbidden' })
+    expect(nameOf()).toBe(may ? 'New name' : 'Studio')
+  })
+
+  it('finds no brand for someone outside it', async () => {
+    for (const [userId, brandId] of [['zed', 'b1'], ['eve', 'b1'], ['owner', 'b2']]) expect(await rename(userId, 'Mine', brandId)).toEqual({ ok: false, error: 'not_found' })
+    expect([nameOf(), nameOf('b2')]).toEqual(['Studio', 'Eve'])
+  })
+
+  it('takes 1 to 80 characters', async () => {
+    for (const name of ['', '   ', 'a'.repeat(81)]) await expect(rename('owner', name)).rejects.toThrow()
+    expect(nameOf()).toBe('Studio')
+    expect((await rename('owner', 'a'.repeat(80))).ok).toBe(true)
+  })
+
+  it('refuses the name of another brand its maker has, and keeps its own in any case', async () => {
+    sql(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b3', 'owner', 'Second')`)
+    expect(await rename('admin', 'SECOND')).toEqual({ ok: false, error: 'name_taken' })
+    expect(nameOf()).toBe('Studio')
+    expect((await rename('admin', 'Studio')).ok).toBe(true)
+    expect((await rename('admin', 'STUDIO')).ok).toBe(true)
+    expect(nameOf()).toBe('STUDIO')
+  })
+
+  it('refuses someone who is demoted while they rename', async () => {
+    const { db } = harness.current
+    const update = db.update.bind(db)
+    vi.spyOn(db, 'update').mockImplementationOnce((table) => {
+      sql(`UPDATE brand_member SET role = 'member' WHERE user_id = 'admin'`)
+      return update(table)
+    })
+    expect(await rename('admin', 'Too late')).toEqual({ ok: false, error: 'forbidden' })
+    expect(nameOf()).toBe('Studio')
+  })
+
+  it('does not let onboarding rename for a creator who is now a member', async () => {
+    await changeMemberRole(as('owner2'), { brandId: 'b1', userId: 'owner', role: 'member' })
+    expect(await saveBrand(as('owner'), { name: 'Still mine' })).toEqual({ ok: false, error: 'forbidden' })
+    expect(nameOf()).toBe('Studio')
   })
 })
 
@@ -352,6 +400,14 @@ describe('over MCP', () => {
     expect(roleOf('eve')).toBeUndefined()
     expect(answer).toMatchObject({ isError: true, result: { error: 'not_found' } })
     expect(colors()).toEqual(before)
+  })
+
+  it('renames the active brand, with the same rules', async () => {
+    expect(await executeMcpTool(agent('member'), 'rename_brand', { name: 'Mine' })).toMatchObject({ isError: true, result: { error: 'forbidden' } })
+    expect(await executeMcpTool(agent('eve'), 'rename_brand', { brandId: 'b1', name: 'Mine' })).toMatchObject({ isError: true, result: { error: 'not_found' } })
+    expect(await executeMcpTool(agent('admin'), 'rename_brand', { name: '  ' })).toMatchObject({ isError: true, result: { error: 'invalid_input' } })
+    expect(await executeMcpTool(agent('admin'), 'rename_brand', { name: 'New name' })).toMatchObject({ isError: false, result: { brandId: 'b1', name: 'New name' } })
+    expect(await executeMcpTool(agent('member'), 'list_brands', {})).toMatchObject({ result: { brands: [{ id: 'b1', name: 'New name' }] } })
   })
 
   it('runs the team tools with the same rules, and says what to do', async () => {

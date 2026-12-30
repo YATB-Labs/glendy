@@ -1,11 +1,11 @@
 // Drives teams in installed Chrome with four people: an owner who invites, a new person who makes an account from the
 // emailed link, a creator with a team of their own, and someone with the wrong account. It covers roles, a transfer,
-// removing, the team switcher (also on the rail and a phone), billing for a member, and the same over MCP.
+// removing, renaming, the team switcher (also on the rail and a phone), billing for a member, and the same over MCP.
 // Usage: `npm run verify:team [-- <out-dir>]` starts its own `vite dev` on port 3193 (VERIFY_PORT) on a fresh state and the
 // fake .dev.vars, with billing on. With an output dir it saves screenshots at 1280 and 390 px, and a video of each person.
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { chromium, type Browser, type Page } from 'playwright-core'
+import { chromium, type Browser, type Page, type Request } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
 import { codeSentTo, d1Rows, emailTo, expectEqual, failureShot, hydrated, ok, pickOption, section, shots, signInAgent, signUpAndOnboard, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
@@ -49,6 +49,8 @@ const go = async (page: Page, path: string, ready = SWITCHER) => {
 const notice = (page: Page, words: string | RegExp) => page.locator('main [role=status]').getByText(words).waitFor()
 const memberRow = (page: Page, name: string) => page.getByTestId('member-row').filter({ hasText: name })
 const activeTeam = async (page: Page) => (await page.locator(SWITCHER).getAttribute('aria-label'))!.replace(/[\u2068\u2069]/g, '')
+/** Waits for the switcher, which redraws a moment after a dialog closes. */
+const showsTeam = (page: Page, name: string) => until(`${name} in the switcher`, async () => ((await activeTeam(page)) === `Team: ${name}. Switch team` ? true : null), 3000)
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
 
 async function invite(page: Page, emails: string, role: string) {
@@ -228,6 +230,96 @@ try {
   expectEqual('get_billing refuses a member', await carlAgent('get_billing').then(() => 'answered', (e: Error) => /forbidden/.test(e.message)), true)
   await go(carl, '/posts')
   expectEqual('the web app keeps its own team', await activeTeam(carl), 'Team: Carl Creator Studio. Switch team')
+
+  section('An owner renames the team')
+  const renamer = (current = await person(browser, 'rename'))
+  await renamer.context().addCookies(await nora.context().cookies())
+  await go(renamer, '/posts')
+  await renamer.locator(SWITCHER).click()
+  await shots(renamer, 'rename-menu')
+  let sent: Request | undefined
+  renamer.on('request', (r) => {
+    if (r.method() === 'POST' && r.postData()?.includes('North Studio')) sent = r
+  })
+  await renamer.getByRole('menuitem', { name: 'Rename team' }).click()
+  const field = renamer.getByLabel('Team name')
+  const save = renamer.getByRole('dialog').getByRole('button', { name: 'Save' })
+  expectEqual('the form starts with the name, ready to type', [await field.inputValue(), await field.evaluate((el) => el === document.activeElement)].join(), `${TEAM},true`)
+  await shots(renamer, 'rename-dialog')
+  await field.fill('   ')
+  expectEqual('an empty name can’t be saved', await save.isDisabled(), true)
+  await field.fill('x'.repeat(81))
+  expectEqual('the field stops at 80 characters', (await field.inputValue()).length, 80)
+  d1Rows(`insert into brand (id, owner_user_id, name) select 'second', owner_user_id, 'Second Studio' from brand where name = '${TEAM}'`)
+  await field.fill('second studio')
+  await save.click()
+  await renamer.getByRole('alert').getByText(/already in use/).waitFor()
+  await shots(renamer, 'rename-taken')
+  await field.fill('  North Studio  ')
+  await save.click()
+  await renamer.getByRole('dialog').waitFor({ state: 'detached' })
+  await showsTeam(renamer, 'North Studio')
+  await renamer.locator('main').getByText('North Studio').waitFor()
+  ok('the switcher and the open page have the new name without a reload')
+  await shots(renamer, 'rename-saved')
+  await renamer.reload()
+  await hydrated(renamer, SWITCHER)
+  expectEqual('it is still there after a reload', await activeTeam(renamer), 'Team: North Studio. Switch team')
+
+  section('Who can’t rename it')
+  const nameOf = (id: string) => String(d1Rows(`select name from brand where id = '${id}'`)[0].name)
+  const teamId = joined.brandId as string
+  /** The request the owner's page sent, from someone else's browser. */
+  const replay = async (page: Page, swap: (body: string) => string) => {
+    const { 'content-type': type, 'x-tsr-serverfn': fn, accept } = sent!.headers()
+    return page.evaluate(
+      async ([url, headers, body]) => {
+        const res = await fetch(url, { method: 'POST', headers, body })
+        return `${res.status} ${await res.text()}`
+      },
+      [sent!.url(), { 'content-type': type, 'x-tsr-serverfn': fn, accept }, swap(sent!.postData()!)] as const,
+    )
+  }
+  const hijack = (body: string) => body.replace(/ *North Studio */, 'Hijacked')
+  await go(olive, '/team')
+  await olive.locator(SWITCHER).click()
+  await olive.getByRole('menuitemradio', { name: /North Studio/ }).waitFor()
+  expectEqual('a member has no Rename team', await olive.getByRole('menuitem', { name: 'Rename team' }).count(), 0)
+  await shots(olive, 'rename-as-member')
+  await olive.keyboard.press('Escape')
+  const asMember = await replay(olive, hijack)
+  console.log(`    member's direct request: ${asMember}`)
+  expectEqual('the server refuses a member’s direct request', [asMember.includes('forbidden'), nameOf(teamId)].join(), 'true,North Studio')
+  const crossBrand = await replay(renamer, (body) => hijack(body).replace(teamId, ownBrand))
+  console.log(`    owner's direct request for another brand: ${crossBrand}`)
+  expectEqual('and an owner’s for a brand they aren’t in', [crossBrand.includes('not_found'), nameOf(ownBrand)].join(), 'true,Carl Creator Studio')
+  const blank = await replay(renamer, (body) => body.replace(/ *North Studio */, '   '))
+  console.log(`    a blank name: ${blank.slice(0, 300)}`)
+  expectEqual('and a blank name', [blank.includes('"k":["error"]'), nameOf(teamId)].join(), 'true,North Studio')
+  await go(nora, newLink, 'main a, main button')
+  ok('an invite link from before the rename still opens')
+
+  section('Renaming over MCP')
+  const refused = await carlAgent('rename_brand', { brandId: teamId, name: 'Hijacked' }).then(() => 'renamed', (e: Error) => e.message)
+  console.log(`    ${refused}`)
+  expectEqual('rename_brand refuses a member', /forbidden/.test(refused), true)
+  const renamed = await agent('rename_brand', { brandId: teamId, name: '  South Studio ' })
+  console.log(`    rename_brand: ${JSON.stringify(renamed)}`)
+  const after = (await agent('list_brands')).brands as { id: string; name: string; role: string }[]
+  console.log(`    list_brands: ${JSON.stringify(after.map(({ id, name, role }) => ({ id, name, role })))}`)
+  expectEqual('list_brands has the new name', after.find((b) => b.id === teamId)?.name, 'South Studio')
+  await renamer.setViewportSize({ width: 390, height: 844 })
+  await go(renamer, '/team')
+  expectEqual('and so does the web app', await activeTeam(renamer), 'Team: South Studio. Switch team')
+  await renamer.locator(SWITCHER).click()
+  await renamer.getByRole('menuitem', { name: 'Rename team' }).click()
+  await field.fill('West Studio')
+  await save.click()
+  await renamer.getByRole('dialog').waitFor({ state: 'detached' })
+  await showsTeam(renamer, 'West Studio')
+  ok('it works on a phone')
+  expectEqual('and nothing scrolls sideways', await sideways(renamer), false)
+  await shots(renamer, 'rename-phone-saved')
 
   section('On a phone, and right to left')
   await nora.setViewportSize({ width: 390, height: 844 })

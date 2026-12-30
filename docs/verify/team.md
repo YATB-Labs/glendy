@@ -15,6 +15,9 @@ fake `.dev.vars` and billing on. It needs installed Chrome. Design: [team-member
 - An owner transfers the team and becomes a member. Someone removed loses the team with their next request.
 - Over MCP: `list_members`, `invite_member`, `list_my_invites`, `accept_invite`, `set_active_brand` and `list_brands`.
   `get_billing` refuses a member, and the web app keeps its own active team.
+- An owner renames the team, on a desktop and a phone. The switcher and the open page show the new name at once and after
+  a reload. The server refuses the same request from a member, for another brand and with a blank name.
+- `rename_brand` renames over MCP, refuses a member, and `list_brands` has the new name.
 - On a phone, in English and Arabic, nothing scrolls sideways.
 
 Google sign-in from an invite needs a real Google login, so check that by hand.
