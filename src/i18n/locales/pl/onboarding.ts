@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Z podcastu lub newslettera',
   referralOther: 'Z innego miejsca',
   referralDetail: 'Skąd? (opcjonalnie)',
+  productUpdates: 'wysyłajcie mi e-mailem porady i nowości o produkcie (obiecujemy, że to naprawdę przydatne rzeczy, a nie spam 😭)',
   brandTitle: 'Nazwij swoją markę',
   brandManagerSubtitle: 'Podaj nazwę pierwszego twórcy lub pierwszej marki, którymi się zajmujesz.',
   brandSubtitle: `Dla niej ${siteConfig.name} będzie tworzyć treści.`,

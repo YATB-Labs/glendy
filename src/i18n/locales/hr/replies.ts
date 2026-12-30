@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Poruka s linkom',
   linkButton: 'Gumb za link',
   watermark: 'Vodeni žig',
+  watermarkAsk: 'To može isključiti samo vlasnik ili administrator jer je potreban plaćeni dodatak.',
   watermarkAdd: `Dodaj „sent with ${siteConfig.host}”`,
   saveRule: 'Spremi pravilo',
   previewYou: 'ti',

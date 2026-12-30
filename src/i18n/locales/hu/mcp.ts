@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Karusszelek és stílusok létrehozása, szerkesztése, exportálása és törlése',
   consentUploads: 'Feltöltések hozzáadása és törlése',
   consentPublish: 'Bejegyzések közzététele és ütemezése a csatlakoztatott fiókjaidban',
+  consentTeam: 'Emberek meghívása, szerepkörök módosítása és a számlázás megtekintése az általad kezelt csapatokban',
   consentReplies: 'Az automatikus válaszaid létrehozása, módosítása és törlése',
   consentAllow: 'Engedélyezés',
   consentConnecting: 'Csatlakoztatás…',

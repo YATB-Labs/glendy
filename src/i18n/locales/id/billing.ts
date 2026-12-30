@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Tidak ada biaya yang ditagih. Paket bulanan masih tersedia di bawah.',
-  brand: 'Merek',
   planMonthly: 'Bulanan',
   planPastDue: 'Menunggak',
   planCancels: 'Berhenti {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Membuka pembayaran…',
   cardUnavailable: 'Paket bulanan sedang tidak tersedia. Coba lagi nanti.',
   cardCheckoutFailed: 'Halaman pembayaran gagal terbuka. Tunggu sebentar, lalu coba lagi.',
+  cardPortalPayer: 'Paket ini memakai akun tagihan pribadi dari sebelum ada fitur tim. Hanya orang yang membuatnya yang bisa membukanya.',
+  changePayer: 'Paket ini memakai akun tagihan pribadi dari sebelum ada fitur tim. Hanya orang yang membuatnya yang bisa mengubahnya.',
   cardPortalFailed: 'Portal tagihan gagal terbuka. Tunggu sebentar, lalu coba lagi.',
   returnedOn: 'Paket bulanan sudah aktif untuk {brand}.',
   returnedTurningOn: 'Mengaktifkan paket bulanan',

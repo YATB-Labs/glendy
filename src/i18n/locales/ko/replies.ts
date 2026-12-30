@@ -186,6 +186,7 @@ export default {
   linkMessage: '링크와 함께 보낼 메시지',
   linkButton: '링크 버튼',
   watermark: '워터마크',
+  watermarkAsk: '유료 부가 기능이 필요해서 소유자나 관리자만 끌 수 있어요.',
   watermarkAdd: `“sent with ${siteConfig.host}” 추가`,
   saveRule: '규칙 저장',
   previewYou: '나',

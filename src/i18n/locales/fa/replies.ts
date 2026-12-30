@@ -186,6 +186,7 @@ export default {
   linkMessage: 'پیام همراه لینک',
   linkButton: 'دکمه لینک',
   watermark: 'واترمارک',
+  watermarkAsk: 'فقط مالک یا ادمین می‌تواند این را خاموش کند، چون به یک افزونه پولی نیاز دارد.',
   watermarkAdd: `افزودن «sent with ${siteConfig.host}»`,
   saveRule: 'ذخیره قانون',
   previewYou: 'شما',

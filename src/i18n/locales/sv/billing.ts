@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Ingen debitering. Månadsplanen finns fortfarande tillgänglig nedan.',
-  brand: 'Varumärke',
   planMonthly: 'Månadsplan',
   planPastDue: 'Förfallen',
   planCancels: 'Avslutas {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Öppnar kassan…',
   cardUnavailable: 'Månadsplaner är inte tillgängliga just nu. Försök igen senare.',
   cardCheckoutFailed: 'Kassan öppnades inte. Försök igen om en stund.',
+  cardPortalPayer: 'Planen ligger på ett personligt betalningskonto från tiden innan team fanns. Bara personen som skapade kontot kan öppna det.',
+  changePayer: 'Planen ligger på ett personligt betalningskonto från tiden innan team fanns. Bara personen som skapade kontot kan ändra planen.',
   cardPortalFailed: 'Betalningsportalen öppnades inte. Försök igen om en stund.',
   returnedOn: 'Månadsplanen är aktiv för {brand}.',
   returnedTurningOn: 'Aktiverar månadsplanen',

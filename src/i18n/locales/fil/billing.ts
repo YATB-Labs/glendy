@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Walang siningil. Available pa rin ang buwanang plan sa ibaba.',
-  brand: 'Brand',
   planMonthly: 'Buwanan',
   planPastDue: 'Overdue',
   planCancels: 'Makakansela sa {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Binubuksan ang checkout…',
   cardUnavailable: 'Hindi available ang mga buwanang plan ngayon. Subukan ulit mamaya.',
   cardCheckoutFailed: 'Hindi bumukas ang checkout. Subukan ulit maya-maya.',
+  cardPortalPayer: 'Nasa personal na billing account ang plan na ito, mula noong wala pang mga team. Ang taong nag-set up lang nito ang puwedeng magbukas nito.',
+  changePayer: 'Nasa personal na billing account ang plan na ito, mula noong wala pang mga team. Ang taong nag-set up lang nito ang puwedeng magbago nito.',
   cardPortalFailed: 'Hindi bumukas ang billing portal. Subukan ulit maya-maya.',
   returnedOn: 'Naka-on na ang buwanang plan para sa {brand}.',
   returnedTurningOn: 'Ino-on ang buwanang plan',

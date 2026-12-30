@@ -1,6 +1,7 @@
-// A stand-in for Google's OAuth, the YouTube Data API (channels, playlistItems, videos) and the YouTube Analytics API
-// (shares by video), for local development and verify:flow. One server for all of Google's hosts: the paths don't collide.
+// A stand-in for Google's OAuth, the YouTube Data API (channels, playlistItems, videos, resumable uploads, thumbnails) and
+// the YouTube Analytics API (shares by video), for local development and verify:flow. One server for all of Google's hosts: the paths don't collide.
 // Point YOUTUBE_API_BASE_URL in .dev.vars at it. Usage: npm run fake:youtube
+import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { FAKE_COVER } from './fake-tiktok.ts'
@@ -49,13 +50,33 @@ export function fakeUploads(account: AccountKey, origin = `http://localhost:${FA
 
 type Grant = { account: AccountKey; scopes: string[] }
 const READ = 'https://www.googleapis.com/auth/youtube.readonly'
+const UPLOAD = 'https://www.googleapis.com/auth/youtube.upload'
 const ANALYTICS = 'https://www.googleapis.com/auth/yt-analytics.readonly'
+
+/** A video sent with a resumable upload, as GET /__fake/videos lists it. */
+export type FakeYoutubeVideo = {
+  id: string
+  account: AccountKey
+  title: string
+  description: string
+  privacyStatus: string
+  madeForKids: boolean
+  size: number
+  /** The bytes received so far, and how many requests brought them. */
+  received: number
+  parts: number
+  sha256: string | null
+  thumbnailBytes: number | null
+  /** How often its status was read: YouTube is still processing it the first time. */
+  checks: number
+}
 
 export function startFakeYoutube(port = FAKE_YOUTUBE_PORT): Promise<Server> {
   const codes = new Map<string, Grant>()
   const accessTokens = new Map<string, Grant>()
   const refreshTokens = new Map<string, Grant>()
   const revoked: AccountKey[] = []
+  const videos: (FakeYoutubeVideo & { file: Buffer[] })[] = []
   let issued = 0
 
   const json = (status: number, body: unknown) => ({ status, type: 'application/json', body: JSON.stringify(body) })
@@ -136,12 +157,49 @@ export function startFakeYoutube(port = FAKE_YOUTUBE_PORT): Promise<Server> {
     }
 
     if (req.method === 'GET' && url.pathname === '/__fake/revoked') return json(200, revoked)
+    if (req.method === 'GET' && url.pathname === '/__fake/videos') return json(200, videos.map(({ file: _, ...video }) => video))
     if (req.method === 'GET' && /^\/__fake\/(cover|avatar)\//.test(url.pathname)) return { status: 200, type: 'image/png', body: FAKE_COVER }
 
     const grant = accessTokens.get((req.headers.authorization ?? '').replace(/^Bearer /, ''))
     if (!grant) return apiError(401, 'authError')
     const channel = FAKE_YOUTUBE_CHANNELS[grant.account]
     const uploads = fakeUploads(grant.account, url.origin)
+
+    if (url.pathname.startsWith('/upload/')) {
+      if (!grant.scopes.includes(UPLOAD)) return apiError(403, 'insufficientPermissions')
+      const sent = await bytes(req)
+      if (url.pathname === '/upload/youtube/v3/thumbnails/set') {
+        const video = videos.find((v) => v.id === q.get('videoId'))
+        if (!video) return apiError(404, 'videoNotFound')
+        video.thumbnailBytes = sent.length
+        return json(200, { kind: 'youtube#thumbnailSetResponse' })
+      }
+      if (url.pathname !== '/upload/youtube/v3/videos' || q.get('uploadType') !== 'resumable') return apiError(400, 'badRequest')
+      if (req.method === 'POST') {
+        const { snippet, status } = JSON.parse(sent.toString()) as { snippet: { title: string; description: string }; status: { privacyStatus: string; selfDeclaredMadeForKids: boolean } }
+        if (!snippet.title.trim() || snippet.title.length > 100 || /[<>]/.test(snippet.title)) return apiError(400, 'invalidTitle')
+        if (Buffer.byteLength(snippet.description) > 5000 || /[<>]/.test(snippet.description)) return apiError(400, 'invalidDescription')
+        const id = `short-${videos.length + 1}`
+        const size = Number(req.headers['x-upload-content-length'])
+        videos.push({ id, account: grant.account, ...snippet, privacyStatus: status.privacyStatus, madeForKids: status.selfDeclaredMadeForKids, size, received: 0, parts: 0, sha256: null, thumbnailBytes: null, checks: 0, file: [] })
+        return { status: 200, location: `${url.origin}/upload/youtube/v3/videos?uploadType=resumable&upload_id=${id}` }
+      }
+      const video = videos.find((v) => v.id === q.get('upload_id'))
+      const range = /^bytes (?:\*|(\d+)-(\d+))\/(\d+)$/.exec(String(req.headers['content-range']))
+      if (!video || !range) return apiError(video ? 400 : 404, video ? 'badContentRange' : 'notFound')
+      if (range[1] !== undefined) {
+        const [from, to] = [Number(range[1]), Number(range[2])]
+        const last = to + 1 === video.size
+        // Every part but the last is a multiple of 256 KiB and starts where the one before it ended.
+        if (from !== video.received || sent.length !== to - from + 1 || (!last && sent.length % (256 * 1024))) return apiError(400, 'badContentRange')
+        video.file.push(sent)
+        video.received += sent.length
+        video.parts++
+        if (last) video.sha256 = createHash('sha256').update(Buffer.concat(video.file)).digest('hex')
+      }
+      if (video.sha256) return json(200, { kind: 'youtube#video', id: video.id })
+      return { status: 308, headers: video.received ? { range: `bytes=0-${video.received - 1}` } : {} }
+    }
 
     if (url.pathname.startsWith('/youtube/v3/') && !grant.scopes.includes(READ)) return apiError(403, 'insufficientPermissions')
 
@@ -175,6 +233,8 @@ export function startFakeYoutube(port = FAKE_YOUTUBE_PORT): Promise<Server> {
     if (url.pathname === '/youtube/v3/videos') {
       const ids = (q.get('id') ?? '').split(',')
       if (ids.length > 50) return apiError(400, 'invalidFilters')
+      const posted = videos.find((v) => v.sha256 && v.id === ids[0])
+      if (posted) return json(200, { items: [{ id: posted.id, status: { uploadStatus: posted.checks++ ? 'processed' : 'uploaded', privacyStatus: posted.privacyStatus } }] })
       return json(200, { items: uploads.filter((v) => ids.includes(v.id)) })
     }
 
@@ -193,7 +253,7 @@ export function startFakeYoutube(port = FAKE_YOUTUBE_PORT): Promise<Server> {
   const server = createServer((req, res) => {
     void handle(req)
       .then((r) => {
-        res.writeHead(r.status, 'location' in r ? { location: r.location } : { 'content-type': r.type })
+        res.writeHead(r.status, 'location' in r ? { location: r.location } : 'headers' in r ? r.headers : { 'content-type': r.type })
         res.end('body' in r ? r.body : undefined)
       })
       .catch((error: unknown) => {
@@ -205,13 +265,12 @@ export function startFakeYoutube(port = FAKE_YOUTUBE_PORT): Promise<Server> {
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
-function body(req: IncomingMessage) {
-  return new Promise<string>((resolve) => {
-    let data = ''
-    req.on('data', (chunk: Buffer) => (data += chunk.toString()))
-    req.on('end', () => resolve(data))
-  })
+async function bytes(req: IncomingMessage) {
+  const chunks: Buffer[] = []
+  for await (const chunk of req) chunks.push(chunk as Buffer)
+  return Buffer.concat(chunks)
 }
+const body = async (req: IncomingMessage) => (await bytes(req)).toString()
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await startFakeYoutube()

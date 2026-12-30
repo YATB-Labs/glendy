@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Podcast 或電子報',
   referralOther: '其他管道',
   referralDetail: '從哪裡得知？（選填）',
+  productUpdates: '把使用技巧和產品更新寄到我的信箱吧（我們保證真的有用，不是垃圾信 😭）',
   brandTitle: '為你的品牌命名',
   brandManagerSubtitle: '輸入你管理的第一位創作者或第一個品牌的名稱。',
   brandSubtitle: `${siteConfig.name} 會為這個品牌製作內容。`,

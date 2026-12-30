@@ -46,6 +46,7 @@ export default {
   consentEdit: 'ካሩሰሎችን እና ቅጦችን መፍጠር፣ ማርትዕ፣ ወደ ፋይል መላክ እና መሰረዝ',
   consentUploads: 'ሰቀላዎችን ማከል እና መሰረዝ',
   consentPublish: 'በተገናኙ መለያዎችዎ ላይ ልጥፎችን ማተም እና መርሐግብር ማስያዝ',
+  consentTeam: 'በሚያስተዳድሯቸው ቡድኖች ውስጥ ሰዎችን መጋበዝ፣ ሚናዎችን መለወጥ እና ክፍያዎችን ማየት',
   consentReplies: 'ራስ-ሰር ምላሾችዎን መፍጠር፣ መለወጥ እና መሰረዝ',
   consentAllow: 'ፍቀድ',
   consentConnecting: 'በማገናኘት ላይ…',

@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Vytvářet, upravovat, exportovat a mazat karusely a styly',
   consentUploads: 'Přidávat a mazat nahrané soubory',
   consentPublish: 'Zveřejňovat a plánovat příspěvky na vašich připojených účtech',
+  consentTeam: 'Zvát lidi, měnit role a zobrazit fakturaci v týmech, které spravujete',
   consentReplies: 'Vytvářet, měnit a mazat vaše automatické odpovědi',
   consentAllow: 'Povolit',
   consentConnecting: 'Připojuje se…',

@@ -1,6 +1,6 @@
-# YouTube connect, import and analytics
+# YouTube connect, import, analytics and Shorts
 
-A user connects a YouTube channel from the Connect step or the Accounts sheet on `/posts`. Glendy imports the channel and its public videos, and shows them on `/posts` beside the other accounts. Glendy can't publish to YouTube yet.
+A user connects a YouTube channel from the Connect step or the Accounts sheet on `/posts`. Glendy imports the channel and its public videos, and shows them on `/posts` beside the other accounts. The composer posts a video to the channel as a Short.
 
 ## Sub-features
 
@@ -10,12 +10,19 @@ A user connects a YouTube channel from the Connect step or the Accounts sheet on
 - Views, likes and comments come from the Data API. Shares come from the Analytics API, which runs 2 to 3 days behind. A count YouTube withholds shows as a dash.
 - Disconnect revokes the grant at Google when the user has no other YouTube connection, and deletes the channel's data when no brand is connected to it (`forgetChannel` in `src/server/social/youtube-data.ts`). The `0 0 * * *` cron runs `pruneYoutubeData`, which deletes what no sync has refreshed for 29 days, a day short of YouTube's limit because it runs once a day. A sync that ends after its channel was deleted removes the files it stored (`sweepDeletedChannel`).
 - A YouTube video has no Convert to carousel, because YouTube forbids downloading it.
+- Posting (`src/server/publish/youtube.ts`) uses the shared publish path in [publish.md](publish.md). It needs the `youtube.upload` scope, so a channel connected before has to reconnect. A Short is one square or vertical video of up to three minutes (`src/lib/publish-rules.ts`). The caption is the description. The title, visibility and made for kids are its settings (`src/lib/youtube-publish.ts`).
+- YouTube takes the file as a resumable upload, not from a URL. Each 8 MiB part is one Workflow step, which first asks Google how much it has, so a retry goes on from there and never makes a second video. Only the last part can create the video (`mayPost`): if its retries run out, the job ends `unconfirmed`, and before it `failed`.
+- The cover goes up as a thumbnail once YouTube has processed the video. A refused thumbnail is logged and the job still ends `published`.
+- An agent can't post, retry or reschedule a YouTube post over MCP: `creator_must_post`, from `creatorOnly` on the publisher. Google wants a person to approve each upload. An agent can still list the videos and cancel a scheduled post.
+- Forgetting a channel also deletes the calendar posts that went only to it.
 
 ## Driving it with verify:flow (fake YouTube)
 
-`npm run verify:flow -- --features youtube` starts `scripts/fake-youtube.ts` on port 3105, which `YOUTUBE_API_BASE_URL` in `.dev.vars` must point at. The fake stands in for Google's consent screen, both APIs and the revoke endpoint. `@danakim` has 53 public videos, a private one and a premiere. `@danacooks` has no videos. "Continue without a channel" is a Google account with no channel. `GET /__fake/revoked` lists the accounts whose grant ended.
+`npm run verify:flow -- --features youtube` starts `scripts/fake-youtube.ts` on port 3105, which `YOUTUBE_API_BASE_URL` in `.dev.vars` must point at. The fake stands in for Google's consent screen, both APIs and the revoke endpoint, and takes uploads. `@danakim` has 53 public videos, a private one and a premiere. `@danacooks` has no videos. "Continue without a channel" is a Google account with no channel. `GET /__fake/revoked` lists the accounts whose grant ended, and `GET /__fake/videos` the uploaded videos with their settings, parts and SHA-256.
 
-The block runs on `/posts` after the accounts block and ends with the channel disconnected, so other blocks keep their account counts. Screenshots: `youtube-no-channel`, `youtube-posts`, `youtube-accounts`, `youtube-disconnect`.
+After the import, the block posts a vertical MP4 of over 16 MiB, drawn by the local ffmpeg, as a Short (`verifyYoutubeShort` in `scripts/verify-composer.ts`). A landscape one greys the channel out.
+
+The block runs on `/posts` after the accounts block and ends with the channel disconnected, so other blocks keep their account counts. Screenshots: `youtube-no-channel`, `youtube-posts`, `youtube-short-landscape`, `youtube-short-settings`, `youtube-short-posted`, `youtube-accounts`, `youtube-disconnect`.
 
 ## Driving it against real YouTube (manual, needs the human)
 

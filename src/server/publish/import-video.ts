@@ -3,7 +3,7 @@
 // of how the download went; finalizeVideoUpload reads it, then checks the file as it does an uploaded one.
 import { env, WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers'
 import { and, eq, gt, isNull } from 'drizzle-orm'
-import { MEDIA_TYPES } from '#/lib/publish'
+import { AGENT_VIDEO_MAX_BYTES, type MEDIA_TYPES } from '#/lib/publish'
 import { db } from '#/server/db/client'
 import { media } from '#/server/db/schema'
 import { ExpectedError } from '#/server/expected-error'
@@ -72,10 +72,9 @@ export async function downloadVideo({ brandId, mediaId, url }: VideoImport): Pro
     if (error === 'fetch_failed' && (status >= 500 || status === 429)) throw new ExpectedError(`the host did not send the video: ${fetched.status ?? 'no answer'}`)
     return { ok: false, error }
   }
-  const { maxBytes } = MEDIA_TYPES.video
   const { body, headers } = fetched.response
   if (!body) return { ok: false, error: 'invalid_video' }
-  if (Number(headers.get('content-length')) > maxBytes) {
+  if (Number(headers.get('content-length')) > AGENT_VIDEO_MAX_BYTES) {
     await body.cancel().catch(() => {})
     return { ok: false, error: 'too_large' }
   }
@@ -104,7 +103,7 @@ export async function downloadVideo({ brandId, mediaId, url }: VideoImport): Pro
     let sizeBytes = 0
     while (part.byteLength) {
       sizeBytes += part.byteLength
-      if (sizeBytes > maxBytes) return { ok: false, error: 'too_large' }
+      if (sizeBytes > AGENT_VIDEO_MAX_BYTES) return { ok: false, error: 'too_large' }
       parts.push(await upload.uploadPart(parts.length + 1, part))
       if (part.byteLength < DOWNLOAD_PART_BYTES) break
       part = await nextPart(part.buffer)

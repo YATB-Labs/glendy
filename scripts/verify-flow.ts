@@ -13,12 +13,12 @@ import { drawSlides, heldInR2, verifyEditor, verifyR2Cleared, verifyUnfinishedDr
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { verifyLandscape } from './verify-landscape.ts'
 import { verifySharePost } from './verify-share-post.ts'
-import { verifyComposer } from './verify-composer.ts'
+import { verifyComposer, verifyYoutubeShort } from './verify-composer.ts'
 import { verifyUploadsPage } from './verify-uploads.ts'
 import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
 import { verifyPhotoLayers } from './verify-photo-layers.ts'
-import { ACCOUNT, type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, finishWithAgent, hydrated, logOutFromMenu, ok, r2Keys, r2Object, section, shot, shots, signInAgent, skipWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
+import { ACCOUNT, type Doc, checksPassed, codeSentTo, failureShot, d1Rows, expectEqual, finishWithAgent, hydrated, logOutFromMenu, ok, r2Keys, r2Object, section, shot, shots, signInAgent, finishWelcomeStory, sleep, submitWhenTurnstileReady, pickOption, timingTable, until } from './verify-harness.ts'
 import { FAKE_APIFY_PORT, startFakeApify } from './fake-apify.ts'
 import { FAKE_INSTAGRAM_ACCOUNTS, FAKE_META_PORT, FAKE_META_POSTS, fakeInstagramMedia, startFakeMeta, type FakeSend } from './fake-meta.ts'
 import { FAKE_LOOPS_KEY, FAKE_LOOPS_PORT, startFakeLoops } from './fake-loops.ts'
@@ -176,6 +176,18 @@ async function sampleVideo(page: Page) {
     return btoa(binary)
   })
   return Buffer.from(base64, 'base64')
+}
+
+/** Two noisy 3-second H.264 MP4s from the local ffmpeg: a vertical one of more than two 8 MiB parts, and a small landscape one. */
+function shortVideos() {
+  const make = (name: string, size: string, crf: string) => {
+    const file = join(tmpdir(), `glendy-verify-${process.pid}-${name}.mp4`)
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=s=${size}:r=30:d=3,noise=alls=60:allf=t`, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', crf, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file])
+    const bytes = readFileSync(file)
+    rmSync(file)
+    return bytes
+  }
+  return { video: make('tall', '1080x1920', '36'), wide: make('wide', '640x360', '40') }
 }
 
 /** A 91-second 360x640 H.264 MP4 at 1 fps from the local ffmpeg: past a Facebook Reel's 90 seconds, and too long to
@@ -364,12 +376,35 @@ async function main() {
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('heading', { name: 'Made to pair with your existing AI subscription' }).waitFor()
     ok('the story opens on the promise, and Continue moves to the next screen')
+    expectEqual('the story has no Skip', await page.getByRole('button', { name: 'Skip' }).count(), 0)
+    const savedScreen = () => d1Rows(`select p.welcome_screen as screen from onboarding_progress p join user u on u.id = p.user_id where u.email = '${user.email}'`)[0]?.screen
+    const onScreen = (n: number) => page.getByText(`Screen ${n} of 8`).waitFor({ state: 'attached' })
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await onScreen(4)
+    // Screen 3 was saved on the way here too, so wait for this one before going back.
+    await until('screen 4 to be saved', () => (savedScreen() === 'carousel' ? true : null))
+    await page.keyboard.press('ArrowLeft')
+    await onScreen(3)
+    await until('the story screen to be saved', () => (savedScreen() === 'posts' ? true : null))
+    await page.reload()
+    await onScreen(3)
+    await shots(page, 'onboarding-welcome-resumed')
+    ok('a reload stays on the story screen last seen, after going back too')
+    const phone = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 390, height: 844 } })
+    const second = await phone.newPage()
+    await second.goto(`${BASE}/login`)
+    await second.getByText('Screen 3 of 8').waitFor({ state: 'attached' })
+    await phone.close()
+    ok('a second browser opens the story on that screen')
     expectEqual('unfinished user is sent from /posts to the welcome story', await landedOn(page, '/posts'), '/onboarding/welcome')
     expectEqual('unfinished user is sent from /login to the welcome story', await landedOn(page, '/login'), '/onboarding/welcome')
-    expectEqual('step 1 user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/you')
+    expectEqual('step 1 user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/welcome')
+    expectEqual('About you stays closed until the story is finished', await landedOn(page, '/onboarding/you'), '/onboarding/welcome')
     await page.goto(`${BASE}/onboarding`)
-    await skipWelcomeStory(page, BASE)
-    ok('Skip leaves the welcome story for About you')
+    await finishWelcomeStory(page, BASE)
+    ok('the last screen leaves the welcome story for About you')
+    expectEqual('a finished story is not shown again', await landedOn(page, '/onboarding'), '/onboarding/you')
 
     await hydrated(page, 'input[name=displayName]')
     await shots(page, 'onboarding-you')
@@ -475,6 +510,19 @@ async function main() {
       await hydrated(p, 'main button')
       await p.getByRole('button', { name: /^Accounts/ }).click()
       await sheet(p).waitFor()
+    }
+    /** Gives the user a connected agent straight in D1, and takes it away again. */
+    const addAgent = () => {
+      const expiry = Date.now() + 3600_000
+      d1Rows(`insert into mcp_oauth_client (id, name, redirect_uris) values ('vf_client', 'claude-code', '["http://127.0.0.1:9999/cb"]')`)
+      d1Rows(
+        `insert into mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at, verified_at)
+         select 'vf_grant', id, 'vf_client', '127.0.0.1:9999', 'mcp', '${BASE}/api/mcp', 'vf_at', ${expiry}, 'vf_rt', ${expiry}, 1 from user where email = '${user.email}'`,
+      )
+    }
+    const removeAgent = () => {
+      d1Rows(`delete from mcp_oauth_grant where id = 'vf_grant'`)
+      d1Rows(`delete from mcp_oauth_client where id = 'vf_client'`)
     }
     const thisBrand = `select b.id from brand b join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
 
@@ -753,7 +801,7 @@ async function main() {
       await page.getByText('Waiting for your agent to connect…').waitFor()
       await shots(page, 'onboarding-agent')
       expectEqual('the agent step holds Continue back until an agent connects', await proceed.isDisabled(), true)
-      expectEqual('no page of the app opens before that', await landedOn(page, '/posts'), '/onboarding/connect')
+      expectEqual('no page of the app opens before that, and the connect step is not shown again', await landedOn(page, '/posts'), '/onboarding/agent')
       expectEqual('the agent step stays open to come back to', await landedOn(page, '/onboarding/agent'), '/onboarding/agent')
       expectEqual('the first-session prompt waits for an agent', await landedOn(page, '/onboarding/start'), '/onboarding/agent')
       await page.goto(`${BASE}/onboarding/agent`)
@@ -775,7 +823,7 @@ async function main() {
       await page.getByRole('heading', { name: 'New to glendy?' }).waitFor()
       await page.getByText("I'm new to glendy.").waitFor()
       await shots(page, 'onboarding-start')
-      expectEqual('the app stays closed until Continue on the first-session prompt', await landedOn(page, '/posts'), '/onboarding/connect')
+      expectEqual('the app stays closed until Continue on the first-session prompt', await landedOn(page, '/posts'), '/onboarding/start')
       expectEqual('the first-session prompt opens once an agent is connected', await landedOn(page, '/onboarding/start'), '/onboarding/start')
       await hydrated(page, 'pre + div button')
       await proceed.click()
@@ -788,20 +836,14 @@ async function main() {
       await shots(page, 'mcp-after-onboarding')
       // An agent connects while the page waits: the first-session prompt shows up.
       await page.getByText('Waiting for your agent to connect…').waitFor()
-      const grantExpiry = Date.now() + 3600_000
-      d1Rows(`insert into mcp_oauth_client (id, name, redirect_uris) values ('vf_client', 'claude-code', '["http://127.0.0.1:9999/cb"]')`)
-      d1Rows(
-        `insert into mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at, verified_at)
-         select 'vf_grant', id, 'vf_client', '127.0.0.1:9999', 'mcp', '${BASE}/api/mcp', 'vf_at', ${grantExpiry}, 'vf_rt', ${grantExpiry}, 1 from user where email = '${user.email}'`,
-      )
+      addAgent()
       await page.getByRole('heading', { name: 'New to glendy?' }).waitFor({ timeout: 10_000 })
       await page.getByText("I'm new to glendy.").waitFor()
       await page.locator('li').filter({ hasText: 'claude-code' }).waitFor()
       await shots(page, 'mcp-agent-connected')
       ok('/mcp waits for the connection, then shows the first-session prompt, and the agent in Connected agents')
       // Leave no grant behind for the hand-off checks later on.
-      d1Rows(`delete from mcp_oauth_grant where id = 'vf_grant'`)
-      d1Rows(`delete from mcp_oauth_client where id = 'vf_client'`)
+      removeAgent()
       await page.goto(`${BASE}/posts`)
       await page.getByRole('heading', { name: 'Posts' }).waitFor()
       await page.locator('main').getByText(`${user.name} Studio`).waitFor()
@@ -1742,9 +1784,12 @@ async function main() {
           brands: `${user.name} Studio`,
         }),
       )
-      expectEqual('finished user is sent from /onboarding to /posts', await landedOn(page, '/onboarding'), '/posts')
+      addAgent()
+      expectEqual('finished user with an agent is sent from /onboarding to /posts', await landedOn(page, '/onboarding'), '/posts')
       expectEqual('finished user never sees the welcome story', await landedOn(page, '/onboarding/welcome'), '/posts')
-      expectEqual('finished user is sent from /signup to /posts', await landedOn(page, '/signup'), '/posts')
+      expectEqual('finished user with an agent is sent from /signup to /posts', await landedOn(page, '/signup'), '/posts')
+      removeAgent()
+      await page.goto(`${BASE}/posts`)
 
       section('App sidebar')
       const nav = page.getByRole('navigation', { name: 'App' })
@@ -1786,7 +1831,7 @@ async function main() {
     }
 
     // Leaves no channel connected, so the account counts of the blocks after it don't change.
-    if (block('YouTube: connect a channel, its videos on /posts, disconnect (fake YouTube server)', ['youtube'])) {
+    if (block('YouTube: connect a channel, its videos on /posts, post a Short, disconnect (fake YouTube server)', ['youtube'])) {
       await page.goto(`${BASE}/posts`)
       const youtube = sheet(page).getByRole('region', { name: 'YouTube accounts' })
       let consent = new URLSearchParams()
@@ -1802,9 +1847,9 @@ async function main() {
       await connectYoutube('Cancel')
       await sheet(page).getByText('No problem. You can connect YouTube anytime.').waitFor()
       expectEqual(
-        'Google is asked for the two read-only scopes, with a refresh token',
+        'Google is asked to view the channel, upload to it and read its shares, with a refresh token',
         `${consent.get('scope')} ${consent.get('access_type')}`,
-        'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly offline',
+        'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/yt-analytics.readonly offline',
       )
       await connectYoutube('Continue without a channel')
       await sheet(page).getByText('That Google account has no YouTube channel.').waitFor()
@@ -1851,18 +1896,22 @@ async function main() {
       await page.getByRole('button', { name: '@danakim' }).click()
       await shots(page, 'youtube-posts')
 
+      await verifyYoutubeShort({ page, base: BASE, thisBrand, ...shortVideos() })
+
+      await page.goto(`${BASE}/posts`)
       await openSheet(page)
       await shots(page, 'youtube-accounts')
       await row(page, '@danakim').getByRole('button', { name: 'Disconnect' }).click()
-      await row(page, '@danakim').getByText('deletes the videos and analytics it imported').waitFor()
+      await row(page, '@danakim').getByText('deletes its posts, imported videos and analytics here').waitFor()
       await shots(page, 'youtube-disconnect')
       await row(page, '@danakim').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
       await sheet(page).getByText('Disconnected @danakim.').waitFor()
       expectEqual(
-        'disconnecting revokes access at Google and deletes the channel, its videos and its covers',
+        'disconnecting revokes access at Google and deletes the channel, its videos, its covers and the post that went only to it',
         JSON.stringify([
           await (await fetch(`http://localhost:${FAKE_YOUTUBE_PORT}/__fake/revoked`)).json(),
-          d1Rows(`select (select count(*) from social_account where platform = 'youtube') + (select count(*) from post where platform = 'youtube') as n`)[0].n,
+          d1Rows(`select (select count(*) from social_account where platform = 'youtube') + (select count(*) from post where platform = 'youtube') +
+               (select count(*) from publish_post p where not exists (select 1 from publish_job j where j.post_id = p.id)) as n`)[0].n,
           r2Keys(`accounts/${channel.id}/`).length,
         ]),
         JSON.stringify([['dana'], 0, 0]),
@@ -2480,6 +2529,10 @@ async function main() {
     }
 
     if (block('Returning user', ['login-guards', 'auth-onboarding'])) {
+      d1Rows(`delete from mcp_oauth_grant where user_id = (select id from user where email = '${user.email}')`)
+      expectEqual('signed in with no agent, /login opens /mcp', await landedOn(page, '/login'), '/mcp')
+      expectEqual('signed in with no agent, the rest of the app still opens', await landedOn(page, '/posts'), '/posts')
+      await hydrated(page, 'main button')
       await logOutFromMenu(page, BASE)
       expectEqual('after log out, /posts redirects to /login', await landedOn(page, '/posts'), '/login')
 
@@ -2493,21 +2546,24 @@ async function main() {
       ok(`sign-in code sent through EMAIL binding (code ${signInCode})`)
       await page.getByLabel('Code').fill(signInCode)
       await page.getByRole('button', { name: 'Log in' }).click()
-      await page.waitForURL(`${BASE}/posts`)
-      ok('email-code login sends a finished user straight to /posts')
+      await page.waitForURL(`${BASE}/mcp`)
+      ok('email-code login sends a finished user with no agent to /mcp')
 
       await logOutFromMenu(page, BASE)
       for (const legal of ['privacy', 'terms']) {
         await page.goto(`${BASE}/${legal}`)
         await shot(page, legal)
       }
-      await page.goto(`${BASE}/login`)
+      expectEqual('signed out, a link to /mcp asks for the login', await landedOn(page, '/mcp?utm_source=email'), '/login')
       await shots(page, 'login')
       await page.getByLabel('Email').fill(user.email)
       await page.getByLabel('Password').fill(user.password)
       await submitWhenTurnstileReady(page, 'Log in')
-      await page.waitForURL(`${BASE}/posts`)
-      ok('password login sends a finished user straight to /posts')
+      await page.waitForURL(`${BASE}/mcp`)
+      await page.getByRole('heading', { name: 'Connect an agent' }).waitFor()
+      await shots(page, 'login-no-agent')
+      ok('password login sends a finished user with no agent to /mcp')
+      addAgent()
       await logOutFromMenu(page, BASE)
 
       section('Signing up again cannot replace an existing password')
@@ -2531,7 +2587,7 @@ async function main() {
       await page.getByLabel('Password').fill(user.password)
       await submitWhenTurnstileReady(page, 'Log in')
       await page.waitForURL(`${BASE}/posts`)
-      ok('the original password still works')
+      ok('the original password still works, and a login with an agent connected lands on /posts')
       await logOutFromMenu(page, BASE)
     }
 
@@ -2546,7 +2602,7 @@ async function main() {
       await submitWhenTurnstileReady(page, 'Create account')
       await page.getByLabel('Code').fill(await codeSentTo(() => serverLog, skipper, since))
       await page.getByRole('button', { name: 'Create account' }).click()
-      await skipWelcomeStory(page, BASE)
+      await finishWelcomeStory(page, BASE)
       await hydrated(page, 'input[name=displayName]')
       await page.getByLabel('Your name').fill('Skip Person')
       await page.getByRole('radio', { name: /Creators or brands I manage/ }).check()
@@ -2560,7 +2616,11 @@ async function main() {
       await page.getByRole('button', { name: 'Skip for now' }).waitFor()
       await hydrated(page, 'button')
       await shots(page, 'onboarding-connect-skip')
+      expectEqual('leaving the connect step open brings them back to it', await landedOn(page, '/mcp'), '/onboarding/connect')
+      await hydrated(page, 'button')
       await page.getByRole('button', { name: 'Skip for now' }).click()
+      await page.waitForURL(`${BASE}/onboarding/agent`)
+      expectEqual('a skipped connect step is not shown again', await landedOn(page, '/mcp'), '/onboarding/agent')
       d1Rows(`update user set created_at = created_at - ${3 * 86_400_000} where email = '${skipper}'`)
       /** Runs the weekday follow-up job, and returns every event Loops has had. */
       const followUps = async () => {

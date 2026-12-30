@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'پادکست یا خبرنامه',
   referralOther: 'جای دیگر',
   referralDetail: 'کجا؟ (اختیاری)',
+  productUpdates: 'نکته‌ها و خبرهای محصول رو برام ایمیل کنید (قول می‌دیم واقعاً به درد بخوره و اسپم نباشه 😭)',
   brandTitle: 'برندتان را نام‌گذاری کنید',
   brandManagerSubtitle: 'نام اولین سازنده یا برندی را که مدیریت می‌کنید بنویسید.',
   brandSubtitle: `${siteConfig.name} برای این برند محتوا می‌سازد.`,

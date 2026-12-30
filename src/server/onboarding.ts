@@ -3,9 +3,16 @@ import { requireVerifiedUser } from './session'
 import { connectStep } from './social/connect'
 import { saveBrand, saveBrandInput } from './brands'
 import { log } from './log'
+import { completeWelcome, passConnectStep, saveWelcomeScreen, saveWelcomeScreenInput } from './onboarding-progress'
 import { finishOnboarding, onboardingAnswers, saveProfile, saveProfileInput } from './profile'
 
 export const getOnboardingAnswers = createServerFn({ method: 'GET' }).handler(async () => onboardingAnswers({ userId: (await requireVerifiedUser()).id }))
+
+export const saveStoryScreen = createServerFn({ method: 'POST' })
+  .validator(saveWelcomeScreenInput)
+  .handler(async ({ data }) => saveWelcomeScreen({ userId: (await requireVerifiedUser()).id }, data))
+
+export const finishStory = createServerFn({ method: 'POST' }).handler(async () => completeWelcome({ userId: (await requireVerifiedUser()).id }))
 
 export const saveAboutYou = createServerFn({ method: 'POST' })
   .validator(saveProfileInput)
@@ -20,6 +27,8 @@ export const getConnectStep = createServerFn({ method: 'GET' }).handler(async ()
   if (!step.ok) throw new Error('Onboarding is missing a brand')
   return step
 })
+
+export const leaveConnectStep = createServerFn({ method: 'POST' }).handler(async () => passConnectStep({ userId: (await requireVerifiedUser()).id }))
 
 export const completeOnboarding = createServerFn({ method: 'POST' }).handler(async () => {
   const userId = (await requireVerifiedUser()).id

@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Een podcast of nieuwsbrief',
   referralOther: 'Ergens anders',
   referralDetail: 'Waar? (optioneel)',
+  productUpdates: 'mail me tips en productupdates (we beloven dat je er echt iets aan hebt en dat het geen spam is 😭)',
   brandTitle: 'Geef je merk een naam',
   brandManagerSubtitle: 'Vul de naam in van de eerste creator of het eerste merk dat je beheert.',
   brandSubtitle: `Hier maakt ${siteConfig.name} content voor.`,

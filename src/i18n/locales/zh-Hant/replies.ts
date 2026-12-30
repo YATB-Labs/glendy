@@ -186,6 +186,7 @@ export default {
   linkMessage: '隨連結傳送的訊息',
   linkButton: '連結按鈕',
   watermark: '浮水印',
+  watermarkAsk: '關閉浮水印需要付費加購項目，因此只有擁有者或管理員可以操作。',
   watermarkAdd: `加上「sent with ${siteConfig.host}」`,
   saveRule: '儲存規則',
   previewYou: '你',

@@ -1,15 +1,16 @@
 // Scheduled publishing: validating schedule times, rescheduling, posting now, cancelling, and dispatching due posts
 // from the cron trigger. Every state transition is a single conditional SQL write so concurrent sweeps or edits never
 // double-start or overwrite an already-posting job.
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, publishJob, publishPost } from '#/server/db/schema'
+import { brand, PLATFORMS, publishJob, publishPost } from '#/server/db/schema'
 import { captureServerException } from '#/server/posthog'
 import type { Actor } from '#/server/social/connect'
 import { startWorkflow } from './jobs'
 import { getPost, type PostDetail } from './posts'
+import { PUBLISHERS } from './publishers'
 
 const MAX_SCHEDULE_AHEAD_MS = 365 * 86_400_000
 const RECOVERY_WINDOW_MS = 86_400_000
@@ -35,6 +36,17 @@ async function scheduleBlock(actor: Actor, postId: string) {
   return !row ? ('not_found' as const) : !row.scheduledAt ? ('already_started' as const) : null
 }
 
+/** Whether the post goes to a platform where the creator approves each post, its time included. */
+async function creatorOnly(postId: string) {
+  const platforms = PLATFORMS.filter((p) => PUBLISHERS[p]?.creatorOnly)
+  const job = await db
+    .select({ id: publishJob.id })
+    .from(publishJob)
+    .where(and(eq(publishJob.postId, postId), inArray(publishJob.platform, platforms)))
+    .get()
+  return job !== undefined
+}
+
 export const reschedulePostInput = z.object({
   postId: z.string().min(1),
   scheduledAt: z.coerce.date(),
@@ -42,7 +54,7 @@ export const reschedulePostInput = z.object({
 
 export type ReschedulePostResult =
   | { ok: true; post: PostDetail }
-  | { ok: false; error: 'not_found' | 'invalid_schedule' | 'already_started' }
+  | { ok: false; error: 'not_found' | 'invalid_schedule' | 'already_started' | 'creator_must_post' }
 
 /** Moves a scheduled post to a new future time. Fails with `already_started` if any account has begun posting. */
 export async function reschedulePost(
@@ -54,6 +66,7 @@ export async function reschedulePost(
 
   const blocked = await scheduleBlock(actor, postId)
   if (blocked) return { ok: false, error: blocked }
+  if (actor.via === 'mcp' && (await creatorOnly(postId))) return { ok: false, error: 'creator_must_post' }
 
   const [updated] = await db
     .update(publishPost)
@@ -72,7 +85,7 @@ export const postScheduledNowInput = z.object({
 
 export type PostScheduledNowResult =
   | { ok: true; post: PostDetail }
-  | { ok: false; error: 'not_found' | 'already_started' }
+  | { ok: false; error: 'not_found' | 'already_started' | 'creator_must_post' }
 
 /** Releases a scheduled post immediately: moves its waiting jobs to `queued` and starts their Workflows. */
 export async function postScheduledNow(
@@ -82,6 +95,7 @@ export async function postScheduledNow(
   const { postId } = postScheduledNowInput.parse(input)
   const blocked = await scheduleBlock(actor, postId)
   if (blocked) return { ok: false, error: blocked }
+  if (actor.via === 'mcp' && (await creatorOnly(postId))) return { ok: false, error: 'creator_must_post' }
 
   const now = new Date()
   const [updated] = await db

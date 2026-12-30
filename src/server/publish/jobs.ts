@@ -27,7 +27,7 @@ export type PublishTarget = {
   displayName: string | null
   avatarUrl: string | null
   /** Why the account can't be posted to, or null when it can. */
-  blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | 'pending_review' | null
+  blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | 'pending_review' | 'creator_must_post' | null
   connectionId: ConnectionId
   /** What Reconnect asks for: the connection's own features plus posting, so reconnecting to post never drops comment
    *  replies. Null when glendy can't ask for exactly that selection now; the person picks under Accounts on /posts. */
@@ -69,11 +69,13 @@ export async function listPublishTargets(
       ? 'pending_review'
       : status !== 'active'
         ? 'needs_reauth'
-        : effectiveScopes(row.platform, scopes.split(' '), featuresOf.get(row.connectionId) ?? []).includes(publisher.scope)
-          ? null
-          : publisher.scopeRequested?.() === false
-            ? 'unsupported'
-            : 'missing_scope'
+        : publisher.creatorOnly && actor.via === 'mcp'
+          ? 'creator_must_post'
+          : effectiveScopes(row.platform, scopes.split(' '), featuresOf.get(row.connectionId) ?? []).includes(publisher.scope)
+            ? null
+            : publisher.scopeRequested?.() === false
+              ? 'unsupported'
+              : 'missing_scope'
     // Posting on top of what the connection may ask for again; while the picker is off, the default selection.
     const own = featuresOf.get(row.connectionId) ?? []
     const wanted = repliesEnabled ? [...new Set([...keptFeatures(row.platform, own, true), 'publish' as const])] : (defaultCombo(row.platform) ?? [])
@@ -221,11 +223,11 @@ export const sameJob = (job: JobView, postId: string, accountId: string) => job.
 export type JobResult = { ok: true; job: JobView } | { ok: false; error: PublishError }
 
 /**
- * Every check of one account against a post before anything is saved: the brand's live connection to it, its grant to
+ * Every check of one account against a post before anything is saved: that the actor may post there, the brand's live connection to it, its grant to
  * post, what the platform takes of the files and the caption (whatAccountGets), the settings, and the publisher's own
  * check with the platform.
  */
-export async function checkAccount(request: {
+export async function checkAccount(actor: Actor, request: {
   brandId: string
   accountId: string
   files: MediaView[]
@@ -247,6 +249,7 @@ export async function checkAccount(request: {
   const publisher = PUBLISHERS[connection.platform]
   if (!publisher) return { ok: false, error: 'not_found' }
   if (publisher.inReview?.()) return { ok: false, error: 'pending_review' }
+  if (publisher.creatorOnly && actor.via === 'mcp') return { ok: false, error: 'creator_must_post' }
   if (connection.status !== 'active') return { ok: false, error: 'needs_reauth' }
   if (!(await grantedScopes(connection)).includes(publisher.scope)) return { ok: false, error: 'missing_scope' }
   const { files } = request
@@ -278,7 +281,7 @@ async function reelOptionsOk(brandId: string, platform: Platform, files: MediaVi
   if (files.length !== 1 || video.kind !== 'video') return false
   const { cover } = settings
   if (cover?.kind === 'frame') return cover.ms < (video.durationMs ?? 0)
-  if (cover?.kind !== 'image' || platform === 'tiktok' || platform === 'youtube') return true
+  if (cover?.kind !== 'image' || platform === 'tiktok') return true
   const image = await db
     .select({ status: media.status, contentType: media.contentType, sizeBytes: media.sizeBytes })
     .from(media)

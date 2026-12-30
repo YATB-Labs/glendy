@@ -35,6 +35,8 @@ export const FEATURE_COPY = {
   publish: { label: 'accounts.featurePublish', detail: 'accounts.featurePublishDetail' },
   replies: { label: 'accounts.featureReplies', detail: 'accounts.featureRepliesDetail' },
 } as const satisfies Record<ConnectFeature, { label: PlainKey; detail: PlainKey }>
+export const featureDetail = (platform: Platform, feature: ConnectFeature): PlainKey =>
+  platform === 'youtube' && feature === 'publish' ? 'accounts.featurePublishShortsDetail' : FEATURE_COPY[feature].detail
 const ORDER = ['view', 'publish', 'replies'] as const
 
 const startHref = (platform: Platform, params: [string, string][]) => `/api/auth/${platform}?${new URLSearchParams(params)}`
@@ -119,7 +121,7 @@ export function ConnectPicker({
               <span>
                 <span className="font-medium text-zinc-900">{t(FEATURE_COPY[feature].label)}</span>
                 {required.includes(feature) && <span className="text-zinc-500"> · {t('accounts.pickerAlwaysOn')}</span>}
-                <span className="block text-zinc-600">{t(FEATURE_COPY[feature].detail)}</span>
+                <span className="block text-zinc-600">{t(featureDetail(platform, feature))}</span>
               </span>
             </label>
           ))}
@@ -142,8 +144,7 @@ export const MISSING_FEATURE = {
   tiktok: 'accounts.postingOffTiktok',
   instagram: 'accounts.postingOffInstagram',
   facebook: 'accounts.postingOffFacebook',
-  // Viewing is all glendy asks YouTube for.
-  youtube: 'accounts.viewOffYoutube',
+  youtube: 'accounts.postingOffYoutube',
 } as const satisfies Record<Platform, PlainKey>
 
 export type ConnectionRow = Awaited<ReturnType<typeof listLiveConnections>>[number]

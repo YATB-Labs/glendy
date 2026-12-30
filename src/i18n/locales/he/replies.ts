@@ -186,6 +186,7 @@ export default {
   linkMessage: 'ההודעה עם הקישור',
   linkButton: 'כפתור הקישור',
   watermark: 'סימן מים',
+  watermarkAsk: 'רק בעלים או אדמין יכולים לכבות את זה, כי צריך תוסף בתשלום.',
   watermarkAdd: `הוספת ״sent with ${siteConfig.host}״`,
   saveRule: 'שמירת הכלל',
   previewYou: 'אתם',

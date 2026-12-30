@@ -186,6 +186,7 @@ export default {
   linkMessage: 'リンクと一緒に送るメッセージ',
   linkButton: 'リンクのボタン',
   watermark: '透かし',
+  watermarkAsk: '有料のアドオンが必要なため、オフにできるのはオーナーか管理者だけです。',
   watermarkAdd: `「sent with ${siteConfig.host}」を追加`,
   saveRule: 'ルールを保存',
   previewYou: 'あなた',

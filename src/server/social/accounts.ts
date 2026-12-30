@@ -286,7 +286,7 @@ export async function disconnectAccount(
   const forget = async () => {
     // Comment text and usernames go with the account.
     await forgetConnectionReplies(connection.id)
-    if (connection.platform === 'youtube') await forgetChannel(connection.accountId as SocialAccountId)
+    if (connection.platform === 'youtube') await forgetChannel(ids.brandId, connection.accountId as SocialAccountId)
   }
   if (connection.status === 'disconnected') {
     // A retried disconnect finishes what the first one may not have.

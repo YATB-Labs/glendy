@@ -128,7 +128,7 @@ type Side = 'ratioWidth' | 'ratioHeight' | 'width' | 'height'
 
 /** Tiles and platform sizes apply at once. What is typed applies on Enter or on leaving its pair of fields, so the editor saves one change, not one per key. */
 function SizePanel({ value, onChange, footer }: { value: Aspect; onChange: (aspect: Aspect) => void; footer?: (invalid: boolean) => ReactNode }) {
-  const { t, locale } = useI18n()
+  const { t, list } = useI18n()
   const id = useId()
   const [typed, setTyped] = useState<Partial<Record<Side, string>>>({})
   const [invalid, setInvalid] = useState<'ratio' | 'size' | null>(null)
@@ -182,7 +182,7 @@ function SizePanel({ value, onChange, footer }: { value: Aspect; onChange: (aspe
 
   const slides = [{ kind: 'image' as const, sizeBytes: 0, durationMs: null, width, height }, { kind: 'image' as const, sizeBytes: 0, durationMs: null, width, height }]
   const accounts = (['instagram', 'tiktok', 'facebook'] as const).map((p) => ({ name: PLATFORM_LABEL[p], ok: whatAccountGets(p, slides).ok }))
-  const names = (ok: boolean) => new Intl.ListFormat(locale).format(accounts.filter((a) => a.ok === ok).map((a) => a.name))
+  const names = (ok: boolean) => list(accounts.filter((a) => a.ok === ok).map((a) => a.name))
   const status = (
     <div role="status" className="text-[13px]/[1.4]">
       <p className="text-zinc-700">{t('editor.aspectTakes', { platforms: names(true) })}</p>
@@ -258,15 +258,18 @@ function SizePanel({ value, onChange, footer }: { value: Aspect; onChange: (aspe
             >
               <Outline aspect={a} />
               <span className="text-sm/[1.3] font-semibold">{a}</span>
-              <span className="max-w-full truncate text-xs text-zinc-600">{t(ASPECT_NAMES[a])}</span>
+              <span className="text-center text-xs text-zinc-600">{t(ASPECT_NAMES[a])}</span>
             </button>
           ))}
         </div>
         <div {...pair('ratio')} className="mt-2.5 flex items-center gap-2">
           <span className="flex-none pe-1 text-sm text-zinc-700">{t('editor.aspectCustomRatio')}</span>
-          <input aria-label={t('editor.aspectRatioWidth')} {...field('ratioWidth')} />
-          <span aria-hidden className="font-semibold">{':'}</span>
-          <input aria-label={t('editor.aspectRatioHeight')} {...field('ratioHeight')} />
+          {/* A ratio reads width first in every language, as on the tiles above. */}
+          <div dir="ltr" className="flex min-w-0 flex-1 items-center gap-2">
+            <input aria-label={t('editor.aspectRatioWidth')} {...field('ratioWidth')} />
+            <span aria-hidden className="font-semibold">{':'}</span>
+            <input aria-label={t('editor.aspectRatioHeight')} {...field('ratioHeight')} />
+          </div>
         </div>
       </section>
       <section>

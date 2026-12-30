@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Μήνυμα με τον σύνδεσμο',
   linkButton: 'Κουμπί συνδέσμου',
   watermark: 'Υδατογράφημα',
+  watermarkAsk: 'Μόνο κάτοχος ή διαχειριστής μπορεί να το απενεργοποιήσει, επειδή χρειάζεται πρόσθετο επί πληρωμή.',
   watermarkAdd: `Προσθήκη «sent with ${siteConfig.host}»`,
   saveRule: 'Αποθήκευση κανόνα',
   previewYou: 'εσείς',

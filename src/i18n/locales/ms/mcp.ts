@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Mencipta, mengedit, mengeksport dan memadam karusel dan gaya',
   consentUploads: 'Menambah dan memadam muat naik',
   consentPublish: 'Menerbitkan dan menjadualkan siaran ke akaun anda yang disambungkan',
+  consentTeam: 'Menjemput orang, menukar peranan dan melihat pengebilan dalam pasukan yang anda urus',
   consentReplies: 'Mencipta, mengubah dan memadam balasan automatik anda',
   consentAllow: 'Benarkan',
   consentConnecting: 'Menyambungkan…',

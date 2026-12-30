@@ -186,6 +186,7 @@ export default {
   linkMessage: 'લિંક સાથેનો મેસેજ',
   linkButton: 'લિંકનું બટન',
   watermark: 'વૉટરમાર્ક',
+  watermarkAsk: 'આ ફક્ત ઓનર અથવા ઍડમિન બંધ કરી શકે છે, કારણ કે તેના માટે પેઇડ ઍડ-ઑન જોઈએ.',
   watermarkAdd: `“sent with ${siteConfig.host}” ઉમેરો`,
   saveRule: 'નિયમ સેવ કરો',
   previewYou: 'તમે',

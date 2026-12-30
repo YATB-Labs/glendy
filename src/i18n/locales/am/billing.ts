@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'ምንም አልተከፈለም። ወርሃዊው ዕቅድ አሁንም ከታች አለ።',
-  brand: 'ብራንድ',
   planMonthly: 'ወርሃዊ',
   planPastDue: 'ክፍያ አልፏል',
   planCancels: 'በ{date} ይቋረጣል',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'የክፍያ ገጹን በመክፈት ላይ…',
   cardUnavailable: 'ወርሃዊ ዕቅዶች አሁን አይገኙም። ቆይተው እንደገና ይሞክሩ።',
   cardCheckoutFailed: 'የክፍያ ገጹ አልተከፈተም። ከጥቂት ጊዜ በኋላ እንደገና ይሞክሩ።',
+  cardPortalPayer: 'ይህ ዕቅድ ቡድኖች ከመኖራቸው በፊት በተከፈተ የግል የክፍያ መለያ ላይ ነው። ሊከፍቱት የሚችሉት መለያውን ያዘጋጁት ሰው ብቻ ናቸው።',
+  changePayer: 'ይህ ዕቅድ ቡድኖች ከመኖራቸው በፊት በተከፈተ የግል የክፍያ መለያ ላይ ነው። ሊቀይሩት የሚችሉት መለያውን ያዘጋጁት ሰው ብቻ ናቸው።',
   cardPortalFailed: 'የሂሳብ አከፋፈል ገጹ አልተከፈተም። ከጥቂት ጊዜ በኋላ እንደገና ይሞክሩ።',
   returnedOn: 'ወርሃዊው ዕቅድ ለ{brand} በርቷል።',
   returnedTurningOn: 'ወርሃዊውን ዕቅድ በማብራት ላይ',

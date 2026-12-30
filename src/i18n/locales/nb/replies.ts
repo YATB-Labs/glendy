@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Melding med lenken',
   linkButton: 'Lenkeknapp',
   watermark: 'Vannmerke',
+  watermarkAsk: 'Bare en eier eller administrator kan slå av dette, fordi det krever et betalt tillegg.',
   watermarkAdd: `Legg til «sent with ${siteConfig.host}»`,
   saveRule: 'Lagre regelen',
   previewYou: 'du',

@@ -186,6 +186,7 @@ export default {
   linkMessage: 'লিংকের সঙ্গে মেসেজ',
   linkButton: 'লিংকের বোতাম',
   watermark: 'ওয়াটারমার্ক',
+  watermarkAsk: 'শুধু ওনার বা অ্যাডমিন এটি বন্ধ করতে পারেন, কারণ এর জন্য একটি পেইড অ্যাড-অন লাগে।',
   watermarkAdd: `“sent with ${siteConfig.host}” যোগ করুন`,
   saveRule: 'নিয়ম সেভ করুন',
   previewYou: 'আপনি',

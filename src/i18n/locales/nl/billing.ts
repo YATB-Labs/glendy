@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Er is niets in rekening gebracht. Het maandabonnement blijft hieronder beschikbaar.',
-  brand: 'Merk',
   planMonthly: 'Maandelijks',
   planPastDue: 'Betaling te laat',
   planCancels: 'Stopt op {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Afrekenen openen…',
   cardUnavailable: 'Maandabonnementen zijn nu niet beschikbaar. Probeer het later opnieuw.',
   cardCheckoutFailed: 'De betaalpagina ging niet open. Probeer het zo nog eens.',
+  cardPortalPayer: 'Dit abonnement loopt via een persoonlijk factureringsaccount van voordat er teams waren. Alleen degene die het heeft ingesteld, kan het openen.',
+  changePayer: 'Dit abonnement loopt via een persoonlijk factureringsaccount van voordat er teams waren. Alleen degene die het heeft ingesteld, kan het abonnement wijzigen.',
   cardPortalFailed: 'De factureringspagina ging niet open. Probeer het zo nog eens.',
   returnedOn: 'Het maandabonnement voor {brand} is actief.',
   returnedTurningOn: 'Maandabonnement activeren',

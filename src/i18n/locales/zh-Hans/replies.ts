@@ -186,6 +186,7 @@ export default {
   linkMessage: '随链接发送的私信',
   linkButton: '链接按钮',
   watermark: '水印',
+  watermarkAsk: '关闭水印需要付费的附加服务，因此只有所有者或管理员可以操作。',
   watermarkAdd: `添加“sent with ${siteConfig.host}”`,
   saveRule: '保存规则',
   previewYou: '你',

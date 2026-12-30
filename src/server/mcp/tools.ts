@@ -92,6 +92,7 @@ import {
 } from '#/server/videos/comments'
 import { deleteAsset, deleteAssetInput, getVideoFileUrl, videoFileInput } from '#/server/videos/files'
 import { requestVideoReview, requestVideoReviewInput } from '#/server/videos/review'
+import { createVideoThumbnail, createVideoThumbnailInput } from '#/server/videos/thumbnails'
 import {
   createVideo,
   createVideoInput,
@@ -363,11 +364,14 @@ const videoUploadInput = z.object({
 const UPLOAD_STEPS =
   'Then run the returned uploadCommand in a shell, in the background if you can (or PUT each part of partBytes bytes to partUrl, with {partNumber} from 1 to partCount). When it is done, call finalize_video_upload with the returned type and fileId. partUrl works for 6 hours, until expiresAt. If the upload stops or the URL expires, request_video_file_upload goes on with the parts still missing.'
 
+const THUMBNAIL_STEPS =
+  'Then: (1) Show the creator the url before you design. (2) Cut sharp stills from the video on your computer and upload them with request_media_upload and finalize_media_upload; list_uploads finds other photos. (3) create_frame with a few different ideas in one call: few words, big type, readable on a phone. (4) get_frame each one and fix what overflows. (5) Show them all, ask which to keep, and wait: nothing goes on the video before the creator picks, and they can keep several. (6) update_carousel with slide.link for each one kept, swap false, after those already there, then slide.remove the empty slide if there is one.'
+
 /** Video project tools: listed and callable only for a user with the video-editing flag (executeMcpTool). */
 const VIDEO_TOOLS: readonly McpTool[] = [
   makeTool(
     'create_video',
-    'Creates a video project: a place for the files of one video and every version of its finished cut. It makes no footage and edits nothing: edit on your own computer. The creator never waits for an upload: the video, its assets and its drafts exist here before their files do. When you have something for them to review, request_video_draft_upload makes it a version at once, and request_video_review plays it from your disk, so they can comment while you run the uploadCommand in the background. Send the footage, audio and pictures worth keeping with request_video_asset_upload, in the background too. Call finalize_video_upload as each file finishes. Returns the video with its url, the page to show the creator. Omit brandId for the active brand.',
+    'Creates a video project: a place for the files of one video and every version of its finished cut. It makes no footage and edits nothing: edit on your own computer. The creator never waits for an upload: the video, its assets and its drafts exist here before their files do. When you have something for them to review, request_video_draft_upload makes it a version at once, and request_video_review plays it from your disk, so they can comment while you run the uploadCommand in the background. Send all the raw footage, audio and pictures with request_video_asset_upload, each file on its own and not zipped, in the background too. Call finalize_video_upload as each file finishes. Returns the video with its url, the page to show the creator. Omit brandId for the active brand.',
     createVideoInput,
     { annotations: { destructiveHint: false, openWorldHint: false }, brand: byOptionalBrand },
     async (actor, input) => {
@@ -387,22 +391,34 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'list_videos',
-    "Lists a brand's video projects, the last one worked on first, each with its latestDraft and assetCount. These are not posted videos: list_posts and list_convertible_posts show those. Omit brandId for the active brand.",
+    "Lists a brand's video projects, the last one worked on first, each with its latestDraft, assetCount and hasThumbnail. These are not posted videos: list_posts and list_convertible_posts show those. Omit brandId for the active brand.",
     listVideosInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byOptionalBrand },
     async (actor, input) => {
       const result = await listVideos(actor, input)
-      return result.ok ? { ...result, videos: result.videos.map(withVideoUrl) } : result
+      return result.ok ? { ...result, videos: result.videos.map(({ thumbnail, ...video }) => ({ ...withVideoUrl(video), hasThumbnail: thumbnail !== null })) } : result
     },
   ),
   makeTool(
     'get_video',
-    'Reads a video project with its assets (footage, audio, pictures, project files) and its drafts (finished cuts), the newest version first. A draft whose status is uploading has no video here yet, and can be reviewed all the same once it has a versionNumber. openComments counts its review comments still to handle: list_video_comments reads them. To read a file itself, call get_video_file_url.',
+    'Reads a video project with its assets (footage, audio, pictures, project files), its drafts (finished cuts), the newest version first, and its thumbnails: each board of thumbnails or cover photos, with its url and the frameId of each one. A draft whose status is uploading has no video here yet, and can be reviewed all the same once it has a versionNumber. openComments counts its review comments still to handle: list_video_comments reads them. To read a file itself, call get_video_file_url.',
     videoIdInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => {
       const result = await getVideo(actor, input)
-      return result.ok ? { ...result, video: withVideoUrl(result.video) } : videoRefusal(result)
+      if (!result.ok) return videoRefusal(result)
+      const thumbnails = result.thumbnails.map(({ conversionId, slides, ordinals: _ordinals, ...board }) => ({ ...board, frameIds: slides.map((slide) => slide.id), url: carouselUrl(conversionId, board.carouselId) }))
+      return { ...result, video: withVideoUrl(result.video), thumbnails }
+    },
+  ),
+  makeTool(
+    'create_video_thumbnail',
+    `Makes a blank board for thumbnails or cover photos of a video project, and returns its carousel and url. It is a normal carousel board, except that every slide in its Final Carousel is one thumbnail of the video, shown on the video's page and not among the carousels. Only when the creator asks for a thumbnail or says yes to one. A video can have several boards, and a board several thumbnails, such as variants to test: to add to a board that get_video lists, skip this tool. ${THUMBNAIL_STEPS}`,
+    createVideoThumbnailInput,
+    { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: byVideoProjectId },
+    async (actor, input) => {
+      const made = await createVideoThumbnail(actor, input)
+      return made.ok ? { ...made, url: carouselUrl(made.conversionId, made.carousel.id) } : videoRefusal(made)
     },
   ),
   makeTool(
@@ -421,7 +437,7 @@ const VIDEO_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'request_video_asset_upload',
-    `Opens the upload of one local file of any type to a video project's assets. The file is listed at once, and request_video_review shows it from your disk while it uploads. ${UPLOAD_STEPS} The page shows durationMs, width and height if you give them (ffprobe).`,
+    `Opens the upload of one local file of any type to a video project's assets. Send each file as it is, with one call per file, so the creator can play or open it on the page. Don't zip files unless the creator asks. The file is listed at once, and request_video_review shows it from your disk while it uploads. ${UPLOAD_STEPS} The page shows durationMs, width and height if you give them (ffprobe).`,
     requestAssetUploadInput,
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false }, brand: byVideoProjectId },
     async (actor, input) => videoRefusal(await requestAssetUpload(actor, input)),
@@ -578,7 +594,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'set_planned_day',
-    "Puts a carousel on a day of the creator's calendar, moves it to another day, or takes it off with day null. It posts nothing: schedule_post does, and then the post takes its place on the calendar. A carousel that is already posted or scheduled is refused.",
+    "Puts a carousel on a day of the creator's calendar, moves it to another day, or takes it off with day null. It posts nothing: schedule_post does, and then the post takes its place on the calendar. A carousel that is already posted or scheduled is refused, and so are a video's thumbnails (video_thumbnail).",
     planCarouselInput.extend({ day: planCarouselInput.shape.day.describe("The day, YYYY-MM-DD in the creator's time zone, or null.") }),
     { annotations: { idempotentHint: true, openWorldHint: false }, brand: byCarouselId },
     (actor, input) => planCarousel(actor, input),

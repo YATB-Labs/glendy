@@ -186,6 +186,7 @@ export default {
   linkMessage: 'ข้อความที่มากับลิงก์',
   linkButton: 'ปุ่มลิงก์',
   watermark: 'ลายน้ำ',
+  watermarkAsk: 'เฉพาะเจ้าของหรือผู้ดูแลเท่านั้นที่ปิดได้ เพราะต้องใช้ส่วนเสริมแบบชำระเงิน',
   watermarkAdd: `เพิ่ม “sent with ${siteConfig.host}”`,
   saveRule: 'บันทึกกฎ',
   previewYou: 'คุณ',

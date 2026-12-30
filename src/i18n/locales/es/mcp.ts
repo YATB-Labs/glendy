@@ -53,6 +53,7 @@ export default {
   consentEdit: 'Crear, editar, exportar y eliminar carruseles y estilos',
   consentUploads: 'Añadir y eliminar archivos',
   consentPublish: 'Publicar y programar publicaciones en tus cuentas conectadas',
+  consentTeam: 'Invitar a personas, cambiar roles y ver la facturación en los equipos que gestionas',
   consentReplies: 'Crear, cambiar y eliminar tus respuestas automáticas',
   consentAllow: 'Permitir',
   consentConnecting: 'Conectando…',

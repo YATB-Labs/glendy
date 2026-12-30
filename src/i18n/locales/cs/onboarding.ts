@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Podcast nebo newsletter',
   referralOther: 'Odjinud',
   referralDetail: 'Odkud? (nepovinné)',
+  productUpdates: 'posílejte mi e-mailem tipy a novinky o produktu (slibujeme, že jsou fakt užitečné a není to spam 😭)',
   brandTitle: 'Pojmenujte svou značku',
   brandManagerSubtitle: 'Zadejte jméno prvního tvůrce nebo značky, které spravujete.',
   brandSubtitle: `Pro ni bude ${siteConfig.name} tvořit obsah.`,

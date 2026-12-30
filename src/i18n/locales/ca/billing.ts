@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'No s’ha fet cap càrrec. Tens el pla mensual disponible aquí sota.',
-  brand: 'Marca',
   planMonthly: 'Mensual',
   planPastDue: 'Pagament pendent',
   planCancels: 'Es cancel·la: {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'S’està obrint el pagament…',
   cardUnavailable: 'Ara mateix els plans mensuals no estan disponibles. Torna-ho a provar més tard.',
   cardCheckoutFailed: 'No s’ha obert el pagament. Torna-ho a provar d’aquí a un moment.',
+  cardPortalPayer: 'Aquest pla és en un compte de facturació personal, d’abans que hi hagués equips. Només el pot obrir qui el va configurar.',
+  changePayer: 'Aquest pla és en un compte de facturació personal, d’abans que hi hagués equips. Només el pot canviar qui el va configurar.',
   cardPortalFailed: 'No s’ha obert el portal de facturació. Torna-ho a provar d’aquí a un moment.',
   returnedOn: 'El pla mensual està activat per a {brand}.',
   returnedTurningOn: 'S’està activant el pla mensual',

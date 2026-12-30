@@ -197,14 +197,14 @@ export function Dots() {
 
 export const MENU_ITEM = 'flex min-h-11 w-full items-center rounded-xl px-3 text-start text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 sm:min-h-9'
 
-/** A card's "more" menu: what `children` adds (menu items styled with MENU_ITEM), then Remove from style. */
-export function CardMenu({ label, onRemove, children }: { label: string; onRemove: () => void; children: ReactNode }) {
+/** A card's "more" menu: what `children` adds (menu items styled with MENU_ITEM), then the one that removes it, from its style unless `removeLabel` says otherwise. */
+export function CardMenu({ label, removeLabel, onRemove, children }: { label: string; removeLabel?: string; onRemove: () => void; children: ReactNode }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const item = MENU_ITEM
   return (
     <div
-      className="relative z-10"
+      className={`relative ${open ? 'z-20' : 'z-10'}`}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
         e.stopPropagation()
@@ -229,7 +229,7 @@ export function CardMenu({ label, onRemove, children }: { label: string; onRemov
               {children}
             </div>
             <button type="button" role="menuitem" onClick={() => (setOpen(false), onRemove())} className={`${item} text-red-700`}>
-              {t('styles.removeFromStyle')}
+              {removeLabel ?? t('styles.removeFromStyle')}
             </button>
           </div>
         </>

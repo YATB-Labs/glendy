@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Gumawa, mag-edit, mag-export at mag-delete ng mga carousel at style',
   consentUploads: 'Magdagdag at mag-delete ng mga upload',
   consentPublish: 'Mag-publish at mag-schedule ng mga post sa mga nakakonekta mong account',
+  consentTeam: 'Mag-imbita ng mga tao, magpalit ng mga role at tingnan ang pagsingil sa mga team na pinamamahalaan mo',
   consentReplies: 'Gumawa, magbago at mag-delete ng mga auto-reply mo',
   consentAllow: 'Payagan',
   consentConnecting: 'Kumokonekta…',

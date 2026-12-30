@@ -56,14 +56,14 @@ function BillingPage() {
 
 /** Billing's place for a member: who can open it. */
 function AskManagers({ names }: { names: string[] }) {
-  const { t, locale } = useI18n()
+  const { t, list } = useI18n()
   return (
     <main className="mx-auto max-w-3xl px-4 pt-10 pb-20">
       <h1 className="text-2xl font-semibold tracking-tight">{t('common.navBilling')}</h1>
       <section className={`mt-6 flex flex-col items-center px-6 py-12 text-center ${CARD}`}>
         <GlendyMark size={64} mood="curious" />
         <h2 className="mt-4 text-lg font-semibold">{t('team.billingBlocked')}</h2>
-        <p className="mt-1 text-sm text-zinc-600">{t('team.billingAsk', { names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(names) })}</p>
+        <p className="mt-1 text-sm text-zinc-600">{t('team.billingAsk', { names: list(names, 'disjunction') })}</p>
       </section>
     </main>
   )

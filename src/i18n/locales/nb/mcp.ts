@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Opprette, redigere, eksportere og slette karuseller og stiler',
   consentUploads: 'Legge til og slette opplastinger',
   consentPublish: 'Publisere og planlegge innlegg på de tilkoblede kontoene dine',
+  consentTeam: 'Invitere personer, endre roller og se fakturering i team du administrerer',
   consentReplies: 'Opprette, endre og slette autosvarene dine',
   consentAllow: 'Tillat',
   consentConnecting: 'Kobler til …',

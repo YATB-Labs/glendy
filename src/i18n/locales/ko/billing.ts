@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: '요금이 청구되지 않았어요. 월간 요금제는 아래에서 계속 이용할 수 있어요.',
-  brand: '브랜드',
   planMonthly: '월간',
   planPastDue: '결제 연체',
   planCancels: '{date} 해지 예정',
@@ -50,6 +49,8 @@ export default {
   cardOpening: '결제 페이지 여는 중…',
   cardUnavailable: '지금은 월간 요금제를 이용할 수 없어요. 나중에 다시 시도해 주세요.',
   cardCheckoutFailed: '결제 페이지가 열리지 않았어요. 잠시 후 다시 시도해 주세요.',
+  cardPortalPayer: '이 요금제는 팀 기능이 생기기 전의 개인 결제 계정에 연결돼 있어요. 처음 설정한 사람만 열 수 있어요.',
+  changePayer: '이 요금제는 팀 기능이 생기기 전의 개인 결제 계정에 연결돼 있어요. 처음 설정한 사람만 변경할 수 있어요.',
   cardPortalFailed: '결제 관리 페이지가 열리지 않았어요. 잠시 후 다시 시도해 주세요.',
   returnedOn: '{brand} 브랜드에 월간 요금제가 적용됐어요.',
   returnedTurningOn: '월간 요금제 적용 중',

@@ -1,17 +1,18 @@
 // The welcome story's shell (docs/onboarding-story.md): one screen at a time, with the headline, the scene, progress
-// bars, Back, Skip and Continue. On a phone it is one column, like a phone app's first run. From `lg` up it is two
+// bars, Back and Continue. On a phone it is one column, like a phone app's first run. From `lg` up it is two
 // panels: the words and controls on the left, the scene on the right. The scenes are in welcome-scenes.tsx and
 // welcome-scenes-desktop.tsx, and the agent scene's window in welcome-agent.tsx.
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useSize } from '#/components/carousel-editor/shared'
-import { Button, GlendyLogo } from '#/components/ui'
+import { Button, FormError, GlendyLogo } from '#/components/ui'
 import { pickerPosts } from '#/components/welcome-demo'
 import { SCENES, STAGE } from '#/components/welcome-scenes'
 import { DESKTOP_SCENES, DESKTOP_STAGE, DESKTOP_STAGE_OF } from '#/components/welcome-scenes-desktop'
 import { useI18n } from '#/i18n/react'
 import { rowStep } from '#/lib/direction'
 import { posthog } from '#/lib/posthog'
-import { WELCOME_SCREENS } from '#/lib/welcome-story'
+import { WELCOME_SCREENS, type WelcomeScreenId } from '#/lib/welcome-story'
+import { finishStory, saveStoryScreen } from '#/server/onboarding'
 import type { ShowcaseCarousel } from '#/server/showcase/carousel'
 import type { ShowcasePost } from '#/server/showcase/posts'
 
@@ -43,23 +44,39 @@ function Stage({ label, canvas, live, children }: { label: string; canvas: { wid
 
 /**
  * The story, start to finish, on the showcase's posts and carousel (the snapshot's posts without enough live ones, as
- * the landing page's picker does). `onDone` runs on Skip and after the last screen.
+ * the landing page's picker does). It opens on the screen `from`, or else the first, and saves each screen it shows.
+ * `onDone` runs once the finished story is saved.
  */
-export function WelcomeStory({ showcase, carousel, onDone }: { showcase: ShowcasePost[]; carousel: ShowcaseCarousel; onDone: () => void }) {
+export function WelcomeStory({ showcase, carousel, from, onDone }: { showcase: ShowcasePost[]; carousel: ShowcaseCarousel; from: WelcomeScreenId | null; onDone: () => Promise<void> }) {
   const { t } = useI18n()
   const posts = useMemo(() => pickerPosts(showcase), [showcase])
-  const [at, setAt] = useState(0)
+  const [at, setAt] = useState(() => Math.max(0, WELCOME_SCREENS.findIndex((s) => s.id === from)))
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const shown = useRef<WelcomeScreenId>(null)
+  const saves = useRef<Promise<unknown>>(Promise.resolve())
   const desktop = useDesktop()
   const last = WELCOME_SCREENS.length - 1
   const screen = WELCOME_SCREENS[at]
-  const finish = (outcome: 'completed' | 'skipped') => {
-    posthog.capture('welcome_finished', { screen: screen.id, screen_number: at + 1, outcome })
-    onDone()
+  async function finish() {
+    setPending(true)
+    setError(null)
+    try {
+      await finishStory()
+      await onDone()
+    } catch {
+      setError(t('onboarding.saveFailed'))
+      setPending(false)
+    }
   }
   const Scene = (desktop ? DESKTOP_SCENES : SCENES)[screen.id]
 
   useEffect(() => {
-    posthog.capture('welcome_screen_viewed', { screen: WELCOME_SCREENS[at].id, screen_number: at + 1 })
+    const { id } = WELCOME_SCREENS[at]
+    posthog.capture('welcome_screen_viewed', { screen: id, screen_number: at + 1 })
+    shown.current = id
+    // One save at a time, so a slow one never replaces a newer screen. Losing one only costs the place to come back to.
+    saves.current = saves.current.then(() => (shown.current === id ? saveStoryScreen({ data: { screen: id } }) : null)).catch(() => null)
   }, [at])
 
   useEffect(() => {
@@ -75,7 +92,7 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
 
   return (
     <div className="grid min-h-dvh place-items-center">
-      {/* From lg: the left column holds the logo and Skip, then the progress, words and buttons between two spacer rows; the stage fills the right. */}
+      {/* From lg: the left column holds the logo, then the progress, words and buttons between two spacer rows; the stage fills the right. */}
       <main className="flex h-dvh max-h-[54rem] w-full max-w-lg flex-col px-5 pt-3 pb-6 lg:grid lg:max-h-none lg:max-w-none lg:grid-cols-[26rem_1fr] xl:grid-cols-[30rem_1fr] lg:grid-rows-[auto_1fr_auto_auto_auto_1.3fr] lg:gap-x-4 lg:p-4">
         <div className="hidden lg:col-start-1 lg:row-start-1 lg:mx-10 lg:block lg:justify-self-start lg:pt-5">
           <GlendyLogo />
@@ -96,13 +113,6 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
               <span key={s.id} className={`h-1.5 flex-1 rounded-full transition-colors ${i <= at ? 'bg-brand-600' : 'bg-zinc-200'}`} />
             ))}
           </div>
-          <button
-            type="button"
-            onClick={() => finish('skipped')}
-            className="-me-3 h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-zinc-600 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 lg:col-start-1 lg:row-start-1 lg:mt-4 lg:me-7 lg:justify-self-end"
-          >
-            {t('welcome.skip')}
-          </button>
         </div>
         {/* A fixed height from lg, so Continue stays put as the headline's length changes. */}
         <div aria-live="polite" className="lg:col-start-1 lg:row-start-4 lg:mx-10 lg:min-h-[23.5rem] lg:pb-6 xl:min-h-[19rem]">
@@ -115,8 +125,8 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
         <Stage key={`${screen.id}-${desktop}`} label={t(screen.shows)} canvas={desktop ? (DESKTOP_STAGE_OF[screen.id] ?? DESKTOP_STAGE) : STAGE} live={'live' in screen}>
           <Scene posts={posts} carousel={carousel} />
         </Stage>
-        <div className="lg:col-start-1 lg:row-start-5 lg:mx-10 lg:flex lg:gap-2">
-          <Button className="lg:w-auto lg:min-w-40" onClick={() => (at === last ? finish('completed') : setAt(at + 1))}>
+        <div className="lg:col-start-1 lg:row-start-5 lg:mx-10 lg:flex lg:flex-wrap lg:gap-2">
+          <Button className="lg:w-auto lg:min-w-40" disabled={pending} onClick={() => (at === last ? finish() : setAt(at + 1))}>
             {t(at === last ? 'welcome.getStarted' : 'common.continue')}
           </Button>
           {at > 0 && (
@@ -124,6 +134,7 @@ export function WelcomeStory({ showcase, carousel, onDone }: { showcase: Showcas
               {t('common.back')}
             </Button>
           )}
+          <FormError message={error} />
         </div>
       </main>
     </div>

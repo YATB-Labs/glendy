@@ -12,7 +12,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { chromium, type Page } from 'playwright-core'
 import { exceptions, startReceiver, type Event } from './posthog-receiver.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, d1Rows, finishWithAgent, hydrated, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, d1Rows, finishWelcomeStory, finishWithAgent, hydrated, pickOption, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3150'}`
@@ -125,8 +125,7 @@ try {
   await hydrated(page, 'main button')
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByText('Screen 2 of', { exact: false }).waitFor({ state: 'attached' })
-  await page.getByRole('button', { name: 'Skip' }).click()
-  await page.waitForURL(`${BASE}/onboarding/you`)
+  await finishWelcomeStory(page, BASE)
   const userId = String(d1Rows(`select id from user where email = '${email}'`)[0].id)
   await event('an $identify with the new user id', (e) => e.event === '$identify' && distinct(e) === userId)
   expect(true, "sign-up identifies the browser as the user's Glendy id")
@@ -184,8 +183,8 @@ try {
   expect(true, 'the code request is signup_code_sent, and the new account is signed_up (email) from the Worker')
   await has('welcome_screen_viewed', { screen: 'promise', screen_number: 1 })
   await has('welcome_screen_viewed', { screen: 'agent', screen_number: 2 })
-  await has('welcome_finished', { outcome: 'skipped', screen: 'agent', screen_number: 2 })
-  expect(true, "the welcome story's first two screens and the skip on the second all carry the user's id")
+  await has('welcome_finished', { outcome: 'completed' })
+  expect(true, "the welcome story's first two screens and its finish all carry the user's id")
   await has('onboarding_step_completed', { step: 'you', use_case: 'creator', referral_source: 'other' })
   await has('onboarding_step_completed', { step: 'brand' })
   expect(true, 'About you and Your brand are onboarding_step_completed')

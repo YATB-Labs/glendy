@@ -221,7 +221,7 @@ export function Picker({
             role="listbox"
             aria-labelledby={`${id}-label`}
             aria-multiselectable={multiple || undefined}
-            className={`absolute inset-x-0 z-40 max-h-80 ${compact ? 'min-w-max' : ''} overflow-y-auto p-1.5 motion-safe:transition motion-safe:duration-150 motion-safe:starting:opacity-0 ${up ? 'bottom-full mb-2' : 'top-full mt-2'} ${CARD}`}
+            className={`absolute inset-x-0 z-40 max-h-80 ${compact ? 'w-max max-w-[min(20rem,calc(100vw-6rem))] min-w-full' : ''} overflow-y-auto p-1.5 motion-safe:transition motion-safe:duration-150 motion-safe:starting:opacity-0 ${up ? 'bottom-full mb-2' : 'top-full mt-2'} ${CARD}`}
           >
             {options.map((o, i) => (
               <li
@@ -239,7 +239,7 @@ export function Picker({
                 {pickerIcon(o.icon)}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-zinc-900"><bdi>{o.label}</bdi></span>
-                  {o.detail && <span className="block truncate text-xs text-zinc-500">{o.detail}</span>}
+                  {o.detail && <span className={`block text-xs text-zinc-500 ${compact ? '' : 'truncate'}`}>{o.detail}</span>}
                 </span>
                 {picked(o.value) && (
                   <svg aria-hidden viewBox="0 0 16 16" className="size-4 flex-none fill-none stroke-brand-600 stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">

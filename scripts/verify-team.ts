@@ -241,6 +241,13 @@ try {
     expectEqual(`${path.replace(/=.*/, '')} in ${lang} doesn’t scroll sideways`, await sideways(nora), false)
     await shots(nora, `phone-${lang}-${path === '/team' ? 'team' : 'invite'}`)
   }
+  // Russian says what each role may do in the most words.
+  await nora.context().addCookies([{ name: 'glendy_locale', value: 'ru', url: BASE }])
+  await go(nora, '/team', '[data-testid=member-row]')
+  await nora.locator('[data-testid=member-row] [role=combobox]').first().click()
+  await nora.getByRole('listbox').waitFor()
+  expectEqual('the roles in ru fit the phone', await sideways(nora), false)
+  await shots(nora, 'phone-ru-roles')
   expectEqual('no page or hydration error', errors.join('\n'), '')
   console.log('\nAll team checks passed')
 } catch (error) {

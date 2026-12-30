@@ -9,7 +9,7 @@ import type { AccessAllow, AccessState, ConnectFeature } from '#/lib/connect'
 import type { ReturnTo } from '#/server/social/connections'
 import { switchFeature } from '#/server/social/functions'
 import type { Platform } from '#/server/social/types'
-import { FEATURE_COPY, LABEL } from './connect-card'
+import { FEATURE_COPY, featureDetail, LABEL } from './connect-card'
 import { SWITCH, buttonClass } from './ui'
 
 export type Access = { feature: ConnectFeature; state: AccessState; allow: AccessAllow; required: boolean; removable: boolean }
@@ -63,7 +63,7 @@ function hint(t: I18n['t'], platform: Platform, a: Access) {
   const name = { platform: LABEL[platform] }
   if (a.state === 'declined') return t('accounts.accessDeclined', name)
   if (a.state === 'ask') return t(a.allow ? 'accounts.accessAsks' : 'accounts.accessNotYet', name)
-  const detail = t(FEATURE_COPY[a.feature].detail)
+  const detail = t(featureDetail(platform, a.feature))
   const extra: PlainKey | null = a.state !== 'on' ? null : a.required ? 'accounts.accessAlwaysOn' : a.removable ? null : 'accounts.accessKeepOne'
   return extra ? `${detail} ${t(extra)}` : detail
 }

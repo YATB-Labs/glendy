@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Ücret alınmadı. Aylık planı aşağıdan hâlâ seçebilirsin.',
-  brand: 'Marka',
   planMonthly: 'Aylık',
   planPastDue: 'Ödeme gecikti',
   planCancels: 'İptal: {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Ödeme sayfası açılıyor…',
   cardUnavailable: 'Aylık planlar şu anda kullanılamıyor. Daha sonra tekrar dene.',
   cardCheckoutFailed: 'Ödeme sayfası açılmadı. Biraz sonra tekrar dene.',
+  cardPortalPayer: 'Bu plan, ekiplerden önceki döneme ait kişisel bir faturalandırma hesabında. Bu hesaba yalnızca planı başlatan kişi erişebilir.',
+  changePayer: 'Bu plan, ekiplerden önceki döneme ait kişisel bir faturalandırma hesabında. Yalnızca planı başlatan kişi değiştirebilir.',
   cardPortalFailed: 'Faturalandırma portalı açılmadı. Biraz sonra tekrar dene.',
   returnedOn: '{brand} için aylık plan açık.',
   returnedTurningOn: 'Aylık plan açılıyor',

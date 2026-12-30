@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carouselPrompt, commentsPrompt, editVideoPrompt, previewOf, scratchPrompt, setupPrompt, videoCommentsPrompt, videoPrompt } from './agent-handoff'
+import { carouselPrompt, commentsPrompt, editThumbnailsPrompt, editVideoPrompt, previewOf, scratchPrompt, setupPrompt, thumbnailPrompt, videoCommentsPrompt, videoPrompt } from './agent-handoff'
 import { shellQuote } from './format'
 
 describe('carouselPrompt', () => {
@@ -69,7 +69,8 @@ describe('commentsPrompt', () => {
 describe('videoPrompt', () => {
   it('has the agent ask about the video before it makes the project, show it, upload the footage, then add a cut to review', () => {
     const prompt = videoPrompt({ brandId: 'b1', requestId: 'c1b2' })
-    const order = ['Ask me what the video is about', 'create_video {"brandId":"b1","requestId":"c1b2"}', 'open the url', 'request_video_asset_upload', 'request_video_draft_upload', 'request_video_review', 'finalize_video_upload']
+    expect(prompt).toContain("Don't zip files unless I ask")
+    const order = ['Ask me what the video is about', 'create_video {"brandId":"b1","requestId":"c1b2"}', 'open the url', 'request_video_asset_upload', 'request_video_draft_upload', 'request_video_review', 'finalize_video_upload', 'Make one only if I say yes', 'create_video_thumbnail']
     const at = order.map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
@@ -90,10 +91,32 @@ describe('editVideoPrompt', () => {
   it('has the agent read the project and the comments, ask what to do before it edits, and know how to add a version', () => {
     const prompt = editVideoPrompt({ id: 'v1', title: 'Launch day vlog' })
     expect(prompt).toContain('“Launch day vlog”')
+    expect(prompt).toContain("Don't zip files unless I ask")
     const at = ['get_video {"videoId":"v1"}', 'list_video_comments {"videoId":"v1"}', 'get_video_file_url', 'ask me what I want to do', 'make the first cut', 'request_video_draft_upload', 'request_video_asset_upload', 'request_video_review', 'create_video_comment_reply', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
     expect(prompt).toContain("Don't resolve or delete my comments")
+  })
+})
+
+describe('the thumbnail prompts', () => {
+  const inOrder = (prompt: string, steps: string[]) => {
+    const at = steps.map((step) => prompt.indexOf(step))
+    expect(at).not.toContain(-1)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+  }
+
+  it('has the agent make a board in the shape the creator chose, show ideas, and wait before any goes on the video', () => {
+    const prompt = thumbnailPrompt({ video: { id: 'v1', title: 'Launch\nday' }, requestId: 'c1b2', aspect: '9:16', style: { id: 's1', title: 'Bold' } })
+    expect(prompt).toContain('“Launch day”')
+    expect(prompt).toContain('Bold')
+    inOrder(prompt, ['get_video {"videoId":"v1"}', 'create_video_thumbnail {"videoId":"v1","aspect":"9:16","requestId":"c1b2"}', 'open the url', 'create_frame', 'get_frame', 'wait for my answer', 'slide.link'])
+  })
+
+  it('has the agent change a board only after it asks what to do', () => {
+    const prompt = editThumbnailsPrompt({ title: 'Launch day' }, { carouselId: 'c1', title: 'Close-ups' })
+    expect(prompt).toContain('“Close-ups”')
+    inOrder(prompt, ['get_carousel {"carouselId":"c1"}', 'Ask me what I want to change', 'wait for my answer', 'create_frame', 'slide.link'])
   })
 })
 

@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Karussells und Stile erstellen, bearbeiten, exportieren und löschen',
   consentUploads: 'Uploads hinzufügen und löschen',
   consentPublish: 'Beiträge auf deinen verbundenen Konten veröffentlichen und planen',
+  consentTeam: 'In Teams, die du verwaltest, Personen einladen, Rollen ändern und die Abrechnung einsehen',
   consentReplies: 'Deine Auto-Antworten erstellen, ändern und löschen',
   consentAllow: 'Erlauben',
   consentConnecting: 'Wird verbunden…',

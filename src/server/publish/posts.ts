@@ -321,7 +321,7 @@ export async function createPost(actor: Actor, input: z.infer<typeof createPostI
     input.targets.map(async (target) => {
       const existing = await getPublishJob(actor, target)
       if (existing.ok) return sameJob(existing.job, input.postId, target.accountId) ? ({ ok: true, existing: true } as const) : ({ ok: false, error: 'job_conflict' } as const)
-      const result = await checkAccount({ brandId: input.brandId, accountId: target.accountId, files, caption: target.caption ?? input.caption, settings: target.settings })
+      const result = await checkAccount(actor, { brandId: input.brandId, accountId: target.accountId, files, caption: target.caption ?? input.caption, settings: target.settings })
       return result.ok ? { ...result, existing: false } : result
     }),
   )
@@ -438,7 +438,7 @@ export async function retryPostAccount(actor: Actor, input: z.infer<typeof retry
     .orderBy(asc(publishJobMedia.ordinal))
 
   if (files.length) {
-    const checked = await checkAccount({ brandId: last.brandId, accountId: input.accountId, files, caption: last.caption, settings: last.settings })
+    const checked = await checkAccount(actor, { brandId: last.brandId, accountId: input.accountId, files, caption: last.caption, settings: last.settings })
     if (!checked.ok) return checked
     await db.batch([
       db

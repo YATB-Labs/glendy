@@ -186,6 +186,7 @@ export default {
   linkMessage: 'ലിങ്കിനൊപ്പമുള്ള സന്ദേശം',
   linkButton: 'ലിങ്ക് ബട്ടൺ',
   watermark: 'വാട്ടർമാർക്ക്',
+  watermarkAsk: 'ഉടമയ്ക്കോ അഡ്മിനോ മാത്രമേ ഇത് ഓഫാക്കാനാകൂ, കാരണം ഇതിന് പണമടച്ചുള്ള ആഡ്-ഓൺ വേണം.',
   watermarkAdd: `“sent with ${siteConfig.host}” ചേർക്കുക`,
   saveRule: 'റൂൾ സേവ് ചെയ്യുക',
   previewYou: 'നിങ്ങൾ',

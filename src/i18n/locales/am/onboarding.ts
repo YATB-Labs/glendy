@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'ፖድካስት ወይም ጋዜጣዊ ኢሜይል',
   referralOther: 'ሌላ ቦታ',
   referralDetail: 'የት? (አማራጭ)',
+  productUpdates: 'ምክሮችን እና አዳዲስ ዜናዎችን በኢሜይል ላኩልኝ (ቃል እንገባለን፣ የምር ይጠቅማል እንጂ ስፓም አይደለም 😭)',
   brandTitle: 'ለብራንድዎ ስም ይስጡ',
   brandManagerSubtitle: 'የሚያስተዳድሩትን የመጀመሪያ የይዘት ፈጣሪ ወይም ብራንድ ስም ይጻፉ።',
   brandSubtitle: `${siteConfig.name} ይዘት የሚሠራው ለዚህ ነው።`,

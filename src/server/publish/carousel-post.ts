@@ -86,7 +86,7 @@ export async function postCarousel(actor: Actor, input: z.infer<typeof postCarou
     input.targets.map(async (target) => {
       const existing = await getPublishJob(actor, target)
       if (existing.ok) return sameJob(existing.job, input.postId, target.accountId) ? ({ ok: true, existing: true } as const) : ({ ok: false, error: 'job_conflict' } as const)
-      const result = await checkAccount({ brandId, accountId: target.accountId, files: slides, caption: target.caption ?? input.caption, settings: target.settings })
+      const result = await checkAccount(actor, { brandId, accountId: target.accountId, files: slides, caption: target.caption ?? input.caption, settings: target.settings })
       return result.ok ? { ...result, existing: false } : result
     }),
   )
@@ -175,7 +175,7 @@ export async function startPreparedJobs(exportId: string) {
       if (job.status === 'preparing') {
         const files = job.ordinals?.length ? await mediaFromExport({ userId: job.ownerId }, { exportId, ordinals: job.ordinals }) : ({ ok: false, error: 'not_found' } as const)
         if (!files.ok) return endPreparing(eq(publishJob.id, job.id), files.error)
-        const checked = await checkAccount({ ...job, files: files.media })
+        const checked = await checkAccount({ userId: job.userId }, { ...job, files: files.media })
         if (!checked.ok) return endPreparing(eq(publishJob.id, job.id), checked.error)
         const post = job.postId
           ? await db.select({ scheduledAt: publishPost.scheduledAt }).from(publishPost).where(eq(publishPost.id, job.postId)).get()

@@ -46,6 +46,7 @@ export default {
   consentEdit: 'カルーセルとスタイルの作成、編集、書き出し、削除',
   consentUploads: 'アップロードの追加と削除',
   consentPublish: '連携中のアカウントへの投稿の公開と予約',
+  consentTeam: '管理しているチームへの招待、役割の変更、お支払い情報の閲覧',
   consentReplies: '自動返信の作成、変更、削除',
   consentAllow: '許可',
   consentConnecting: '接続中…',

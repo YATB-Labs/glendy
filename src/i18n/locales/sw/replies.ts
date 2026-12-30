@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Ujumbe pamoja na kiungo',
   linkButton: 'Kitufe cha kiungo',
   watermark: 'Alama ya maji',
+  watermarkAsk: 'Ni mmiliki au msimamizi pekee anayeweza kuizima, kwa sababu inahitaji nyongeza ya kulipia.',
   watermarkAdd: `Ongeza “sent with ${siteConfig.host}”`,
   saveRule: 'Hifadhi kanuni',
   previewYou: 'wewe',

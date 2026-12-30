@@ -181,7 +181,7 @@ Set `VITE_PUBLIC_POSTHOG_PROJECT_TOKEN` and `VITE_PUBLIC_POSTHOG_HOST` to the pu
 
 The Worker uses the same public project token to ask PostHog to evaluate flags remotely. This setup requires no PostHog runtime secret. `log` in `src/server/log.ts` writes structured entries to Cloudflare Workers Logs and, with that token, to PostHog Logs.
 
-The browser captures pageviews, page leaves, Web Vitals, exceptions, and the sign-up and welcome story events. The Worker captures account creation, each saved onboarding step, connected, lost and disconnected accounts, how each post and auto-reply ended, approved AI apps, and exceptions. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
+The browser captures pageviews, page leaves, Web Vitals, exceptions, and the sign-up and welcome story screen events. The Worker captures account creation, the finished welcome story, each saved onboarding step, connected, lost and disconnected accounts, how each post and auto-reply ended, approved AI apps, and exceptions. Signed-in analytics use the Glendy user ID. See [the onboarding funnel](docs/onboarding-funnel.md) for its events.
 
 Register every application flag in `src/lib/feature-flags.ts` and import it where it is checked. Define PostHog rollout conditions in PostHog. Use `useFeatureFlagEnabled` for boolean flags and `useFeatureFlagVariantKey` for experiment variants from `@posthog/react`. Keep the existing experience as the fallback while a flag loads or when it is off. Use the experiment flag where the user sees the variant so PostHog records the exposure there.
 
@@ -281,13 +281,14 @@ The migrations command needs `--config`: `wrangler.jsonc` alone has no database 
 | --- | --- | --- | --- | --- |
 | Signed out | Allowed | Allowed | → `/login` | → `/login` |
 | Signed in, onboarding not finished | Allowed | → `/onboarding` | Allowed | → `/onboarding` |
-| Signed in, onboarding finished | Allowed | → `/posts` | → `/posts` | Allowed |
+| Onboarding finished, no agent connected | Allowed | → `/mcp` | → `/mcp` | Allowed |
+| Onboarding finished, agent connected | Allowed | → `/posts` | → `/posts` | Allowed |
 
-After any successful sign-in, the client navigates to `/posts`, and the guard sends new users on to `/onboarding`. A session whose email is not verified counts as signed out.
+After any successful sign-in, the client navigates to `/onboarding`, and the guard sends anyone who has finished it on to `/mcp` or `/posts` (`homeOf`). A session whose email is not verified counts as signed out.
 
 Existing users can always sign in on `/login`. New users can sign up unless the deployment was built with `VITE_PUBLIC_SIGN_UP_ENABLED=false`. Then `/signup` redirects to `/login`. The switch is in `src/lib/feature-flags.ts`.
 
-Onboarding has three steps: `/onboarding/you`, `/onboarding/brand` and `/onboarding/connect`. The current step is derived from D1 on every request (`deriveStep` in `src/lib/access.ts`): no profile row means `you`, no brand means `brand`, and otherwise `connect`. `/onboarding` redirects to the welcome story at `/onboarding/welcome` ([docs/onboarding-story.md](docs/onboarding-story.md)) until About you is saved, and to the current step after that. Earlier steps stay open for Back, and later steps redirect to the current one.
+Onboarding is the welcome story at `/onboarding/welcome` ([docs/onboarding-story.md](docs/onboarding-story.md)) and four steps: `/onboarding/you`, `/onboarding/brand`, `/onboarding/connect` and `/onboarding/agent`. `/onboarding` redirects to the first of these the user has not finished, derived from D1 on every request (`onboardingStatus` in `src/server/onboarding-progress.ts`), and to `/onboarding/start` once all are. The connect step is optional, and leaving it is saved. Earlier steps stay open for Back, and later steps redirect to the current one.
 
 ## How accounts are created
 
@@ -305,7 +306,7 @@ Password reset and resend endpoints are disabled in `src/server/auth.ts` (`disab
 
 - Product name, tagline, and landing copy: `src/lib/site.ts`.
 - Brand colors: the `--color-brand-*` tokens in `src/styles.css`.
-- Onboarding steps and options: `src/routes/onboarding/`, with their server functions in `src/server/onboarding.ts`. Answers live in the `profile` and `brand` tables in `src/server/db/schema.ts`. After a schema change, run `npm run db:generate` and then `npm run db:migrate:local`.
+- Onboarding steps and options: `src/routes/onboarding/`, with their server functions in `src/server/onboarding.ts`. Answers live in the `profile` and `brand` tables, and the rest of the progress in `onboarding_progress`, in `src/server/db/schema.ts`. After a schema change, run `npm run db:generate` and then `npm run db:migrate:local`.
 - Auth methods and policies: `src/server/auth.ts`.
 - Comment auto-replies: operations in `src/server/replies/`, the matcher and rule limits in `src/lib/replies.ts`, the pages under `src/routes/_app/replies.*`. Design: [docs/design/auto-replies.md](docs/design/auto-replies.md). Meta setup, App Review and go-live: [docs/app-review/meta.md](docs/app-review/meta.md#comment-auto-replies).
 

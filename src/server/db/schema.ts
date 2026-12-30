@@ -321,6 +321,19 @@ export const profile = sqliteTable('profile', {
   ...timestamps,
 })
 
+// What a user has done in onboarding that no other row shows. Apart from `profile`, whose row means About you is saved.
+export const onboardingProgress = sqliteTable('onboarding_progress', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  // The id of the welcome story screen they last saw (WELCOME_SCREENS). It may name a screen that is gone since.
+  welcomeScreen: text('welcome_screen'),
+  welcomeCompletedAt: integer('welcome_completed_at', { mode: 'timestamp_ms' }),
+  // When they left the connect step by Continue or Skip for now.
+  connectPassedAt: integer('connect_passed_at', { mode: 'timestamp_ms' }),
+  ...timestamps,
+})
+
 // What Glendy makes content for. Owns its social connections. `owner_user_id` is who created it and grants nothing: who may
 // use a brand is brand_member. A trigger adds the creator there as an owner.
 export const brand = sqliteTable(
@@ -952,9 +965,12 @@ export const carousel = sqliteTable(
     progress: text('progress', { mode: 'json' }).$type<CarouselProgress>(),
     // The local calendar day ("2027-01-19") the creator means to post it. Reads hide it once the carousel has a post.
     plannedDay: text('planned_day'),
+    // The video project whose thumbnails and cover photos these slides are. Lists of carousels leave such a board out.
+    videoId: text('video_id').references((): AnySQLiteColumn => video.id, { onDelete: 'set null' }),
     ...timestamps,
   },
   (t) => [
+    index('carousel_video_idx').on(t.videoId, t.createdAt),
     index('carousel_conversion_idx').on(t.conversionId, t.createdAt),
     index('carousel_brand_idx').on(t.brandId, t.updatedAt),
     index('carousel_planned_idx').on(t.brandId, t.plannedDay),

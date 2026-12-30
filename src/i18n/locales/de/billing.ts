@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Es wurde nichts berechnet. Das Monatsabo ist unten weiterhin verfügbar.',
-  brand: 'Marke',
   planMonthly: 'Monatsabo',
   planPastDue: 'Überfällig',
   planCancels: 'Endet am {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Bezahlseite wird geöffnet…',
   cardUnavailable: 'Monatsabos sind gerade nicht verfügbar. Versuch es später noch einmal.',
   cardCheckoutFailed: 'Die Bezahlseite wurde nicht geöffnet. Versuch es gleich noch einmal.',
+  cardPortalPayer: 'Dieses Abo läuft über ein persönliches Abrechnungskonto aus der Zeit vor den Teams. Nur die Person, die es eingerichtet hat, kann es öffnen.',
+  changePayer: 'Dieses Abo läuft über ein persönliches Abrechnungskonto aus der Zeit vor den Teams. Nur die Person, die es eingerichtet hat, kann das Abo ändern.',
   cardPortalFailed: 'Die Aboverwaltung wurde nicht geöffnet. Versuch es gleich noch einmal.',
   returnedOn: 'Das Monatsabo für {brand} ist aktiv.',
   returnedTurningOn: 'Monatsabo wird aktiviert',

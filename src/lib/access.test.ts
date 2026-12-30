@@ -1,21 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { deriveStep, onboardingEntry, onboardingStepRedirect, redirectFor, type Area, type ViewerStatus } from './access'
+import { deriveStep, onboardingStepRedirect, redirectFor, resumePage, type OnboardingMilestones } from './access'
 
 describe('redirectFor', () => {
-  const cases: Array<[ViewerStatus, Area, string | null]> = [
-    ['anonymous', 'guest-only', null],
-    ['anonymous', 'onboarding', '/login'],
-    ['anonymous', 'app', '/login'],
-    ['needs-onboarding', 'guest-only', '/onboarding'],
-    ['needs-onboarding', 'onboarding', null],
-    ['needs-onboarding', 'app', '/onboarding'],
-    ['ready', 'guest-only', '/posts'],
-    ['ready', 'onboarding', '/posts'],
-    ['ready', 'app', null],
-  ]
+  const anonymous = { status: 'anonymous' } as const
+  const onboarding = { status: 'needs-onboarding' } as const
+  const noAgent = { status: 'ready', agentConnected: false } as const
+  const connected = { status: 'ready', agentConnected: true } as const
 
-  it.each(cases)('%s entering %s -> %s', (status, area, expected) => {
-    expect(redirectFor(status, area)).toBe(expected)
+  it.each([
+    [anonymous, 'guest-only', null],
+    [anonymous, 'onboarding', '/login'],
+    [anonymous, 'app', '/login'],
+    [onboarding, 'guest-only', '/onboarding'],
+    [onboarding, 'onboarding', null],
+    [onboarding, 'app', '/onboarding'],
+    [noAgent, 'guest-only', '/mcp'],
+    [noAgent, 'onboarding', '/mcp'],
+    [noAgent, 'app', null],
+    [connected, 'guest-only', '/posts'],
+    [connected, 'onboarding', '/posts'],
+    [connected, 'app', null],
+  ] as const)('%o entering %s -> %s', (viewer, area, expected) => {
+    expect(redirectFor(viewer, area)).toBe(expected)
   })
 })
 
@@ -29,13 +35,19 @@ describe('deriveStep', () => {
   })
 })
 
-describe('onboardingEntry', () => {
+describe('resumePage', () => {
+  const none: OnboardingMilestones = { welcome: false, you: false, brand: false, connect: false, agent: false }
+
   it.each([
-    ['you', 'welcome'],
-    ['brand', 'brand'],
-    ['agent', 'connect'],
-  ] as const)('a user on %s enters at %s', (step, entry) => {
-    expect(onboardingEntry(step)).toBe(entry)
+    [[], 'welcome'],
+    [['welcome'], 'you'],
+    [['welcome', 'you'], 'brand'],
+    [['welcome', 'you', 'brand'], 'connect'],
+    [['welcome', 'you', 'brand', 'agent'], 'connect'],
+    [['welcome', 'you', 'brand', 'connect'], 'agent'],
+    [['welcome', 'you', 'brand', 'connect', 'agent'], 'start'],
+  ] as const)('with %j finished -> %s', (finished, page) => {
+    expect(resumePage({ ...none, ...Object.fromEntries(finished.map((m) => [m, true])) })).toBe(page)
   })
 })
 

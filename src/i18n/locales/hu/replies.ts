@@ -186,6 +186,7 @@ export default {
   linkMessage: 'A linket kísérő üzenet',
   linkButton: 'A link gombja',
   watermark: 'Vízjel',
+  watermarkAsk: 'Ezt csak tulajdonos vagy adminisztrátor kapcsolhatja ki, mert fizetős kiegészítő kell hozzá.',
   watermarkAdd: `„sent with ${siteConfig.host}” hozzáadása`,
   saveRule: 'Szabály mentése',
   previewYou: 'te',

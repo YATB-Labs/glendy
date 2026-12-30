@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Nic jsme neúčtovali. Měsíční tarif je níže stále k dispozici.',
-  brand: 'Značka',
   planMonthly: 'Měsíční',
   planPastDue: 'Po splatnosti',
   planCancels: 'Skončí {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Otevírá se platba…',
   cardUnavailable: 'Měsíční tarify teď nejsou k dispozici. Zkuste to později.',
   cardCheckoutFailed: 'Platba se neotevřela. Zkuste to za chvíli znovu.',
+  cardPortalPayer: 'Tento tarif je na osobním fakturačním účtu z doby před zavedením týmů. Otevřít ho může jen osoba, která ho založila.',
+  changePayer: 'Tento tarif je na osobním fakturačním účtu z doby před zavedením týmů. Změnit ho může jen osoba, která ho založila.',
   cardPortalFailed: 'Fakturační portál se neotevřel. Zkuste to za chvíli znovu.',
   returnedOn: 'Měsíční tarif je pro značku {brand} zapnutý.',
   returnedTurningOn: 'Zapíná se měsíční tarif',

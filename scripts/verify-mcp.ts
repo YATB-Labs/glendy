@@ -120,7 +120,7 @@ try {
     expect(new URL(page.url()).pathname === '/oauth/authorize' && page.url().includes('state=kept'), 'a login link opened while signed in goes on to the consent page', page.url())
     await page.goto(`${w.base}/login?${new URLSearchParams({ next: 'https://evil.example/oauth/authorize?x=1' })}`)
     await page.waitForURL((url) => url.pathname !== '/login')
-    expect(page.url().startsWith(`${w.base}/posts`), 'a login link to another site goes to Posts instead', page.url())
+    expect(page.url() === `${w.base}/mcp`, 'a login link to another site goes to /mcp instead, with no agent connected', page.url())
     await page.goto(`${w.base}/mcp`)
     await hydrated(page, 'button')
     const section = page.getByRole('region', { name: 'Connect an agent' })

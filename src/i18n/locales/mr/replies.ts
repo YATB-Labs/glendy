@@ -186,6 +186,7 @@ export default {
   linkMessage: 'लिंकसोबतचा मेसेज',
   linkButton: 'लिंकचे बटण',
   watermark: 'वॉटरमार्क',
+  watermarkAsk: 'हे फक्त ओनर किंवा ॲडमिन बंद करू शकतात, कारण त्यासाठी सशुल्क ॲड-ऑन लागते.',
   watermarkAdd: `“sent with ${siteConfig.host}” जोडा`,
   saveRule: 'नियम सेव्ह करा',
   previewYou: 'तुम्ही',

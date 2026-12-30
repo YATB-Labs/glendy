@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Mesajul cu linkul',
   linkButton: 'Butonul linkului',
   watermark: 'Filigran',
+  watermarkAsk: 'Doar un proprietar sau un administrator poate dezactiva această opțiune, pentru că necesită un supliment plătit.',
   watermarkAdd: `Adaugă „sent with ${siteConfig.host}”`,
   saveRule: 'Salvează regula',
   previewYou: 'tu',

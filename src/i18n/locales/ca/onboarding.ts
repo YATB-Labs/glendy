@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Un pòdcast o un butlletí',
   referralOther: 'En un altre lloc',
   referralDetail: 'On? (opcional)',
+  productUpdates: 'envieu-me consells i novetats del producte per correu (prometem que són útils de debò i que no són spam 😭)',
   brandTitle: 'Posa nom a la teva marca',
   brandManagerSubtitle: 'Posa el nom del primer creador o marca que gestiones.',
   brandSubtitle: `${siteConfig.name} crearà contingut per a aquesta marca.`,
