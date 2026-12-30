@@ -47,7 +47,7 @@ function NotificationsPage() {
     setSaving((now) => [...now, change])
     setFailed(false)
     const result = await setNotificationEmailFn({ data: change }).catch(() => null)
-    if (result?.ok) await router.invalidate({ filter: (match) => match.routeId === Route.id })
+    if (result?.ok) await router.invalidate({ sync: true, filter: (match) => match.routeId === Route.id })
     else setFailed(true)
     setSaving((now) => now.filter((one) => one !== change))
   }

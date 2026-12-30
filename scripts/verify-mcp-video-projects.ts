@@ -765,20 +765,23 @@ try {
     for (const key of ['ArrowDown', 'Space']) await fromTeamMail.keyboard.press(key)
     await fromTeamMail.waitForFunction(() => !location.search && !document.querySelector<HTMLInputElement>('[role=switch]')!.checked)
     expect((await fromTeamMail.getByRole('menu').count()) === 0, 'opened again from the menu, by keyboard, the page shows what their agent changed meanwhile')
-    // The save waits here until the page has loaded again.
+    // The save waits here until the page has loaded again, and the page's own data comes late too.
     await fromTeamMail.route('**/_serverFn/**', async (route) => {
-      if (route.request().method() === 'POST') await new Promise((resolve) => setTimeout(resolve, 2500))
+      await new Promise((resolve) => setTimeout(resolve, route.request().method() === 'POST' ? 3000 : 800))
       await route.continue()
     })
     const heldSave = fromTeamMail.waitForResponse((response) => response.request().method() === 'POST' && response.url().includes('/_serverFn/'))
     await guestSwitch.click()
     await fromTeamMail.locator('aside').getByRole('button', { name: 'Dana' }).click()
     await fromTeamMail.getByRole('menuitem', { name: 'Notifications' }).click()
-    await fromTeamMail.waitForTimeout(1000)
-    const during = await guestSwitch.isChecked()
+    await fromTeamMail.waitForTimeout(1500)
+    const shown = [await guestSwitch.isChecked()]
     await heldSave
-    await fromTeamMail.waitForTimeout(1000)
-    expect(during && (await guestSwitch.isChecked()) && states(await w.call('get_notification_settings', {})) === 'video_guest_comment: true,video_access_request: true', 'a switch keeps its new place when the page is opened again before it is saved')
+    for (let i = 0; i < 15; i++) {
+      shown.push(await guestSwitch.isChecked())
+      await fromTeamMail.waitForTimeout(100)
+    }
+    expect(shown.every(Boolean) && states(await w.call('get_notification_settings', {})) === 'video_guest_comment: true,video_access_request: true', 'a switch keeps its new place when the page is opened again before it is saved, and while the page reads it back', shown)
     await fromTeamMail.unrouteAll({ behavior: 'wait' })
     await fromTeamMail.setViewportSize({ width: 390, height: 844 })
     await fromTeamMail.goto(`${w.base}/videos`, { waitUntil: 'networkidle' })
