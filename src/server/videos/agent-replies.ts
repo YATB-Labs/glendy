@@ -4,6 +4,7 @@ import { and, eq, isNotNull, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { linkOff } from '#/lib/video-share'
+import { MAX_REPLIES_SENT } from '#/lib/videos'
 import { db } from '#/server/db/client'
 import { videoComment, videoDraft, videoShare } from '#/server/db/schema'
 import { body, commentId, ownedComment, threadResult } from './comments'
@@ -23,19 +24,19 @@ export const sendVideoRepliesInput = videoIdInput.extend({
         commentId: z.string().min(1).describe('Id of the reply that waits (unsent true in list_video_comments).'),
         body: body.describe('The exact words the creator approved. They go out, whatever was saved before.'),
         lastCommentId: z.string().min(1).describe('Id of the newest message in the thread that the creator has seen, not counting replies that wait: the last reply, or else the comment that starts it.'),
+        resolve: z.boolean().default(false).describe('Also resolves its thread. Only when the creator asks for it.'),
       }),
     )
     .min(1)
-    .max(50)
+    .max(MAX_REPLIES_SENT)
     .refine((replies) => new Set(replies.map((reply) => reply.commentId)).size === replies.length, 'Each reply once.'),
-  resolve: z.boolean().default(false).describe('Also resolves their threads. Only when the creator asks for it.'),
 })
 
 /**
  * Sends replies that wait: from now on everyone who can open the link reads them, under the approver's name, and guests in
  * the thread get an email a few minutes later. All or none. Safe to repeat: one sent with the same words stays as it is.
  */
-export async function sendVideoReplies(actor: VideoActor, { videoId, replies, resolve }: z.infer<typeof sendVideoRepliesInput>) {
+export async function sendVideoReplies(actor: VideoActor, { videoId, replies }: z.infer<typeof sendVideoRepliesInput>) {
   // An agent has the review key, so it proves nobody's approval.
   if (actor.onlyVideoId !== undefined || !(await ownedVideo(actor, videoId))) return NOT_FOUND
   const share = await db.select({ access: videoShare.access, offAt: videoShare.offAt }).from(videoShare).where(eq(videoShare.videoId, videoId)).get()
@@ -88,7 +89,7 @@ export async function sendVideoReplies(actor: VideoActor, { videoId, replies, re
       db
         .update(videoComment)
         .set({ resolvedAt: sql`coalesce(${videoComment.resolvedAt}, ${now})` })
-        .where(and(sql`${resolve ? 1 : 0}`, sql`${videoComment.id} IN (SELECT r.parent_id FROM ${approved} JOIN video_comment r ON r.id = value ->> 'commentId')`, ready)),
+        .where(and(sql`${videoComment.id} IN (SELECT r.parent_id FROM ${approved} JOIN video_comment r ON r.id = value ->> 'commentId' WHERE value ->> 'resolve')`, ready)),
       // Dated now, so that each stands last in its thread and the wait before the email starts here.
       db
         .update(videoComment)

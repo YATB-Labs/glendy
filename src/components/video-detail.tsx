@@ -14,13 +14,14 @@ import { VideoPlayer } from '#/components/video-player'
 import { ShareVideo } from '#/components/video-share'
 import { Thumbnails } from '#/components/video-thumbnails'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
+import { RepliesReady, RepliesToast, ReviewReplies, useWaitingReplies, waitingIn, type Waiting } from '#/components/waiting-replies'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { editVideoPrompt } from '#/lib/agent-handoff'
 import { rowStep } from '#/lib/direction'
 import { fileKind } from '#/lib/file-kind'
 import { ago, clock, fileSize } from '#/lib/format'
-import { videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
+import { MAX_REPLIES_SENT, videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
 import { deleteAssetFn } from '#/server/videos/functions'
 import type { VideoCommentThread } from '#/server/videos/comments'
 import type { VideoSharing } from '#/server/videos/share'
@@ -33,10 +34,13 @@ type Draft = VideoDraftView & OnDisk
 type Version = Draft & { versionNumber: number }
 type Asset = VideoAssetView & OnDisk
 
-/** Reloads what the Videos pages show, whichever is open when an upload ends, and leaves the rest of the app alone. */
+/**
+ * Reloads what the Videos pages show, whichever is open when an upload ends, and leaves the rest of the app alone. With
+ * `sync` it waits until the new data shows. Otherwise what was just saved shows its old words for a moment.
+ */
 function useRefresh() {
   const router = useRouter()
-  return useCallback(() => router.invalidate({ filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) }), [router])
+  return useCallback((sync = false) => router.invalidate({ sync, filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) }), [router])
 }
 
 type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; thumbnails?: VideoThumbnails[]; version?: number; tab?: Tab; now: number; review?: boolean; shared: boolean; requestCount?: number; sharing?: VideoSharing | null }
@@ -58,12 +62,18 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
   const [wide, setWide] = useState(false)
   const [picked, setPicked] = useState<Tab>(initialTab)
   const { draft: upload } = useVideoUploads(video.id)
+  const replies = useWaitingReplies(video.id, comments, () => refresh(true))
+  /** The replies in the window: all that wait, or the one being edited. */
+  const [reviewing, setReviewing] = useState<Waiting[]>([])
   // One still uploading, or left unfinished, has no version to show.
   const versions = drafts.filter((d): d is Version => d.versionNumber !== null)
   const shown = versions.find((d) => d.versionNumber === version) ?? versions[0]
   const threads = comments.filter((c) => c.draftId === shown?.id)
   const open = threads.filter((thread) => !thread.resolvedAt)
   const earlier = comments.filter((c) => shown && !c.resolvedAt && (c.versionNumber ?? 0) < shown.versionNumber)
+  const waiting = review || !shared ? [] : comments.flatMap(waitingIn).filter(({ reply }) => !replies.isLeaving(reply.id))
+  // As they are now. What a teammate or a guest writes meanwhile must not go into a window that was already read.
+  const openReview = (some: Waiting[]) => setReviewing(some.map((one) => ({ ...one, reply: { ...one.reply, body: replies.wordsOf(one.reply) } })))
   const files = !(review && assets.length === 0)
   const tabs = [...(shown ? (['comments'] as const) : []), ...(files ? (['files'] as const) : []), ...(shown ? (['versions'] as const) : []), ...(review ? [] : (['thumbnails'] as const))]
   const tab = tabs.includes(picked) ? picked : tabs[0]
@@ -169,9 +179,10 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
               {/* Kept while another tab shows: a comment being written or sent goes on. */}
               {shown && (
                 <div hidden={tab !== 'comments'} className="space-y-3">
+                  <RepliesReady count={waiting.length} onReview={() => openReview(waiting.slice(0, MAX_REPLIES_SENT))} />
                   <CommentForm key={`${shown.id} ${shown.status}`} draft={shown} player={player} shared={shared} onSaved={refresh} />
                   <AddressWithAi videoId={video.id} threads={comments} review={review} />
-                  <VideoComments key={shown.id} threads={threads} earlier={earlier} shown={shown} shared={shared} onShow={show} onOpenFile={() => player.current?.pause()} now={now} onChange={refresh} />
+                  <VideoComments key={shown.id} threads={threads} earlier={earlier} shown={shown} shared={shared} replies={review ? null : replies} onEdit={(id) => openReview(waiting.filter(({ reply }) => reply.id === id))} onShow={show} onOpenFile={() => player.current?.pause()} now={now} onChange={refresh} />
                 </div>
               )}
               {tab === 'files' && (
@@ -214,6 +225,8 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
           }}
         />
       )}
+      {shown && reviewing.length > 0 && <ReviewReplies waiting={reviewing} replies={replies} shown={shown} onClose={() => setReviewing([])} />}
+      <RepliesToast replies={replies} />
       {prompting && <EditWithAiDialog video={video} onClose={() => setPrompting(false)} />}
     </main>
   )

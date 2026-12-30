@@ -1,6 +1,6 @@
 // Review comments on the version in the player: a form that pins one to the moment on screen, the threads with the files
 // attached to them, those still open on earlier versions, and the prompt that has the creator's agent address them.
-import { useEffect, useEffectEvent, useId, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { PromptToPaste, WhenConnected } from '#/components/agent-handoff'
 import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
 import { GlendyMark } from '#/components/glendy-mark'
@@ -8,6 +8,7 @@ import { Dialog } from '#/components/sheet'
 import { buttonClass, CHECKBOX, FormError, Picker, TEXTAREA } from '#/components/ui'
 import { moment, useVideo } from '#/components/video-player'
 import { DeleteDialog, VersionBadge } from '#/components/videos'
+import { ReplyProof, waitingIn, type Waiting, type WaitingReplies } from '#/components/waiting-replies'
 import { useI18n } from '#/i18n/react'
 import { videoCommentsPrompt } from '#/lib/agent-handoff'
 import { fileKind } from '#/lib/file-kind'
@@ -209,6 +210,10 @@ type ListProps = {
   now: number
   /** People outside the team can open the link, so what they don't see says so. */
   shared: boolean
+  /** Null on the review page, where nobody can send: the agent has its key. */
+  replies: WaitingReplies | null
+  /** Opens the window that changes this reply. */
+  onEdit: (replyId: string) => void
   onChange: () => Promise<void>
 }
 
@@ -222,6 +227,7 @@ export function VideoComments({ threads, earlier, ...list }: ListProps & { threa
   const resolved = threads.length - open.length
   const listed = showResolved ? threads : open
   const goes = [...threads, ...earlier].flatMap((thread) => (thread.id === deleting ? [thread, ...thread.replies] : thread.replies.filter((reply) => reply.id === deleting)))
+  const discards = goes[0]?.id === deleting && 'unsent' in goes[0] && goes[0].unsent
   const row = (thread: VideoCommentThread) => <Thread key={thread.id} thread={thread} onDelete={setDeleting} {...list} />
 
   return (
@@ -253,13 +259,17 @@ export function VideoComments({ threads, earlier, ...list }: ListProps & { threa
       )}
       {deleting && (
         <DeleteDialog
-          title={t('videos.deleteCommentTitle')}
-          warning={t(goes.some((comment) => comment.attachments.length > 0) ? 'videos.deleteKeepsFilesWarning' : goes.length > 1 ? 'videos.deleteThreadWarning' : 'videos.deleteCommentWarning')}
-          confirm={t('videos.deleteComment')}
-          onDelete={() => deleteVideoCommentFn({ data: { commentId: deleting } })}
+          title={t(discards ? 'videos.discardTitle' : 'videos.deleteCommentTitle')}
+          warning={t(discards ? 'videos.discardWarning' : goes.some((comment) => comment.attachments.length > 0) ? 'videos.deleteKeepsFilesWarning' : goes.length > 1 ? 'videos.deleteThreadWarning' : 'videos.deleteCommentWarning')}
+          confirm={t(discards ? 'videos.discard' : 'videos.deleteComment')}
+          onDelete={async () => {
+            const result = await deleteVideoCommentFn({ data: { commentId: deleting, onlyUnsent: discards } })
+            return !result.ok && result.error === 'not_waiting' ? t('videos.replyAlreadySent') : result
+          }}
           onClose={() => setDeleting(null)}
           onDeleted={async () => {
             await list.onChange()
+            for (const { id } of goes) list.replies?.setWords(id)
             setDeleting(null)
           }}
         />
@@ -299,7 +309,7 @@ export function Place({ at: { versionNumber, timeMs }, shown, onShow }: { at: { 
 }
 
 /** The files attached to a comment. One not here yet has its name only. */
-function Attachments({ files, onOpenFile }: { files: VideoCommentFile[] } & Pick<ListProps, 'onOpenFile'>) {
+export function Attachments({ files, onOpenFile }: { files: VideoCommentFile[] } & Pick<ListProps, 'onOpenFile'>) {
   const { t, locale } = useI18n()
   const toFile = ({ id, fileName: name, contentType, sizeBytes }: VideoCommentFile): ViewerFile => {
     const src = commentFilePath(id)
@@ -346,12 +356,13 @@ function Attachments({ files, onOpenFile }: { files: VideoCommentFile[] } & Pick
   )
 }
 
-function Thread({ thread, shown, onShow, onOpenFile, now, shared, onChange, onDelete }: ListProps & { thread: VideoCommentThread; onDelete: (commentId: string) => void }) {
+function Thread({ thread, shown, onShow, onOpenFile, now, shared, replies, onEdit, onChange, onDelete }: ListProps & { thread: VideoCommentThread; onDelete: (commentId: string) => void }) {
   const { t } = useI18n()
   const [replying, setReplying] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { timeMs, versionNumber, resolvedAt } = thread
+  const waiting = waitingIn(thread)
 
   async function resolve() {
     setSaving(true)
@@ -371,20 +382,26 @@ function Thread({ thread, shown, onShow, onOpenFile, now, shared, onChange, onDe
       <Attachments files={thread.attachments} onOpenFile={onOpenFile} />
       {thread.replies.length > 0 && (
         <ul className="mt-3 space-y-3 border-s-2 border-zinc-100 ps-3">
-          {thread.replies.map((reply) => (
-            <li key={reply.id}>
-              <Words comment={reply} now={now} teamOnly={shared && reply.teamOnly && !thread.teamOnly} />
-              {reply.moment && (
-                <p className="mt-1.5">
-                  <Moment at={reply.moment} shown={shown} onShow={onShow} />
-                </p>
-              )}
-              <Attachments files={reply.attachments} onOpenFile={onOpenFile} />
-              <button type="button" aria-label={t('videos.deleteReply')} onClick={() => onDelete(reply.id)} className={LINK}>
-                {t('common.delete')}
-              </button>
-            </li>
-          ))}
+          {thread.replies.map((reply) => {
+            const waits = waiting.find((one) => one.reply === reply)
+            const proof = <ReplyProof reply={reply} shown={shown} onShow={onShow} onOpenFile={onOpenFile} />
+            if (waits)
+              return (
+                <WaitingReply key={reply.id} waiting={waits} replies={replies} shared={shared} onEdit={onEdit} onDiscard={onDelete}>
+                  {proof}
+                </WaitingReply>
+              )
+            return (
+              <li key={reply.id}>
+                {/* Once sent, it is of the person who approved it. */}
+                <Words comment={reply.teamOnly ? reply : { ...reply, agent: null }} now={now} teamOnly={shared && reply.teamOnly && !thread.teamOnly} />
+                {proof}
+                <button type="button" aria-label={t('videos.deleteReply')} onClick={() => onDelete(reply.id)} className={LINK}>
+                  {t('common.delete')}
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
       <FormError message={error} />
@@ -414,18 +431,67 @@ function Thread({ thread, shown, onShow, onOpenFile, now, shared, onChange, onDe
   )
 }
 
+/** A reply an agent wrote for a guest. It waits here until someone in the team sends or discards it. */
+function WaitingReply({
+  waiting: { reply, to, lastCommentId },
+  replies,
+  shared,
+  onEdit,
+  onDiscard,
+  children,
+}: { waiting: Waiting; onDiscard: (replyId: string) => void; children: ReactNode } & Pick<ListProps, 'replies' | 'shared' | 'onEdit'>) {
+  const { t } = useI18n()
+  const body = replies?.wordsOf(reply) ?? reply.body
+  return (
+    <li className="rounded-2xl bg-brand-50 p-3 text-sm">
+      <p className="flex flex-wrap items-center gap-x-2 leading-6">
+        <span className="font-medium">{t('videos.replyTo', { name: to.author.name ?? t('videos.guest') })}</span>
+        <span className="rounded-full bg-white px-2 text-xs/6 font-medium text-brand-700">{t('videos.aiDraft')}</span>
+      </p>
+      <p dir="auto" className="break-words whitespace-pre-wrap text-zinc-700">
+        {body}
+      </p>
+      {children}
+      {replies?.isLeaving(reply.id) ? (
+        <p className="mt-2 flex min-h-11 items-center text-zinc-600 sm:min-h-9">{t('videos.replying')}</p>
+      ) : (
+        replies && (
+          <div className="mt-2 flex items-center gap-4">
+            {/* Nobody outside the team could read it while the video is only theirs. */}
+            {shared && (
+              <>
+                <button type="button" disabled={body.trim() === ''} onClick={() => replies.send([{ commentId: reply.id, body: body.trim(), lastCommentId }])} className={buttonClass('primary', 'sm')}>
+                  {t('videos.send')}
+                </button>
+                <button type="button" onClick={() => onEdit(reply.id)} className={LINK}>
+                  {t('common.edit')}
+                </button>
+              </>
+            )}
+            <button type="button" onClick={() => onDiscard(reply.id)} className={LINK}>
+              {t('videos.discard')}
+            </button>
+          </div>
+        )
+      )}
+    </li>
+  )
+}
+
 const LABEL = 'rounded-full bg-zinc-100 px-2 text-xs/6 font-medium text-zinc-700'
 
 type Written = { body: string; agent?: string | null; author: { name: string | null; you: boolean; guest: boolean }; createdAt: Date }
 
-export function Words({ comment, now, resolved, teamOnly }: { comment: Written; now: number; resolved?: boolean; teamOnly?: boolean }) {
+/** `children` go beside the name. Without `now` it doesn't say when. */
+export function Words({ comment, now, resolved, teamOnly, children }: { comment: Written; now?: number; resolved?: boolean; teamOnly?: boolean; children?: ReactNode }) {
   const { t, locale } = useI18n()
   const { agent, author } = comment
   return (
     <div className="min-w-0 flex-1 text-sm">
       <p className="flex flex-wrap gap-x-2 leading-6 text-zinc-500">
         <bdi className="font-medium text-zinc-900">{agent ?? (author.you ? t('videos.you') : (author.name ?? t(author.guest ? 'videos.guest' : 'videos.teamMember')))}</bdi>
-        {ago(comment.createdAt, locale, now)}
+        {now !== undefined && ago(comment.createdAt, locale, now)}
+        {children}
         {author.guest && !author.you && author.name && <span className={LABEL}>{t('videos.guest')}</span>}
         {teamOnly && <span className={LABEL}>{t('videos.teamOnly')}</span>}
         {resolved && <span className="text-green-700">{t('videos.resolved')}</span>}
