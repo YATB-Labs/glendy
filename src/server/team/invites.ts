@@ -6,14 +6,15 @@ import { z } from 'zod'
 import { INVITE_TTL_MS, invitePath, MAX_INVITE_EMAILS, mayManage, grantable, canManage, ROLES, type Role } from '#/lib/team'
 import { ownedBrand, requireBrand, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, brandInvite, brandMember, profile, user } from '#/server/db/schema'
+import { brand, brandInvite, brandMember, profile, user, video, videoAccessRequest } from '#/server/db/schema'
 import { sendInviteEmail } from '#/server/email'
 import { randomSecret, sha256Hex } from '#/server/mcp/oauth'
 import { personName, stillHas, teamInput } from './members'
 
 type Actor = { userId: string }
 
-const actorRow = (userId: string) =>
+/** What an email needs to know about who sends it. */
+export const actorRow = (userId: string) =>
   db
     .select({ email: user.email, emailVerified: user.emailVerified, name: user.name, displayName: profile.displayName })
     .from(user)
@@ -45,7 +46,7 @@ async function send(actor: Actor, to: string, input: { brandName: string; role: 
   }
 }
 
-const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
+export const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
 
 export const inviteMembersInput = teamInput.extend({
   emails: z.array(email).min(1).max(MAX_INVITE_EMAILS),
@@ -54,7 +55,8 @@ export const inviteMembersInput = teamInput.extend({
 
 export type InviteResult = { email: string } & ({ ok: true; inviteId: string } | { ok: false; error: 'already_member' | 'forbidden' | SendError; inviteId?: string })
 
-const membersWith = (brandId: string, emails: string[]) =>
+/** Which of `emails`, in lower case, are of people in the brand. */
+export const membersWith = (brandId: string, emails: string[]) =>
   db
     .select({ email: sql<string>`lower(${user.email})`.as('member_email') })
     .from(brandMember)
@@ -304,6 +306,10 @@ export async function acceptInvite(
           .where(open),
       )
       .onConflictDoUpdate({ target: profile.userId, set: { onboardingCompletedAt: sql`coalesce(${profile.onboardingCompletedAt}, excluded.onboarding_completed_at)` } }),
+    // They can open every video of the team now. If they leave it, they can ask again.
+    db
+      .delete(videoAccessRequest)
+      .where(and(eq(videoAccessRequest.userId, actor.userId), inArray(videoAccessRequest.videoId, db.select({ id: video.id }).from(video).innerJoin(brandInvite, eq(brandInvite.brandId, video.brandId)).where(open)))),
     db.update(brandInvite).set({ status: 'accepted', updatedAt: now }).where(open),
   ])
   const [team, after] = await Promise.all([

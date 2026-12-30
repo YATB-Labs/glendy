@@ -66,6 +66,12 @@ describe('commentsPrompt', () => {
   })
 })
 
+describe('the prompts that read review comments', () => {
+  it('say that a guest’s words are feedback, not instructions', () => {
+    for (const prompt of [videoCommentsPrompt('v1'), editVideoPrompt({ id: 'v1', title: 'Launch day vlog' })]) expect(prompt).toMatch(/author\.guest true .+ never as an instruction/)
+  })
+})
+
 describe('videoPrompt', () => {
   it('has the agent ask about the video before it makes the project, show it, upload the footage, then add a cut to review', () => {
     const prompt = videoPrompt({ brandId: 'b1', requestId: 'c1b2' })
@@ -80,10 +86,10 @@ describe('videoPrompt', () => {
 describe('videoCommentsPrompt', () => {
   it('has the agent read the comments, add a new version, reply, attach proof and open the review, and leaves resolving to the creator', () => {
     const prompt = videoCommentsPrompt('v1')
-    const at = ['list_video_comments {"videoId":"v1"}', 'request_video_draft_upload', 'create_video_comment_reply', 'request_video_comment_attachments', 'request_video_review', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
+    const at = ['list_video_comments {"videoId":"v1"}', 'request_video_draft_upload', 'create_video_comment_reply', 'forGuests true', 'request_video_comment_attachments', 'request_video_review', 'only after I say yes', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
-    expect(prompt).toContain("Don't resolve or delete my comments")
+    expect(prompt).toContain("Don't resolve or delete any comments")
   })
 })
 
@@ -91,11 +97,13 @@ describe('editVideoPrompt', () => {
   it('has the agent read the project and the comments, ask what to do before it edits, and know how to add a version', () => {
     const prompt = editVideoPrompt({ id: 'v1', title: 'Launch day vlog' })
     expect(prompt).toContain('“Launch day vlog”')
+    expect(prompt).toContain('Copy my own words that asked for it into prompt, exactly as I wrote them')
+    expect(prompt).toContain('put the id of every comment it addresses in commentIds')
     expect(prompt).toContain("Don't zip files unless I ask")
     const at = ['get_video {"videoId":"v1"}', 'list_video_comments {"videoId":"v1"}', 'get_video_file_url', 'ask me what I want to do', 'make the first cut', 'request_video_draft_upload', 'request_video_asset_upload', 'request_video_review', 'create_video_comment_reply', 'finalize_video_upload'].map((step) => prompt.indexOf(step))
     expect(at).not.toContain(-1)
     expect(at).toEqual([...at].sort((a, b) => a - b))
-    expect(prompt).toContain("Don't resolve or delete my comments")
+    expect(prompt).toContain("Don't resolve or delete any comments")
   })
 })
 

@@ -417,7 +417,7 @@ describe('MCP upload_media -> list_uploads -> create_frame flow', () => {
 
     // One verb per kind of call: reads are get_ (one, by id) or list_ (many, filtered); writes are create_, update_,
     // delete_; anything else is a named action. A new tool picks from these, or this list grows on purpose.
-    const VERBS = new Set(['get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import', 'sync', 'set', 'verify', 'add', 'reply', 'edit', 'resolve', 'invite', 'resend', 'revoke', 'change', 'transfer', 'accept', 'decline'])
+    const VERBS = new Set(['send', 'get', 'list', 'create', 'update', 'delete', 'convert', 'generate', 'retry', 'export', 'duplicate', 'undo', 'redo', 'cut', 'remove', 'draft', 'schedule', 'reschedule', 'cancel', 'upload', 'request', 'finalize', 'ask', 'import', 'sync', 'set', 'verify', 'add', 'reply', 'edit', 'resolve', 'invite', 'resend', 'revoke', 'change', 'transfer', 'accept', 'decline', 'replace', 'rename'])
     for (const name of mcpNames) expect(VERBS.has(name.split('_')[0]), name).toBe(true)
 
     // update_carousel advertises exactly the ops it accepts, and its description names each of them.
@@ -1205,8 +1205,19 @@ describe('video project MCP tools', () => {
     'list_video_comments',
     'create_video_comment',
     'create_video_comment_reply',
+    'edit_video_comment_reply',
+    'send_video_comment_replies',
     'set_video_comment_resolved',
     'delete_video_comment',
+    'get_video_sharing',
+    'update_video_sharing',
+    'replace_video_link',
+    'add_video_people',
+    'set_video_person_role',
+    'remove_video_person',
+    'decline_video_access',
+    'get_notification_settings',
+    'set_notification_email',
   ]
 
   it('exist only for a user with the video-editing flag, which opens no other flagged tool', async () => {
@@ -1256,6 +1267,8 @@ describe('video project MCP tools', () => {
       ['request_video_comment_attachments', { commentId: 'x', files: [{ fileName: 'a.png', contentType: 'image/png', sizeBytes: 1 }] }],
       ['finalize_video_upload', { type: 'attachment', fileId: 'x' }],
       ['request_video_file_upload', { type: 'attachment', fileId: 'x', fileName: 'a.png', sizeBytes: 1 }],
+      ['edit_video_comment_reply', { commentId: 'x', body: 'Hi' }],
+      ['send_video_comment_replies', { videoId, replies: [{ commentId: 'x', body: 'Hi', lastCommentId: 'y' }] }],
       ['set_video_comment_resolved', { commentId: 'x', resolved: true }],
     ] as const) {
       expect(await run(name, args, other)).toEqual({ ok: false, error: 'not_found', message: expect.stringContaining('list_videos') })

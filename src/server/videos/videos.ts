@@ -1,13 +1,14 @@
 // Video projects: the operations on a project itself. Its files are in ./files.ts. Each operation takes the actor and
 // goes through ownedVideo or videoBrand, which refuse as `not_found` while the video-editing flag is off for them.
-import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { ownedBrand, memberOf } from '#/server/brands'
 import { CoverSlide } from '#/server/carousel/carousels'
 import { db } from '#/server/db/client'
-import { brand, carousel, video, VIDEO_STATUSES, videoAsset, videoDraft } from '#/server/db/schema'
+import { brand, carousel, video, VIDEO_STATUSES, videoAccessRequest, videoAsset, videoDraft, videoShare } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
 import type { Actor } from '#/server/social/connect'
+import { waiting } from './access-requests'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
 
@@ -145,6 +146,8 @@ export const DRAFT_VIEW = {
   versionNumber: videoDraft.versionNumber,
   title: videoDraft.title,
   changeNote: videoDraft.changeNote,
+  prompt: videoDraft.prompt,
+  commentIds: videoDraft.commentIds,
   parentDraftId: videoDraft.parentDraftId,
   branchName: videoDraft.branchName,
   fileName: videoDraft.fileName,
@@ -162,9 +165,11 @@ export const DRAFT_VIEW = {
 
 const assetsOf = (videoId: string) =>
   db.select(ASSET_VIEW).from(videoAsset).where(eq(videoAsset.videoId, videoId)).orderBy(desc(videoAsset.createdAt), desc(videoAsset.id))
-/** Newest version first. One the browser is still uploading has no version yet, and sorts last. */
-const draftsOf = (videoId: string) =>
-  db.select(DRAFT_VIEW).from(videoDraft).where(eq(videoDraft.videoId, videoId)).orderBy(desc(videoDraft.versionNumber), desc(videoDraft.createdAt))
+/** Newest version first. One the browser is still uploading has no version yet, and sorts last. A review key gets no prompts: they are from the creator's private chat. */
+const draftsOf = async (actor: VideoActor, videoId: string) => {
+  const drafts = await db.select(DRAFT_VIEW).from(videoDraft).where(eq(videoDraft.videoId, videoId)).orderBy(desc(videoDraft.versionNumber), desc(videoDraft.createdAt))
+  return actor.onlyVideoId ? drafts.map((draft) => ({ ...draft, prompt: null })) : drafts
+}
 
 /** The boards of the video's thumbnails, oldest first. Each slide is one thumbnail; blank ones, still to be designed, are left out. `ordinals` says where each one is on the board. */
 const thumbnailsOf = async (videoId: string) => {
@@ -191,13 +196,22 @@ export async function listVideoAssets(actor: VideoActor, { videoId }: z.infer<ty
 
 export async function listVideoDrafts(actor: VideoActor, { videoId }: z.infer<typeof videoIdInput>) {
   if (!(await ownedVideo(actor, videoId))) return NOT_FOUND
-  return { ok: true, drafts: await draftsOf(videoId) } as const
+  return { ok: true, drafts: await draftsOf(actor, videoId) } as const
 }
 
-/** A video with its files, its drafts and its thumbnails. A review key's page doesn't show the thumbnails. */
+/** A video with its files, its drafts and its thumbnails. A review key's page doesn't show the thumbnails. `shared`: its link is for more people than the team. */
 export async function getVideo(actor: VideoActor, { videoId }: z.infer<typeof videoIdInput>) {
   const owned = await ownedVideo(actor, videoId)
   if (!owned) return NOT_FOUND
-  const [assets, drafts, thumbnails] = await Promise.all([assetsOf(videoId), draftsOf(videoId), actor.onlyVideoId ? [] : thumbnailsOf(videoId)])
-  return { ok: true, video: owned, assets, drafts, thumbnails } as const
+  // Who may see it and who asks to is for the team, not for whoever holds a review key.
+  const waitingFor = actor.onlyVideoId ? 0 : db.$count(videoAccessRequest, waiting(videoId))
+  const sharedWith = actor.onlyVideoId ? 0 : db.$count(videoShare, and(eq(videoShare.videoId, videoId), ne(videoShare.access, 'team')))
+  const [assets, drafts, thumbnails, accessRequestCount, shares] = await Promise.all([
+    assetsOf(videoId),
+    draftsOf(actor, videoId),
+    actor.onlyVideoId ? [] : thumbnailsOf(videoId),
+    waitingFor,
+    sharedWith,
+  ])
+  return { ok: true, video: owned, assets, drafts, thumbnails, shared: shares > 0, accessRequestCount } as const
 }

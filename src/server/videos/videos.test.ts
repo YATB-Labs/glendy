@@ -402,6 +402,32 @@ describe('drafts', () => {
     expect(must(await files.completeDraftUpload(dana, upload)).draft).toMatchObject({ versionNumber: 1, status: 'ready' })
   })
 
+  it("keeps the creator's prompt as written, apart from the change note, and not for a review key", async () => {
+    const { id: videoId } = await make()
+    const cut = { videoId, fileName: 'cut.mp4', contentType: 'video/mp4', sizeBytes: 100 }
+    const prompt = 'make the intro shorter pls\n\nand  loose the logo'
+    must(await files.createDraft(dana, files.createDraftInput.parse({ ...cut, prompt, changeNote: 'Trimmed the intro' })))
+    must(await files.createDraft(dana, files.createDraftInput.parse({ ...cut, prompt: '  ', changeNote: 'From an older agent' })))
+    const read = async (actor: Parameters<typeof getVideo>[0]) => must(await getVideo(actor, { videoId })).drafts.map((d) => [d.prompt, d.changeNote])
+    expect(await read(dana)).toEqual([[null, 'From an older agent'], [prompt, 'Trimmed the intro']])
+    const key = { ...dana, onlyVideoId: videoId }
+    expect(await read(key)).toEqual([[null, 'From an older agent'], [null, 'Trimmed the intro']])
+    expect(must(await listVideoDrafts(key, { videoId })).drafts.map((d) => d.prompt)).toEqual([null, null])
+  })
+
+  it("keeps the comments it was to address, and refuses a reply's id or another video's comment", async () => {
+    const { id: videoId } = await make()
+    const draftOf = (id: string, commentIds?: string[]) => files.createDraft(dana, files.createDraftInput.parse({ videoId: id, fileName: 'cut.mp4', contentType: 'video/mp4', sizeBytes: 100, commentIds }))
+    const v1 = must(await draftOf(videoId)).draft
+    const other = must(await draftOf((await make('Other')).id)).draft
+    const ask = async (draftId: string) => must(await comments.createVideoComment(dana, comments.createVideoCommentInput.parse({ draftId, body: 'Trim this' }))).thread
+    const [asked, foreign] = [await ask(v1.id), await ask(other.id)]
+    const { replies } = must(await comments.createVideoCommentReply(dana, comments.createVideoCommentReplyInput.parse({ commentId: asked.id, body: 'Ok' }))).thread
+    expect(v1.commentIds).toEqual([])
+    expect(await draftOf(videoId, [asked.id, foreign.id, replies[0].id])).toEqual({ ok: false, error: 'comment_not_found', commentIds: [foreign.id, replies[0].id] })
+    expect(must(await draftOf(videoId, [asked.id])).draft).toMatchObject({ versionNumber: 2, commentIds: [asked.id] })
+  })
+
   it('takes videos only', () => {
     expect(files.startDraftUploadInput.safeParse({ videoId: 'v', fileName: 'a.pdf', contentType: 'application/pdf', sizeBytes: 1 }).success).toBe(false)
   })

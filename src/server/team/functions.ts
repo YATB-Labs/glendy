@@ -2,7 +2,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookie, setCookie } from '@tanstack/react-start/server'
 import { z } from 'zod'
-import { requireBrand } from '#/server/brands'
+import { renameBrand, renameBrandInput, requireBrand } from '#/server/brands'
 import { ACTIVE_BRAND_COOKIE, requireVerifiedUser, verifiedUser, webActor } from '#/server/session'
 import { getPublicConfig } from '#/server/viewer'
 import { acceptInvite, acceptInviteInput, declineInvite, inviteIdInput, inviteMembers, inviteMembersInput, inviteTokenInput, listInvites, previewInvite, resendInvite, revokeInvite } from './invites'
@@ -30,6 +30,10 @@ export const fetchTeamPage = createServerFn({ method: 'GET' }).handler(async () 
   const invites = canManage(team.role) ? await listInvites(who, { brandId: team.brandId }) : null
   return { ...team, invites: invites?.ok ? invites.invites : [], now: Date.now() }
 })
+
+export const renameTeam = createServerFn({ method: 'POST' })
+  .validator(renameBrandInput)
+  .handler(async ({ data }) => renameBrand(await webActor(), data))
 
 export const sendInvites = createServerFn({ method: 'POST' })
   .validator(inviteMembersInput)

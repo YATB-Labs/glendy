@@ -13,6 +13,7 @@ A brand has many people, each with one role. A person can be in many brands.
 | See who is in the team, and leave it | Yes | Yes | Yes |
 | Invite, resend, revoke, and see pending invites | Yes | Yes | No |
 | Change or remove admins and members | Yes | Yes | No |
+| Rename the brand | Yes | Yes | No |
 | Make, change or remove an owner, and answer for an owner's invite | Yes | No | No |
 | See and manage billing and the image wallet | Yes | Yes | No |
 
@@ -77,12 +78,21 @@ brand it was loaded with when it saves, so a switch in another tab can't move th
 ## MCP
 
 `src/server/mcp/team-tools.ts` runs the same operations as the web app. `list_brands` has `role` and `active`. The tools
-are `set_active_brand`, `list_members`, `invite_member`, `list_invites`, `resend_invite`, `revoke_invite`,
+are `set_active_brand`, `rename_brand`, `list_members`, `invite_member`, `list_invites`, `resend_invite`, `revoke_invite`,
 `change_member_role`, `transfer_brand`, `remove_member`, `list_my_invites`, `accept_invite`, `decline_invite`, and, while billing is on,
 `get_billing` and `create_billing_portal_link`.
 
 They use no MCP calls, so a brand at its limit can still fix that. MCP analytics record only their outcome, because
 their arguments and answers hold emails and billing links.
+
+## Renaming
+
+Owners and admins rename a brand from the team switcher or with `rename_brand`. Both run `renameBrand`. A name is unique,
+ignoring case, among the brands one person made.
+
+Links, invites, cookies and MCP use the brand's id, so none of them break. Emails and Slack
+alerts already sent keep the old name. An invite's page and a resent invite show the new one. The name on an existing
+Stripe customer is not updated.
 
 ## Billing
 

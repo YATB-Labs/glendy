@@ -1,7 +1,7 @@
 // One video project: a version of the cut in the player, with its comments, the project's files and the versions as tabs in a
 // panel beside it. In the wide view the player takes the full width and the panel goes underneath.
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState, type ComponentProps } from 'react'
 import { WhenConnected } from '#/components/agent-handoff'
 import { FileThumb, FileViewer, type ViewerFile } from '#/components/file-viewer'
 import { VIEWER_BUTTON } from '#/components/full-screen-viewer'
@@ -9,17 +9,19 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, FormError, TEXTAREA } from '#/components/ui'
 import { uploadAssets, uploadDraft, useVideoUploads, type VideoUploads } from '#/components/video-upload'
-import { AddressWithAi, CommentForm, VideoComments, type MomentIn } from '#/components/video-comments'
+import { AddressedComments, AddressWithAi, CommentForm, useShowMoment, VideoComments, type MomentIn } from '#/components/video-comments'
 import { VideoPlayer } from '#/components/video-player'
+import { ShareVideo } from '#/components/video-share'
 import { Thumbnails } from '#/components/video-thumbnails'
 import { DeleteDialog, VersionBadge, VideoDialog } from '#/components/videos'
+import { RepliesReady, RepliesToast, ReviewReplies, useWaitingReplies, waitingIn, type Waiting } from '#/components/waiting-replies'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
 import { editVideoPrompt } from '#/lib/agent-handoff'
 import { rowStep } from '#/lib/direction'
 import { fileKind } from '#/lib/file-kind'
 import { ago, clock, fileSize } from '#/lib/format'
-import { videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
+import { MAX_REPLIES_SENT, videoFilePath, videoPosterPath, type VideoAssetKind } from '#/lib/videos'
 import { deleteAssetFn } from '#/server/videos/functions'
 import type { VideoCommentThread } from '#/server/videos/comments'
 import type { VideoAssetView, VideoDraftView, VideoThumbnails } from '#/server/videos/videos'
@@ -31,20 +33,23 @@ type Draft = VideoDraftView & OnDisk
 type Version = Draft & { versionNumber: number }
 type Asset = VideoAssetView & OnDisk
 
-/** Reloads what the Videos pages show, whichever is open when an upload ends, and leaves the rest of the app alone. */
+/**
+ * Reloads what the Videos pages show, whichever is open when an upload ends, and leaves the rest of the app alone. With
+ * `sync` it waits until the new data shows. Otherwise what was just saved shows its old words for a moment.
+ */
 function useRefresh() {
   const router = useRouter()
-  return useCallback(() => router.invalidate({ filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) }), [router])
+  return useCallback((sync = false) => router.invalidate({ sync, filter: (match) => /^\/(_app|review)\/videos/.test(match.routeId) }), [router])
 }
 
-type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; thumbnails?: VideoThumbnails[]; version?: number; tab?: Tab; now: number; review?: boolean }
+type Props = { video: Video; assets: Asset[]; drafts: Draft[]; comments: VideoCommentThread[]; thumbnails?: VideoThumbnails[]; version?: number; tab?: Tab; now: number; review?: boolean; shared: boolean; requestCount?: number; sharing?: ComponentProps<typeof ShareVideo>['opened'] }
 type Tab = 'comments' | 'files' | 'versions' | 'thumbnails'
 const TAB = { comments: 'videos.comments', files: 'videos.assets', versions: 'videos.versions', thumbnails: 'videos.thumbnails' } as const satisfies Record<Tab, PlainKey>
 /** The page's column. In the wide view the player leaves it for the full width. */
 const COLUMN = 'mx-auto w-full max-w-7xl px-4'
 
 /** `review` leaves only what a review key may do: watch, download and comment. */
-export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], version, tab: initialTab = 'comments', now, review = false }: Props) {
+export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], version, tab: initialTab = 'comments', now, review = false, shared, requestCount = 0, sharing }: Props) {
   const { t } = useI18n()
   const refresh = useRefresh()
   const navigate = useNavigate()
@@ -56,37 +61,26 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
   const [wide, setWide] = useState(false)
   const [picked, setPicked] = useState<Tab>(initialTab)
   const { draft: upload } = useVideoUploads(video.id)
+  const replies = useWaitingReplies(video.id, comments, () => refresh(true))
+  /** The replies in the window: all that wait, or the one being edited. */
+  const [reviewing, setReviewing] = useState<Waiting[]>([])
   // One still uploading, or left unfinished, has no version to show.
   const versions = drafts.filter((d): d is Version => d.versionNumber !== null)
   const shown = versions.find((d) => d.versionNumber === version) ?? versions[0]
   const threads = comments.filter((c) => c.draftId === shown?.id)
   const open = threads.filter((thread) => !thread.resolvedAt)
   const earlier = comments.filter((c) => shown && !c.resolvedAt && (c.versionNumber ?? 0) < shown.versionNumber)
+  const waiting = review || !shared ? [] : comments.flatMap(waitingIn).filter(({ reply }) => !replies.isLeaving(reply.id))
+  // As they are now. What a teammate or a guest writes meanwhile must not go into a window that was already read.
+  const openReview = (some: Waiting[]) => setReviewing(some.map((one) => ({ ...one, reply: { ...one.reply, body: replies.wordsOf(one.reply) } })))
   const files = !(review && assets.length === 0)
   const tabs = [...(shown ? (['comments'] as const) : []), ...(files ? (['files'] as const) : []), ...(shown ? (['versions'] as const) : []), ...(review ? [] : (['thumbnails'] as const))]
   const tab = tabs.includes(picked) ? picked : tabs[0]
   const counts = { comments: open.length, files: assets.length, versions: versions.length, thumbnails: thumbnails.reduce((sum, board) => sum + board.slides.length, 0) }
 
-  function show(ms: number) {
-    if (!player.current) return
-    player.current.pause()
-    player.current.currentTime = ms / 1000
-    player.current.scrollIntoView({ block: 'nearest' })
-  }
-  // A moment in a version that isn't in the player yet.
-  const next = useRef<MomentIn | null>(null)
-  function showIn(at: MomentIn) {
-    if (at.versionNumber === shown?.versionNumber) return show(at.timeMs)
-    next.current = at
-    void navigate({ to: '.', search: { v: at.versionNumber === versions[0]?.versionNumber ? undefined : at.versionNumber }, replace: true, resetScroll: false })
-  }
-  const onVersion = useEffectEvent((version: number | undefined) => {
-    if (next.current?.versionNumber === version && next.current) show(next.current.timeMs)
-    next.current = null
-  })
-  useEffect(() => onVersion(shown?.versionNumber), [shown?.versionNumber])
-  const add = !review && (
-    <button type="button" disabled={upload !== null && !upload.failed} onClick={() => setAdding(true)} className={buttonClass('primary', 'sm')}>
+  const show = useShowMoment(player, shown?.versionNumber, (number) => void navigate({ to: '.', search: { v: number === versions[0]?.versionNumber ? undefined : number }, replace: true, resetScroll: false }))
+  const add = (variant: 'primary' | 'secondary') => !review && (
+    <button type="button" disabled={upload !== null && !upload.failed} onClick={() => setAdding(true)} className={buttonClass(variant, 'sm')}>
       {t('videos.uploadDraft')}
     </button>
   )
@@ -104,9 +98,24 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
         )}
         <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="min-w-0">
-            <h1 id={heading} dir="auto" className="text-2xl font-semibold tracking-tight break-words">
-              {video.title}
-            </h1>
+            <div className="flex items-start gap-1">
+              <h1 id={heading} dir="auto" className="min-w-0 text-2xl font-semibold tracking-tight break-words">
+                {video.title}
+              </h1>
+              {!review && (
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  aria-label={t('videos.rename')}
+                  title={t('videos.rename')}
+                  className="-my-1.5 grid size-11 flex-none cursor-pointer place-items-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-brand-500 sm:-my-0.5 sm:size-9"
+                >
+                  <svg aria-hidden viewBox="0 0 24 24" className="size-[18px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]">
+                    <path d="M4 20h4L19 9l-4-4L4 16ZM13 7l4 4" />
+                  </svg>
+                </button>
+              )}
+            </div>
             {video.description && (
               <p dir="auto" className="mt-1 max-w-2xl text-sm break-words whitespace-pre-wrap text-zinc-600">
                 {video.description}
@@ -116,17 +125,23 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
           <div className="flex flex-wrap items-center gap-2">
             {shown && <VersionBadge number={shown.versionNumber} />}
             {!review && (
-              <button type="button" onClick={() => setEditing(true)} aria-label={t('videos.editVideo')} className={buttonClass('secondary', 'sm')}>
-                {t('common.edit')}
-              </button>
-            )}
-            {!review && (
               <button type="button" onClick={() => setPrompting(true)} className={buttonClass('secondary', 'sm')}>
                 <GlendyMark size={20} animated={false} />
                 {t('videos.editWithAi')}
               </button>
             )}
-            {shown && add}
+            {shown && add('secondary')}
+            {!review && (
+              <ShareVideo
+                video={video}
+                ready={shown !== undefined}
+                shared={shared}
+                requestCount={requestCount}
+                opened={sharing}
+                onRefresh={refresh}
+                onClose={() => sharing !== undefined && void navigate({ to: '.', search: { v: version }, replace: true, resetScroll: false })}
+              />
+            )}
           </div>
         </div>
         {upload && <Upload videoId={video.id} upload={upload} />}
@@ -146,22 +161,23 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
                   durationMs={shown.durationMs}
                   marks={open.flatMap(({ id, timeMs, body }) => (timeMs === null ? [] : { id, timeMs, label: body }))}
                   onMark={({ timeMs }) => {
-                    show(timeMs)
+                    show({ versionNumber: shown.versionNumber, timeMs })
                     setPicked('comments')
                   }}
                   wide={wide}
                   onWide={() => setWide(!wide)}
+                  download={{ href: `${videoFilePath({ type: 'draft', fileId: shown.id })}?download=1`, label: t('videos.downloadLabel', { name: shown.fileName }) }}
                   className={wide ? 'aspect-video max-h-[calc(100dvh-11rem)] w-full' : 'aspect-video rounded-3xl'}
                 />
               ) : (
                 <p className={`flex aspect-video items-center justify-center bg-zinc-100 px-6 text-center text-sm text-zinc-600 ${wide ? 'max-h-[calc(100dvh-11rem)] w-full' : 'rounded-3xl'}`}>{t('videos.notUploadedPlayer')}</p>
               )}
-              <Note draft={shown} className={wide ? `mt-4 ${COLUMN}` : 'mt-4'} />
+              <Note draft={shown} comments={comments} onShow={show} className={wide ? `mt-4 ${COLUMN}` : 'mt-4'} />
             </>
           ) : (
             <div className="flex aspect-video flex-col items-center justify-center gap-5 rounded-3xl border-2 border-dashed border-zinc-200 px-6 text-center">
               <p className="max-w-sm text-sm text-zinc-600">{t(review ? 'videos.noDrafts' : 'videos.draftsEmpty')}</p>
-              {add}
+              {add('primary')}
             </div>
           )}
         </div>
@@ -173,9 +189,10 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
               {/* Kept while another tab shows: a comment being written or sent goes on. */}
               {shown && (
                 <div hidden={tab !== 'comments'} className="space-y-3">
-                  <CommentForm key={`${shown.id} ${shown.status}`} draft={shown} player={player} onSaved={refresh} />
+                  <RepliesReady count={waiting.length} onReview={() => openReview(waiting.slice(0, MAX_REPLIES_SENT))} />
+                  <CommentForm key={`${shown.id} ${shown.status}`} draft={shown} player={player} shared={shared} onSaved={refresh} />
                   <AddressWithAi videoId={video.id} threads={comments} review={review} />
-                  <VideoComments key={shown.id} threads={threads} earlier={earlier} shown={shown} onShow={showIn} onOpenFile={() => player.current?.pause()} now={now} onChange={refresh} />
+                  <VideoComments key={shown.id} threads={threads} earlier={earlier} shown={shown} shared={shared} replies={review ? null : replies} onEdit={(id) => openReview(waiting.filter(({ reply }) => reply.id === id))} onShow={show} onOpenFile={() => player.current?.pause()} now={now} onChange={refresh} />
                 </div>
               )}
               {tab === 'files' && (
@@ -218,6 +235,8 @@ export function VideoDetail({ video, assets, drafts, comments, thumbnails = [], 
           }}
         />
       )}
+      {shown && reviewing.length > 0 && <ReviewReplies waiting={reviewing} replies={replies} shown={shown} onClose={() => setReviewing([])} />}
+      <RepliesToast replies={replies} />
       {prompting && <EditWithAiDialog video={video} onClose={() => setPrompting(false)} />}
     </main>
   )
@@ -288,26 +307,26 @@ function Upload({ videoId, upload }: { videoId: string; upload: NonNullable<Vide
   )
 }
 
-/** What changed in the version in the player, and its file. */
-function Note({ draft, className }: { draft: Version; className: string }) {
+/** What the creator asked for in the version in the player, in the chat and in comments. Without either, its change note. */
+function Note({ draft, comments, onShow, className }: { draft: Version; comments: VideoCommentThread[]; onShow: (at: MomentIn) => void; className: string }) {
   const { t } = useI18n()
+  const heading = useId()
+  const addressed = comments.filter((comment) => draft.commentIds.includes(comment.id))
+  const asked = draft.prompt !== null || addressed.length > 0
+  const words = asked ? draft.prompt : draft.changeNote
   return (
-    <div className={`flex items-start justify-between gap-4 ${className}`}>
-      <div className="min-w-0">
-        <h2 className="text-sm font-semibold">{t('videos.whatChanged')}</h2>
-        {draft.changeNote ? (
-          <p dir="auto" className="mt-1 max-w-2xl text-sm break-words whitespace-pre-wrap text-zinc-700">
-            {draft.changeNote}
-          </p>
-        ) : (
-          <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>
-        )}
-      </div>
-      {draft.status === 'ready' && (
-        <a href={`${videoFilePath({ type: 'draft', fileId: draft.id })}?download=1`} download aria-label={t('videos.downloadLabel', { name: draft.fileName })} className={`flex-none ${buttonClass('secondary', 'sm')}`}>
-          {t('videos.download')}
-        </a>
+    <div className={className}>
+      <h2 id={heading} className="text-sm font-semibold">
+        {t(asked ? 'videos.editPrompt' : 'videos.whatChanged')}
+      </h2>
+      {words && (
+        // Long words scroll. By keyboard too, which needs the focus.
+        <p key={draft.id} dir="auto" role="region" aria-labelledby={heading} tabIndex={0} className="mt-1 max-h-64 max-w-2xl overflow-y-auto text-sm break-words whitespace-pre-wrap text-zinc-700 focus-visible:outline-2 focus-visible:outline-brand-500">
+          {words}
+        </p>
       )}
+      {addressed.length > 0 && <AddressedComments key={`${draft.id} comments`} comments={addressed} shown={draft} onShow={onShow} />}
+      {!asked && !words && <p className="mt-1 text-sm text-zinc-500">{t('videos.noChangeNote')}</p>}
     </div>
   )
 }

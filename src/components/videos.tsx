@@ -178,6 +178,7 @@ export function VideoDialog({ video, onClose, onSaved }: { video: { id: string; 
 }
 
 /** Asks before it deletes for good. */
+/** `onDelete` answers with words when it was refused. */
 export function DeleteDialog({ title, warning, confirm, onDelete, onClose, onDeleted }: { title: string; warning: string; confirm: string; onDelete: () => Promise<unknown>; onClose: () => void; onDeleted: () => Promise<void> }) {
   const { t } = useI18n()
   const heading = useId()
@@ -189,9 +190,9 @@ export function DeleteDialog({ title, warning, confirm, onDelete, onClose, onDel
     setError(null)
     const result = await onDelete().catch(() => null)
     // Already gone, from another tab, is gone.
-    if (result) return onDeleted()
+    if (result && typeof result !== 'string') return onDeleted()
     setDeleting(false)
-    setError(t('videos.deleteFailed'))
+    setError(typeof result === 'string' ? result : t('videos.deleteFailed'))
   }
 
   return (

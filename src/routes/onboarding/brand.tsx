@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { OnboardingCard, STEP_PATH, stepGuard } from '#/components/onboarding'
 import { Button, Field, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
+import { BRAND_NAME_MAX } from '#/lib/team'
 import { getOnboardingAnswers, saveBrandName } from '#/server/onboarding'
 
 export const Route = createFileRoute('/onboarding/brand')({
@@ -30,7 +31,7 @@ function YourBrand() {
     try {
       const result = await save({ data: { name } })
       if (!result.ok) {
-        setError(t('onboarding.brandTaken', { name: name.trim() }))
+        setError(result.error === 'name_taken' ? t('onboarding.brandTaken', { name: name.trim() }) : t('onboarding.saveFailed'))
         setPending(false)
         return
       }
@@ -51,7 +52,7 @@ function YourBrand() {
         <Field
           label={t('onboarding.brandName')}
           name="brandName"
-          maxLength={80}
+          maxLength={BRAND_NAME_MAX}
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}

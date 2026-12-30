@@ -3,10 +3,11 @@
 import { env } from 'cloudflare:workers'
 import { and, asc, eq, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { siteConfig } from '#/lib/site'
 import { assetKindOf, VIDEO_FILE_TYPES, videoFilePath, videoPosterPath, type VideoFileRef } from '#/lib/videos'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brandMember, video, VIDEO_ASSET_KINDS, videoAsset, videoDraft } from '#/server/db/schema'
+import { brandMember, video, VIDEO_ASSET_KINDS, videoAsset, videoComment, videoDraft } from '#/server/db/schema'
 import { flagEnabledForUser } from '#/server/feature-flags'
 import { completeUploadInput, isPosterJpeg, PART_BYTES, partCount, partSize, uploadPartInput, type UploadPartResult } from '#/server/publish/media'
 import { r2FileResponse } from '#/server/r2-file'
@@ -124,6 +125,14 @@ const latest = (videoId: string, column: 'version_number' | 'id') =>
 const nextVersion = (videoId: string) => sql`coalesce(${latest(videoId, 'version_number')}, 0) + 1`
 
 export const createDraftInput = startDraftUploadInput.extend({
+  prompt: text(20_000).describe(
+    `The creator's own words that led to this version, copied exactly from your chat. Don't summarize, translate or correct them. Several messages: all of them, in order, with a blank line between. Review comments go in commentIds instead. Leave out prompts copied from ${siteConfig.name}, passwords, keys and other secrets, private content that isn't about the video, and long pasted material, with […] where something is missing. Everyone in the brand's team can read it. Omit it if you don't have their words. Never write it yourself.`,
+  ),
+  commentIds: z
+    .array(z.string().min(1))
+    .max(500)
+    .default([])
+    .describe('The review comments you were told to address in this version: the id of each thread from list_video_comments, not of a reply. The page lists them with the prompt. comment_not_found names the ids that start no thread on this video.'),
   requestId: z.uuid().optional().describe('Optional UUID. Send the same one when you retry, so it makes no second version.'),
 })
 
@@ -131,6 +140,12 @@ export const createDraftInput = startDraftUploadInput.extend({
 export async function createDraft(actor: VideoActor, { requestId: id = crypto.randomUUID(), ...input }: z.infer<typeof createDraftInput>) {
   const owned = await ownedVideo(actor, input.videoId)
   if (!owned) return NOT_FOUND
+  if (input.commentIds.length) {
+    const found = await db.select({ id: videoComment.id }).from(videoComment).innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId)).where(and(eq(videoDraft.videoId, owned.id), isNull(videoComment.parentId)))
+    const threads = new Set(found.map((comment) => comment.id))
+    const commentIds = input.commentIds.filter((commentId) => !threads.has(commentId))
+    if (commentIds.length) return { ok: false, error: 'comment_not_found', commentIds } as const
+  }
   await db.batch([
     db
       .insert(videoDraft)
@@ -305,7 +320,7 @@ export async function getVideoFileUrl(actor: VideoActor, ref: z.infer<typeof vid
 }
 
 /** Whether the feature is still on for anyone in the file's brand. A signed URL names no user, and must stop working when it is turned off. */
-export async function featureOn({ brandId }: StoredFile) {
+export async function featureOn({ brandId }: { brandId: string }) {
   const members = await db.select({ userId: brandMember.userId }).from(brandMember).where(eq(brandMember.brandId, brandId)).orderBy(asc(brandMember.createdAt))
   for (const { userId } of members) if (await flagEnabledForUser('videoEditing', userId)) return true
   return false
@@ -320,27 +335,39 @@ async function servedFile(actor: VideoActor | null, ref: VideoFileRef, request: 
   return { ...file, signed }
 }
 
-const notFound = () => new Response('Not found', { status: 404 })
+export const notFound = () => new Response('Not found', { status: 404 })
 
-/** Serves a file to its owner or to a signed URL, with Range so a player can seek. `?download=1` sends it under its file name. */
-export async function serveVideoFile(actor: VideoActor | null, ref: VideoFileRef, request: Request, now?: number) {
-  const file = await servedFile(actor, ref, request, now)
-  if (file?.status !== 'ready') return notFound()
+/** The bytes of a file the caller has checked, with Range so a player can seek. `?download=1` sends it under its file name. */
+export async function fileResponse(file: { status: string; objectKey: string; fileName: string }, request: Request, cacheControl: string) {
+  if (file.status !== 'ready') return notFound()
   const headers = new Headers({
     ...INERT_FILE,
-    // A file never changes. A signed URL ends, so nothing may keep a copy.
-    'cache-control': file.signed ? 'private, no-store' : 'private, max-age=31536000, immutable',
-    ...(new URL(request.url).searchParams.get('download') === '1' ? { 'content-disposition': attachment(file.fileName) } : {}),
+    'cache-control': cacheControl,
+    ...(isDownload(request) ? { 'content-disposition': attachment(file.fileName) } : {}),
   })
   return (await r2FileResponse(env.MEDIA, file.objectKey, request.headers.get('range'), headers)) ?? notFound()
+}
+export const isDownload = (request: Request) => new URL(request.url).searchParams.get('download') === '1'
+
+/** The poster of a draft the caller has checked. */
+export async function posterResponse({ objectKey }: { objectKey: string }, cacheControl: string) {
+  return (await r2FileResponse(env.MEDIA, `${objectKey}.poster.jpg`, null, new Headers({ ...INERT_FILE, 'cache-control': cacheControl }))) ?? notFound()
+}
+
+/** For a file reached by a link that can end: nothing may keep a copy. */
+export const NO_COPY = 'private, no-store'
+
+/** Serves a file to its owner or to a signed URL. */
+export async function serveVideoFile(actor: VideoActor | null, ref: VideoFileRef, request: Request, now?: number) {
+  const file = await servedFile(actor, ref, request, now)
+  // A file never changes.
+  return file ? fileResponse(file, request, file.signed ? NO_COPY : 'private, max-age=31536000, immutable') : notFound()
 }
 
 /** Serves a draft's poster to its owner or to a signed URL. */
 export async function serveDraftPoster(actor: VideoActor | null, draftId: string, request: Request) {
   const file = await servedFile(actor, { type: 'draft', fileId: draftId }, request)
-  if (!file) return notFound()
-  const headers = new Headers({ ...INERT_FILE, 'cache-control': file.signed ? 'private, no-store' : 'private, max-age=3600' })
-  return (await r2FileResponse(env.MEDIA, `${file.objectKey}.poster.jpg`, null, headers)) ?? notFound()
+  return file ? posterResponse(file, file.signed ? NO_COPY : 'private, max-age=3600') : notFound()
 }
 
 // R2 drops an unfinished multipart upload after 7 days. A draft that is a version stays: it has a place in the history, and

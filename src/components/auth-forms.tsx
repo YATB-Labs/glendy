@@ -1,18 +1,20 @@
-import { useMatch, useNavigate } from '@tanstack/react-router'
+import { useMatch, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { isServerRedirectPath, safeNextPath } from '#/lib/oauth-redirect'
+import { resetPostHogIdentity } from '#/lib/posthog'
 import { useTurnstile } from './turnstile'
-import { Button, Divider, Field, FormError } from './ui'
+import { Button, buttonClass, Divider, Field, FormError } from './ui'
 
-/** For the pages with these forms: those under _guest, an invite's, the reset request and the account settings. */
+/** For the pages with these forms: those under _guest, an invite's, a shared video's, the reset request and the account settings. */
 export function usePublicConfig() {
   const guest = useMatch({ from: '/_guest', shouldThrow: false })?.loaderData
   const invite = useMatch({ from: '/invite', shouldThrow: false })?.loaderData
+  const watch = useMatch({ from: '/watch', shouldThrow: false })?.loaderData
   const forgot = useMatch({ from: '/forgot-password', shouldThrow: false })?.loaderData
   const account = useMatch({ from: '/_app/account', shouldThrow: false })?.loaderData
-  const config = guest ?? invite ?? forgot ?? account
+  const config = guest ?? invite ?? watch ?? forgot ?? account
   if (!config) throw new Error('No public config on this page')
   return config
 }
@@ -89,10 +91,9 @@ export function SendCodeForm({
     const email = String(form.get('email')).trim()
     setPending(true)
     setError(null)
-    const { error } = await authClient.emailOtp.sendVerificationOtp(
-      { email, type: 'sign-in' },
-      { headers: turnstile.headers },
-    )
+    const { error } = await authClient.emailOtp
+      .sendVerificationOtp({ email, type: 'sign-in' }, { headers: turnstile.headers })
+      .catch(() => ({ error: {} }))
     turnstile.reset()
     setPending(false)
     if (error) return setError(authErrorMessage(t, error))
@@ -132,7 +133,7 @@ export function CodeForm({
   async function handle(e: FormEvent) {
     e.preventDefault()
     setPending(true)
-    setError(await onSubmit(otp.trim()))
+    setError(await onSubmit(otp.trim()).catch(() => t('common.somethingWrong')))
     setPending(false)
   }
 
@@ -158,10 +159,26 @@ export function CodeForm({
         {submitLabel}
       </Button>
       {onBack && (
-        <button type="button" onClick={onBack} className="w-full text-sm text-zinc-600 hover:text-zinc-900">
+        <button type="button" disabled={pending} onClick={onBack} className="w-full text-sm text-zinc-600 hover:text-zinc-900">
           {t('auth.otherEmail')}
         </button>
       )}
     </form>
   )
+}
+
+/** Signs out and loads the page again, for a page that another account can open. */
+export function SwitchAccount({ variant, small }: { variant?: 'secondary'; small?: boolean }) {
+  const { t } = useI18n()
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+
+  async function signOut() {
+    setPending(true)
+    await authClient.signOut({ fetchOptions: { onSuccess: resetPostHogIdentity } })
+    await router.invalidate()
+  }
+
+  const props = { type: 'button', disabled: pending, onClick: () => void signOut(), children: t('team.switchAccount') } as const
+  return small ? <button {...props} className={buttonClass('secondary', 'sm')} /> : <Button {...props} variant={variant} />
 }

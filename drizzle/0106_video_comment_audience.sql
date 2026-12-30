@@ -1,0 +1,1 @@
+ALTER TABLE `video_comment` ADD `team_only` integer DEFAULT true NOT NULL;
