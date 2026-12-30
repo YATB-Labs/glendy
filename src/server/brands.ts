@@ -1,19 +1,19 @@
-import { and, asc, eq, exists, getTableColumns, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, getTableColumns, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { BrandKitSchema, dedupe, type FontName } from '#/lib/brand-kit'
-import { canManage } from '#/lib/team'
+import { BRAND_NAME_MAX, canManage, MANAGERS, type Role } from '#/lib/team'
 import { db } from './db/client'
 import { brand, brandMember } from './db/schema'
 import { captureUserEvent } from './posthog'
 import { addStarterStyles } from './styles/starters'
 
-/** The condition that `userId` is in the brand a query reads or joins. Every query for a brand's rows needs it. */
-export const memberOf = (userId: string) =>
+/** The condition that `userId` is in the brand a query reads or joins, with one of `roles` if given. Every query for a brand's rows needs it. */
+export const memberOf = (userId: string, roles?: readonly Role[]) =>
   exists(
     db
       .select({ one: sql`1` })
       .from(brandMember)
-      .where(and(eq(brandMember.brandId, brand.id), eq(brandMember.userId, userId))),
+      .where(and(eq(brandMember.brandId, brand.id), eq(brandMember.userId, userId), roles && inArray(brandMember.role, [...roles]))),
   )
 
 const brandsOf = (userId: string, brandId?: string) =>
@@ -58,9 +58,11 @@ function isUniqueViolation(error: unknown) {
   return /UNIQUE constraint failed/.test(String((error as Error)?.cause ?? error))
 }
 
-export const saveBrandInput = z.object({ name: z.string().trim().min(1).max(80) })
+const brandName = z.string().trim().min(1).max(BRAND_NAME_MAX)
 
-export const createBrandInput = z.object({ name: z.string().trim().min(1).max(80) })
+export const saveBrandInput = z.object({ name: brandName })
+
+export const createBrandInput = z.object({ name: brandName })
 
 export async function createBrand(
   actor: { userId: string },
@@ -79,6 +81,32 @@ export async function createBrand(
   return { ok: true, brandId }
 }
 
+export const renameBrandInput = z.object({ brandId: z.string().min(1).optional(), name: brandName })
+
+/** Renames a brand, for its owners and admins. */
+export async function renameBrand(
+  actor: BrandActor,
+  input: z.input<typeof renameBrandInput>,
+): Promise<{ ok: true; brandId: string; name: string } | { ok: false; error: 'not_found' | 'forbidden' | 'name_taken' }> {
+  const { brandId, name } = renameBrandInput.parse(input)
+  const row = await ownedBrand(actor, brandId)
+  if (!row) return { ok: false, error: 'not_found' }
+  if (!canManage(row.role)) return { ok: false, error: 'forbidden' }
+  try {
+    // The write checks the role again, since it can change after the check above.
+    const renamed = await db
+      .update(brand)
+      .set({ name, updatedAt: new Date() })
+      .where(and(eq(brand.id, row.id), memberOf(actor.userId, MANAGERS)))
+      .returning({ id: brand.id })
+    if (!renamed.length) return { ok: false, error: 'forbidden' }
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: 'name_taken' }
+    throw error
+  }
+  return { ok: true, brandId: row.id, name }
+}
+
 /** The brand someone made for themselves in onboarding, if they are still in it. Not one they were invited to. */
 export const createdBrand = (userId: string) =>
   db.select().from(brand).where(and(eq(brand.ownerUserId, userId), memberOf(userId))).orderBy(asc(brand.createdAt), asc(brand.id)).limit(1).get()
@@ -87,13 +115,13 @@ export const createdBrand = (userId: string) =>
  * Creates the actor's brand on first save, with Glendy's starter styles, and renames it after that. Onboarding never
  * makes a second one. A double submit of the same name hits the unique index and is a no-op.
  */
-export async function saveBrand(actor: { userId: string }, input: z.infer<typeof saveBrandInput>): Promise<{ ok: true } | { ok: false; error: 'name_taken' }> {
+export async function saveBrand(actor: { userId: string }, input: z.infer<typeof saveBrandInput>): Promise<{ ok: true } | { ok: false; error: 'not_found' | 'forbidden' | 'name_taken' }> {
   const existing = await createdBrand(actor.userId)
+  if (existing) {
+    const renamed = await renameBrand(actor, { brandId: existing.id, name: input.name })
+    return renamed.ok ? { ok: true } : renamed
+  }
   try {
-    if (existing) {
-      await db.update(brand).set({ name: input.name, updatedAt: new Date() }).where(eq(brand.id, existing.id))
-      return { ok: true }
-    }
     const brandId = crypto.randomUUID()
     const inserted = await db.insert(brand).values({ id: brandId, ownerUserId: actor.userId, name: input.name }).onConflictDoNothing().returning({ id: brand.id })
     if (inserted.length > 0) {

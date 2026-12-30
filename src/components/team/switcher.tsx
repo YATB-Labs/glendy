@@ -2,17 +2,18 @@ import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
 import { Button, FormError, RAIL_LABEL } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import type { Role } from '#/lib/team'
+import { canManage, type Role } from '#/lib/team'
 import type { MyInvite } from '#/server/team/invites'
 import { joinTeam, switchTeam, turnDownInvite } from '#/server/team/functions'
 import { Icon, Menu, MENU_ITEM, ROLE, TeamMark } from './parts'
+import { RenameDialog } from './rename'
 
 export type SwitcherTeam = { id: string; name: string; role: Role; active: boolean }
 
 /** The section's own page, since what is open can belong to the team before. A reload, so that nothing of that team stays. */
 const openSection = () => window.location.assign(`/${window.location.pathname.split('/')[1]}`)
 
-/** The team the app shows, at the top of the sidebar. Its menu holds the user's other teams and the invites waiting for them. */
+/** The team the app shows, at the top of the sidebar. Its menu holds the user's other teams, the invites waiting for them and, for owners and admins, the rename. */
 export function TeamSwitcher({ teams, invites: waiting }: { teams: SwitcherTeam[]; invites: MyInvite[] }) {
   const { t } = useI18n()
   const pick = useServerFn(switchTeam)
@@ -21,6 +22,7 @@ export function TeamSwitcher({ teams, invites: waiting }: { teams: SwitcherTeam[
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const [declined, setDeclined] = useState<string[]>([])
+  const [renaming, setRenaming] = useState<SwitcherTeam | null>(null)
   const active = teams.find((team) => team.active)
   const invites = waiting.filter((invite) => !declined.includes(invite.inviteId))
   if (!active) return null
@@ -94,9 +96,29 @@ export function TeamSwitcher({ teams, invites: waiting }: { teams: SwitcherTeam[
               </div>
             )}
             <FormError message={failed ? t('team.errorTryAgain') : null} />
+            {canManage(active.role) && (
+              <div className="mt-1 border-t border-zinc-100 pt-1">
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={pending}
+                  className={MENU_ITEM}
+                  onClick={() => {
+                    close()
+                    setRenaming(active)
+                  }}
+                >
+                  <span className="grid w-8 flex-none place-items-center text-zinc-500">
+                    <Icon className="size-4"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></Icon>
+                  </span>
+                  {t('team.rename')}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </Menu>
+      {renaming && <RenameDialog team={renaming} onClose={() => setRenaming(null)} />}
     </div>
   )
 }

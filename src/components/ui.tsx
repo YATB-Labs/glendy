@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useId, useRef, useState, type ComponentProps, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import { rowStep } from '#/lib/direction'
 import { siteConfig } from '#/lib/site'
@@ -290,7 +290,7 @@ export function Picker({
 export function Field({
   label,
   ...props
-}: Omit<InputHTMLAttributes<HTMLInputElement>, 'children'> & { label: string }) {
+}: Omit<ComponentProps<'input'>, 'children'> & { label: string }) {
   return (
     <label className="block text-sm">
       <span className="mb-1.5 block font-medium text-zinc-700">{label}</span>
