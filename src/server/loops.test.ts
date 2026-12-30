@@ -17,6 +17,7 @@ const reported = vi.hoisted(() => vi.fn())
 vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: vi.fn(), captureServerException: reported }))
 
 const { saveProfile, saveProfileInput } = await import('./profile')
+const { reportUnconnected } = await import('./loops')
 
 const testEnv = env as unknown as Record<string, unknown>
 const KEY = 'loops-secret-key'
@@ -99,5 +100,55 @@ describe('the product updates choice on About you', () => {
     await save({})
     expect(calls).toEqual([])
     expect(saved()).toEqual({ product_updates: 1 })
+  })
+})
+
+describe('the follow-up to people without an agent', () => {
+  const now = new Date('2026-12-20T00:00:00Z')
+  const DAY = 86_400_000
+  /** Adds someone who signed up `days` ago. `updates` null means they never answered About you. */
+  function person(id: string, days: number, { updates = 1 as number | null, agent = false } = {}) {
+    sqlite.prepare(`INSERT INTO user (id, name, email, email_verified, created_at) VALUES (?, 'P', ?, 1, ?)`).run(id, `${id}@example.com`, now.getTime() - days * DAY)
+    if (updates !== null) sqlite.prepare(`INSERT INTO profile (user_id, display_name, use_case, product_updates) VALUES (?, 'P', 'creator', ?)`).run(id, updates)
+    if (!agent) return
+    sqlite.exec(`INSERT OR IGNORE INTO mcp_oauth_client (id, name, redirect_uris) VALUES ('c', 'Claude', '[]')`)
+    sqlite
+      .prepare(
+        `INSERT INTO mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at, revoked_at)
+         VALUES (?1, ?1, 'c', 'claude.ai', 's', 'r', 'a' || ?1, 0, 'r' || ?1, 0, 1)`,
+      )
+      .run(id)
+  }
+
+  it('reports only people 2 to 7 days in who want updates and never connected one, by user ID alone', async () => {
+    person('two-days', 2)
+    person('six-days', 6)
+    person('too-new', 1.9)
+    person('too-old', 7)
+    person('said-no', 3, { updates: 0 })
+    person('not-asked', 3, { updates: null })
+    person('disconnected-since', 3, { agent: true })
+    const calls = stubLoops()
+    await reportUnconnected(now)
+    expect(calls.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual([
+      ['POST', '/events/send', { userId: 'six-days', eventName: 'agent_not_connected' }],
+      ['POST', '/events/send', { userId: 'two-days', eventName: 'agent_not_connected' }],
+    ])
+  })
+
+  it('tries everyone when Loops fails, then fails the run without naming anyone', async () => {
+    person('a', 3)
+    person('b', 3)
+    const calls = stubLoops({ status: 400 })
+    await expect(reportUnconnected(now)).rejects.toThrow('Loops follow-up failed for 2 of 2')
+    expect(calls).toHaveLength(2)
+  })
+
+  it('does nothing without an API key', async () => {
+    delete testEnv.LOOPS_API_KEY
+    person('a', 3)
+    const calls = stubLoops()
+    await reportUnconnected(now)
+    expect(calls).toEqual([])
   })
 })

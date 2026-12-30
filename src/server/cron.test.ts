@@ -13,6 +13,7 @@ const jobs = vi.hoisted(() => ({
   syncConnectedAccounts: vi.fn(async () => []),
   refreshOpenMetrics: vi.fn(async () => {}),
   pruneYoutubeData: vi.fn(async () => {}),
+  reportUnconnected: vi.fn(async () => {}),
 }))
 vi.mock('#/server/publish/schedule', () => ({ dispatchDuePosts: jobs.dispatchDuePosts }))
 vi.mock('#/server/replies/recover', () => ({ recoverReplies: jobs.recoverReplies }))
@@ -24,6 +25,7 @@ vi.mock('#/server/publish/agent-upload', () => ({ pruneVideoUploads: jobs.pruneV
 vi.mock('#/server/videos/files', () => ({ pruneVideoFiles: jobs.pruneVideoFiles }))
 vi.mock('#/server/open-metrics', () => ({ refreshOpenMetrics: jobs.refreshOpenMetrics }))
 vi.mock('#/server/social/youtube-data', () => ({ pruneYoutubeData: jobs.pruneYoutubeData }))
+vi.mock('#/server/loops', () => ({ reportUnconnected: jobs.reportUnconnected }))
 vi.mock('#/server/sync/refresh', () => ({ syncConnectedAccounts: jobs.syncConnectedAccounts }))
 
 const captureServerException = vi.hoisted(() => vi.fn())
@@ -54,8 +56,16 @@ describe('runScheduled', () => {
     const now = new Date('2026-12-20T00:00:00Z')
     await runScheduled('0 0 * * *', now)
     expect(jobs.refreshOpenMetrics).toHaveBeenCalledWith(now)
+    expect(jobs.reportUnconnected).not.toHaveBeenCalled()
     expect(jobs.dispatchDuePosts).not.toHaveBeenCalled()
     expect(jobs.syncConnectedAccounts).not.toHaveBeenCalled()
+  })
+
+  it('follows up on missing agents on weekday mornings and does nothing else', async () => {
+    const now = new Date('2026-12-21T15:00:00Z')
+    await runScheduled('0 15 * * mon-fri', now)
+    expect(jobs.reportUnconnected).toHaveBeenCalledWith(now)
+    expect(jobs.refreshOpenMetrics).not.toHaveBeenCalled()
   })
 
   it('reports every job that fails, a synchronous throw too, runs the others, and fails the run', async () => {

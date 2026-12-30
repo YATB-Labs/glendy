@@ -1,6 +1,7 @@
 // What each cron trigger in wrangler.jsonc runs. cron.test.ts keeps this table and triggers.crons equal.
 import { refundAbandonedImages } from '#/server/library/generate-image'
 import { pruneMediaUploads } from '#/server/library/media-upload'
+import { reportUnconnected } from '#/server/loops'
 import { pruneExpiredOAuthRows } from '#/server/mcp/oauth'
 import { pruneOldFreeCallUsage } from '#/server/billing/agent-calls'
 import { pruneVideoUploads } from '#/server/publish/agent-upload'
@@ -19,6 +20,8 @@ export const CRON_JOBS: Record<string, ((now: Date) => Promise<unknown>)[]> = {
   '0 13,18,23 * * *': [syncConnectedAccounts],
   // Midnight UTC: the public metrics, over the day that just ended, and the YouTube data glendy may no longer keep.
   '0 0 * * *': [refreshOpenMetrics, pruneYoutubeData],
+  // 15 UTC on weekdays: 10 AM EST (11 AM EDT). Loops emails these people at once, so this is when the email arrives.
+  '0 15 * * mon-fri': [reportUnconnected],
 }
 
 export async function runScheduled(cron: string, now = new Date()) {
