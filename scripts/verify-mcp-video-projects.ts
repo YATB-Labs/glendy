@@ -503,17 +503,26 @@ try {
     const question = inList.getByRole('listitem').filter({ hasText: 'Is the logo on long enough?' }).first()
     await question.getByRole('button', { name: 'Reply' }).click()
     await question.getByLabel('Your reply').fill('Legal wants it longer.')
+    await pickOption(question, 'Who can see it', 'Team only')
+    await question.getByRole('button', { name: 'Reply', exact: true }).click()
+    await question.getByRole('button', { name: 'Reply', exact: true }).click()
+    expect(
+      (await question.getByLabel('Your reply').inputValue()) === 'Legal wants it longer.' && (await question.getByRole('combobox', { name: 'Who can see it' }).innerText()).trim() === 'Team only',
+      'a reply for the team is still for the team after its form was closed',
+    )
     await question.getByRole('button', { name: 'Send reply' }).click()
     await question.getByText('Legal wants it longer.').waitFor()
     await question.getByRole('button', { name: 'Reply' }).click()
     await question.getByLabel('Your reply').fill('It stays two seconds.')
-    await pickOption(question, 'Who can see it', 'Everyone')
     await page.screenshot({ path: join(OUT, 'comments-1-team.png'), fullPage: true })
     await question.getByRole('button', { name: 'Send reply' }).click()
     await question.getByRole('listitem').filter({ hasText: 'It stays two seconds.' }).waitFor()
     await question.getByLabel('Your reply').waitFor({ state: 'detached' })
     await page.screenshot({ path: join(OUT, 'comments-2-team.png'), fullPage: true })
-    expect((await question.getByText('Team only').count()) === 1, 'and so is a reply: the one for the team says that it is')
+    expect(
+      wrote('Legal wants it longer.').team_only === 1 && wrote('It stays two seconds.').team_only === 0 && (await question.getByText('Team only').count()) === 1,
+      'a reply is for whoever sees its thread, unless its author keeps it for the team, and then it says so',
+    )
     /** The server saves what is sent, and its answer never arrives. */
     const loseAnswers = (of: Page) =>
       of.route('**/_serverFn/**', async (route) => {
@@ -682,8 +691,9 @@ try {
     await fromGuest.getByRole('button', { name: 'Reply' }).click()
     await fromGuest.getByLabel('Your reply').fill('It stays six seconds now.')
     const sendReply = fromGuest.getByRole('button', { name: 'Send reply' })
-    expect(await sendReply.isDisabled(), 'a reply to a guest is sent only after its author chose who sees it')
-    await fromGuest.getByRole('combobox', { name: 'Who can see it' }).click()
+    const sees = fromGuest.getByRole('combobox', { name: 'Who can see it' })
+    expect((await sees.innerText()).trim() === 'Everyone', 'a reply to a guest starts as one the guest can see')
+    await sees.click()
     await fromGuest.getByText('Guests in this thread get an email').waitFor()
     await page.waitForTimeout(300)
     await page.screenshot({ path: join(OUT, 'comments-4-audience.png') })
