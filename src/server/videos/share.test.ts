@@ -20,7 +20,13 @@ const eve = { userId: 'eve' }
 const NOT_FOUND = { ok: false, error: 'not_found' }
 const NO_ACCESS = { ok: false, error: 'no_access' }
 
+type Email = { to: string; replyTo: string; subject: string; text: string; html: string }
+const emails: Email[] = []
+const sendEmail = vi.fn<(email: Email) => Promise<void>>()
+
 Object.assign(env, {
+  EMAIL_FROM: 'hi@glendy.test',
+  EMAIL: { send: sendEmail },
   TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
   BETTER_AUTH_URL: 'https://glendy.test',
   MEDIA: { get: async (key: string) => ({ size: 4, httpMetadata: {}, body: new Response(key).body }) },
@@ -28,6 +34,8 @@ Object.assign(env, {
 
 beforeEach(() => {
   Object.assign(env, { VIDEO_EDITING_ENABLED: 'true' })
+  emails.length = 0
+  sendEmail.mockReset().mockImplementation(async (email) => void emails.push(email))
   harness.current = migratedDrizzle()
   // Dana owns the brand and Sam is a member. Priya's address is written with a capital, and Mal never verified hers.
   harness.current.sqlite.exec(`
@@ -56,6 +64,18 @@ const newLink = async () => linkOf(must(await share.getVideoSharing(dana, { vide
 const open = (viewer: { userId: string } | null, link: string) => share.openSharedVideo(viewer, { link })
 const file = async (viewer: { userId: string } | null, link: string, draftId: string, query = '', part?: 'poster') =>
   share.serveSharedDraft(viewer, link, draftId, new Request(`https://glendy.test/f?link=${link}${query}`), part)
+
+/** Adds Bob while someone else makes a change, after the add has read who gets in and just before it writes. */
+async function addDuring(change: string) {
+  const { db, sqlite } = harness.current
+  const batch = db.batch.bind(db)
+  const spy = vi.spyOn(db, 'batch')
+  // The first batch reads who has access, and the second writes.
+  spy.mockImplementationOnce(batch).mockImplementationOnce((queries) => (sqlite.exec(change), batch(queries)))
+  const added = must(await add(['bob@guest.co']))
+  spy.mockRestore()
+  return added
+}
 
 describe('who a link lets in', () => {
   it('is the team only until someone shares the video', async () => {
@@ -93,37 +113,35 @@ describe('who a link lets in', () => {
     expect(await add(['bob@guest.co'])).toMatchObject({ ok: false, error: 'team_only', people: [{ email: 'priya@guest.co' }] })
     expect(await open(priya, link)).toEqual(NO_ACCESS)
     expect(must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing).toMatchObject({ access: 'team', people: [{ email: 'priya@guest.co' }] })
+    // Only the people the creator said yes to: Mal was added after they were asked.
+    const agreed = { videoId: 'v1', emails: ['bob@guest.co'], alsoLetIn: ['priya@guest.co'] }
+    harness.current.sqlite.exec(`INSERT INTO video_share_person (video_id, email, role, invited_by_user_id, created_at, updated_at) VALUES ('v1', 'mal@guest.co', 'comment', 'dana', 0, 0)`)
+    expect(await share.addVideoPeople(dana, agreed)).toMatchObject({ ok: false, error: 'team_only' })
+    expect(await open(priya, link)).toEqual(NO_ACCESS)
+    must(await share.removeVideoPerson(dana, { videoId: 'v1', email: 'mal@guest.co' }))
+    expect(must(await share.addVideoPeople(dana, agreed)).sharing.access).toBe('invited')
+    must(await open(priya, link))
+    must(await share.removeVideoPerson(dana, { videoId: 'v1', email: 'bob@guest.co' }))
+    must(await update({ access: 'team' }))
     // Adding Priya herself is no surprise.
     must(await add(['priya@guest.co']))
     must(await open(priya, link))
   })
 
-  /** Adds Bob while someone else makes a change, after the add has read who gets in and just before it writes. */
-  async function addDuring(change: string) {
-    const { db, sqlite } = harness.current
-    const batch = db.batch.bind(db)
-    const spy = vi.spyOn(db, 'batch')
-    // The first batch reads who has access, and the second writes.
-    spy.mockImplementationOnce(batch).mockImplementationOnce((queries) => (sqlite.exec(change), batch(queries)))
-    const added = must(await add(['bob@guest.co']))
-    spy.mockRestore()
-    return added.sharing
-  }
-
   it('keeps what someone else chose while a person was being added', async () => {
     const link = await newLink()
-    expect((await addDuring(`UPDATE video_share SET access = 'link'`)).access).toBe('link')
+    expect((await addDuring(`UPDATE video_share SET access = 'link'`)).sharing.access).toBe('link')
     must(await open(null, link))
     must(await update({ access: 'invited' }))
     must(await add(['priya@guest.co']))
-    expect((await addDuring(`UPDATE video_share SET access = 'team'`)).access).toBe('team')
+    expect((await addDuring(`UPDATE video_share SET access = 'team'`)).sharing.access).toBe('team')
     expect(await open(priya, link)).toEqual(NO_ACCESS)
   })
 
   it('stays closed when someone else is added at the same time', async () => {
     const link = await newLink()
     const priyaToo = `INSERT INTO video_share_person (video_id, email, role, invited_by_user_id, created_at, updated_at) VALUES ('v1', 'priya@guest.co', 'comment', 'dana', 0, 0)`
-    expect((await addDuring(priyaToo)).access).toBe('team')
+    expect((await addDuring(priyaToo)).sharing.access).toBe('team')
     expect(await open(priya, link)).toEqual(NO_ACCESS)
   })
 
@@ -146,6 +164,27 @@ describe('who a link lets in', () => {
     for (const viewer of [null, priya]) expect(await open(viewer, link)).toEqual(NO_ACCESS)
   })
 
+  it('changes nothing for someone who has not seen what a teammate changed', async () => {
+    const read = async () => must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing.changedAt.toISOString()
+    must(await update({ access: 'invited', offAt: 'now' }))
+    const changes = [
+      () => update({ access: 'link' }),
+      () => share.replaceVideoLink(dana, { videoId: 'v1' }),
+      async () => (must(await update({ offAt: null })), must(await add(['priya@guest.co'])), update({ offAt: 'now' })),
+    ]
+    for (const change of changes) {
+      const seen = await read()
+      must(await change())
+      expect(await update({ offAt: null, unchangedSince: seen })).toEqual({ ok: false, error: 'changed' })
+      expect(await open(null, await newLink())).toEqual({ ok: false, error: 'link_off' })
+    }
+    const beforeAdd = await read()
+    must(await update({ offAt: null, unchangedSince: beforeAdd }))
+    const seen = await read()
+    must(await add(['bob@guest.co']))
+    expect(await update({ access: 'invited', unchangedSince: seen })).toEqual({ ok: false, error: 'changed' })
+  })
+
   it('dies with a new link, and with the feature', async () => {
     const link = await newLink()
     must(await update({ access: 'link' }))
@@ -156,6 +195,126 @@ describe('who a link lets in', () => {
     Object.assign(env, { VIDEO_EDITING_ENABLED: 'false' })
     expect(await open(null, next)).toEqual(NOT_FOUND)
     expect((await file(null, next, 'd2')).status).toBe(404)
+  })
+})
+
+describe('the invite email', () => {
+  const invite = (to: string[], message?: string) => share.addVideoPeople(dana, share.addVideoPeopleInput.parse({ videoId: 'v1', emails: to, message }))
+  const people = async () => must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing.people
+
+  it('goes once to each person added, with the link, and never to the team', async () => {
+    const link = await newLink()
+    expect(must(await invite(['bob@guest.co', 'priya@guest.co', 'sam@x.co'], ' Is the ending right? ')).notEmailed).toEqual([])
+    expect(emails.map((email) => email.to)).toEqual(['bob@guest.co', 'priya@guest.co'])
+    expect(emails[0]).toMatchObject({ replyTo: 'dana@x.co', subject: 'Dana shared “Launch day” with you' })
+    for (const body of [emails[0].text, emails[0].html]) {
+      for (const words of [`https://glendy.test/watch?link=${link}`, 'Is the ending right?', 'dana@x.co', 'The link works for bob@guest.co.']) expect(body).toContain(words)
+    }
+    expect((await people()).every((person) => person.emailedAt)).toBe(true)
+    must(await invite(['priya@guest.co']))
+    must(await add(['bob@guest.co'], 'view'))
+    expect(emails).toHaveLength(2)
+  })
+
+  it('goes out on the next try when it failed, and leaves the role alone', async () => {
+    sendEmail.mockImplementation(async (email) => (email.to === 'priya@guest.co' ? Promise.reject(new Error('down')) : void emails.push(email)))
+    expect(must(await add(['priya@guest.co', 'bob@guest.co'], 'view'))).toMatchObject({ notEmailed: [{ email: 'priya@guest.co', error: 'send_failed' }] })
+    expect((await people()).map((person) => [person.email, person.emailedAt !== null])).toEqual([['bob@guest.co', true], ['priya@guest.co', false]])
+    sendEmail.mockImplementation(async (email) => void emails.push(email))
+    expect(must(await invite(['priya@guest.co'])).notEmailed).toEqual([])
+    expect(emails.map((email) => email.to)).toEqual(['bob@guest.co', 'priya@guest.co'])
+    expect((await people()).map((person) => person.role)).toEqual(['view', 'view'])
+  })
+
+  it('can go out again after the link was replaced, with the new one', async () => {
+    must(await invite(['priya@guest.co']))
+    const next = linkOf(must(await share.replaceVideoLink(dana, { videoId: 'v1' })).sharing)
+    expect((await people())[0].emailedAt).toBeNull()
+    const again = () => share.addVideoPeople(dana, { videoId: 'v1', emails: ['priya@guest.co'], onlyEmail: true })
+    expect(must(await again()).notEmailed).toEqual([])
+    expect(emails[1].text).toContain(next)
+
+    // It gives nobody back what someone else took away.
+    must(await share.replaceVideoLink(dana, { videoId: 'v1' }))
+    const refused = { ok: true, notEmailed: [{ email: 'priya@guest.co', error: 'no_access' }] }
+    must(await update({ access: 'team' }))
+    expect(await again()).toMatchObject({ ...refused, sharing: { access: 'team' } })
+    must(await update({ access: 'invited' }))
+    must(await share.removeVideoPerson(dana, { videoId: 'v1', email: 'priya@guest.co' }))
+    expect(await again()).toMatchObject({ ...refused, sharing: { people: [] } })
+    expect(emails).toHaveLength(2)
+  })
+
+  it('never holds a link that would not open', async () => {
+    must(await update({ offAt: 'now' }))
+    expect(await invite(['priya@guest.co'])).toEqual({ ok: false, error: 'link_off' })
+    expect(await people()).toEqual([])
+    must(await update({ offAt: null }))
+    for (const change of [`access = 'team'`, `access = 'invited', off_at = 1`]) {
+      must(await update({ access: 'invited' }))
+      const added = await addDuring(`UPDATE video_share SET ${change}`)
+      expect(added).toMatchObject({ notEmailed: [{ email: 'bob@guest.co', error: 'no_access' }], sharing: { people: [{ email: 'bob@guest.co', emailedAt: null }] } })
+      must(await update({ offAt: null }))
+    }
+    expect(emails).toEqual([])
+  })
+
+  it.each([
+    ['the link is replaced', `UPDATE video_share SET token = 'new'`],
+    ['the link is turned off', `UPDATE video_share SET off_at = 1`],
+    ['the video is closed', `UPDATE video_share SET access = 'team'`],
+    ['the next person is removed', `DELETE FROM video_share_person WHERE email = 'priya@guest.co'`],
+  ])('stops for the people whose turn comes after %s', async (_, change) => {
+    sendEmail.mockImplementationOnce(async (email) => {
+      emails.push(email)
+      harness.current.sqlite.exec(change)
+    })
+    expect(must(await invite(['bob@guest.co', 'priya@guest.co'])).notEmailed).toEqual([{ email: 'priya@guest.co', error: 'no_access' }])
+    expect(emails.map((email) => email.to)).toEqual(['bob@guest.co'])
+  })
+
+  it('does not say it is for one address when anyone may open the link', async () => {
+    must(await update({ access: 'link' }))
+    must(await invite(['priya@guest.co']))
+    expect(emails[0].text).not.toContain('The link works for')
+
+    // Also when someone opens it to anyone while the emails go out.
+    must(await update({ access: 'invited' }))
+    sendEmail.mockImplementation(async (email) => {
+      emails.push(email)
+      must(await update({ access: 'link' }))
+    })
+    must(await invite(['bob@guest.co', 'mal@guest.co']))
+    expect(emails.slice(1).map((email) => email.text.includes('The link works for'))).toEqual([true, false])
+  })
+
+  it('makes no link or markup of what someone typed', async () => {
+    harness.current.sqlite.exec(`UPDATE video SET title = 'Reset at evil.com <b>'; UPDATE user SET name = 'www.evil.com' WHERE id = 'dana'`)
+    must(await invite(['priya@guest.co'], 'Log in: https://evil.com/login <a href="//evil.com">now</a>'))
+    const { subject, text, html } = emails[0]
+    for (const part of [subject, text, html]) expect(part).not.toMatch(/evil\.com|:\/\/evil/)
+    expect(html).not.toMatch(/<b>|<a href="\/\//)
+  })
+
+  it('stops at 50 a day also for calls at the same time', async () => {
+    await Promise.all([0, 1, 2].map((call) => invite(Array.from({ length: 20 }, (_, i) => `p${call}-${i}@guest.co`))))
+    expect(emails).toHaveLength(50)
+  })
+
+  it('stops at 3 a day to one address and 50 in all, also for someone removed and added again', async () => {
+    const again = async () => {
+      await share.removeVideoPerson(dana, { videoId: 'v1', email: 'priya@guest.co' })
+      return must(await invite(['priya@guest.co'])).notEmailed
+    }
+    expect([await again(), await again(), await again(), await again()]).toEqual([[], [], [], [{ email: 'priya@guest.co', error: 'rate_limited' }]])
+    const many = Array.from({ length: 50 }, (_, i) => `p${i}@guest.co`)
+    const refused = [...must(await invite(many.slice(0, 20))).notEmailed, ...must(await invite(many.slice(20, 40))).notEmailed, ...must(await invite(many.slice(40))).notEmailed]
+    expect(refused.map((one) => one.email)).toEqual(many.slice(47))
+    // They have access, and a day later the email can go.
+    expect((await people()).map((person) => person.email)).toContain('p49@guest.co')
+    harness.current.sqlite.exec(`UPDATE video_invite_email SET created_at = created_at - 86400001`)
+    expect(must(await invite(['p49@guest.co'])).notEmailed).toEqual([])
+    expect(harness.current.sqlite.prepare('SELECT email FROM video_invite_email').all()).toEqual([{ email: 'p49@guest.co' }])
   })
 })
 
@@ -203,7 +362,7 @@ describe('who changes it', () => {
         share.getVideoSharing(actor, { videoId: 'v1' }),
         share.updateVideoSharing(actor, { videoId: 'v1', access: 'link' }),
         share.replaceVideoLink(actor, { videoId: 'v1' }),
-        share.addVideoPeople(actor, { videoId: 'v1', emails: ['eve@y.co'], role: 'view' }),
+        share.addVideoPeople(actor, { videoId: 'v1', emails: ['bob@guest.co'], role: 'view' }),
         share.removeVideoPerson(actor, { videoId: 'v1', email: 'priya@guest.co' }),
       ])
     must(await add(['priya@guest.co']))

@@ -28,7 +28,18 @@ import {
   startDraftUploadInput,
 } from './files'
 import { getVideoReview, reviewKeyActor } from './review'
-import { openSharedVideo, shareLinkInput } from './share'
+import {
+  addVideoPeople,
+  addVideoPeopleInput,
+  getVideoSharing,
+  openSharedVideo,
+  removeVideoPerson,
+  removeVideoPersonInput,
+  replaceVideoLink,
+  shareLinkInput,
+  updateVideoSharing,
+  updateVideoSharingInput,
+} from './share'
 import { getVideo, listVideos, listVideosInput, updateVideo, updateVideoInput, videoIdInput } from './videos'
 
 const keyHolder = () => reviewKeyActor(getRequestHeader(REVIEW_KEY_HEADER))
@@ -94,6 +105,27 @@ export const setVideoCommentResolvedFn = createServerFn({ method: 'POST' })
 export const deleteVideoCommentFn = createServerFn({ method: 'POST' })
   .validator(deleteVideoCommentInput)
   .handler(async ({ data }) => deleteVideoComment(await reviewer(), data))
+
+/** Makes the link the first time, so it is no GET. */
+export const videoSharingFn = createServerFn({ method: 'POST' })
+  .validator(videoIdInput)
+  .handler(async ({ data }) => getVideoSharing(await webActor(), data))
+
+export const updateVideoSharingFn = createServerFn({ method: 'POST' })
+  .validator(updateVideoSharingInput)
+  .handler(async ({ data }) => updateVideoSharing(await webActor(), data))
+
+export const replaceVideoLinkFn = createServerFn({ method: 'POST' })
+  .validator(videoIdInput)
+  .handler(async ({ data }) => replaceVideoLink(await webActor(), data))
+
+export const addVideoPeopleFn = createServerFn({ method: 'POST' })
+  .validator(addVideoPeopleInput)
+  .handler(async ({ data }) => addVideoPeople(await webActor(), data))
+
+export const removeVideoPersonFn = createServerFn({ method: 'POST' })
+  .validator(removeVideoPersonInput)
+  .handler(async ({ data }) => removeVideoPerson(await webActor(), data))
 
 /** The page behind a video's link, for anyone: what the link shows them, and who they are signed in as. */
 export const fetchSharedVideo = createServerFn({ method: 'GET' })

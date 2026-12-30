@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { CodeForm, GoogleButton, SendCodeForm, SwitchAccount } from '#/components/auth-forms'
 import { GlendyMark } from '#/components/glendy-mark'
-import { AuthCard, Button, buttonClass, GlendyLogo, Picker } from '#/components/ui'
+import { AuthCard, Button, buttonClass, FormError, GlendyLogo, Picker } from '#/components/ui'
 import { VideoPlayer } from '#/components/video-player'
 import { useI18n } from '#/i18n/react'
 import type { PlainKey } from '#/i18n/translate'
@@ -13,7 +13,7 @@ import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { throughLink, watchPath } from '#/lib/video-share'
 import { videoFilePath, videoPosterPath } from '#/lib/videos'
-import { fetchSharedVideo } from '#/server/videos/functions'
+import { fetchSharedVideo, updateVideoSharingFn } from '#/server/videos/functions'
 import type { SharedVideo } from '#/server/videos/share'
 
 export const Route = createFileRoute('/watch')({
@@ -35,7 +35,9 @@ function WatchPage() {
   return <main className="wrap-anywhere">{opened.error === 'no_access' ? <NoAccess email={email} /> : opened.error === 'link_off' ? <LinkOff email={email} /> : <Closed title="videos.linkGoneTitle" />}</main>
 }
 
-const GUEST_PAGE = { off: 'videos.guestPageOff', team: 'videos.guestPageTeamOnly', guests: 'videos.guestPage' } as const
+const GUEST_PAGE = { team: 'videos.guestPageTeamOnly', invited: 'videos.guestPage', link: 'videos.guestPage' } as const
+// Who it would open for, because the bar turns it back on.
+const GUEST_PAGE_OFF = { team: 'videos.guestPageTeamOnly', invited: 'videos.guestPageOffInvited', link: 'videos.guestPageOffAnyone' } as const
 
 function Watch({ video }: { video: SharedVideo }) {
   const { t } = useI18n()
@@ -49,8 +51,13 @@ function Watch({ video }: { video: SharedVideo }) {
     <>
       {team && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-brand-50 px-4 py-2 text-sm text-brand-700">
-          <p className="wrap-anywhere">{t(GUEST_PAGE[team.linkOff ? 'off' : team.access === 'team' ? 'team' : 'guests'], { team: brandName })}</p>
-          {team.videoId && <Link to="/videos/$videoId" params={{ videoId: team.videoId }} search={{ v: shown?.versionNumber }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>}
+          <p className="wrap-anywhere">{t((team.linkOff ? GUEST_PAGE_OFF : GUEST_PAGE)[team.access], { team: brandName })}</p>
+          {team.videoId && (
+            <div className="flex flex-wrap gap-2">
+              {team.linkOff && team.access !== 'team' && <TurnOn videoId={team.videoId} changedAt={team.changedAt} />}
+              <Link to="/videos/$videoId" params={{ videoId: team.videoId }} search={{ v: shown?.versionNumber }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>
+            </div>
+          )}
         </div>
       )}
       <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-20">
@@ -90,6 +97,27 @@ function Watch({ video }: { video: SharedVideo }) {
           )}
         </div>
       </main>
+    </>
+  )
+}
+
+function TurnOn({ videoId, changedAt }: { videoId: string; changedAt: Date }) {
+  const { t } = useI18n()
+  const router = useRouter()
+  const [state, setState] = useState<'saving' | 'failed' | 'changed' | null>(null)
+
+  async function turnOn() {
+    setState('saving')
+    const result = await updateVideoSharingFn({ data: { videoId, offAt: null, unchangedSince: changedAt.toISOString() } }).catch(() => null)
+    if (!result?.ok && result?.error !== 'changed') return setState('failed')
+    await router.invalidate()
+    setState(result.ok ? null : 'changed')
+  }
+
+  return (
+    <>
+      <FormError message={state === 'failed' ? t('videos.saveFailed') : state === 'changed' ? t('videos.shareChanged') : null} />
+      <button type="button" disabled={state === 'saving'} onClick={() => void turnOn()} className={buttonClass('inverse', 'sm')}>{t('videos.shareTurnOn')}</button>
     </>
   )
 }

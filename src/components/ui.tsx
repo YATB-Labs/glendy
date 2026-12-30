@@ -299,6 +299,19 @@ export function Field({
   )
 }
 
+/** A setting that takes effect at once: its name, an optional hint, and the switch. */
+export function SwitchField({ label, hint, checked, disabled, onChange }: { label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-6 text-sm">
+      <span>
+        <span className="block font-medium text-zinc-700">{label}</span>
+        {hint && <span className="block text-xs text-zinc-500">{hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className={SWITCH} />
+    </label>
+  )
+}
+
 export function FormError({ message }: { message: string | null }) {
   if (!message) return null
   return (
