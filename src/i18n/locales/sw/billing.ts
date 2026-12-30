@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Hakuna malipo yaliyotozwa. Mpango wa kila mwezi bado unapatikana hapa chini.',
-  brand: 'Chapa',
   planMonthly: 'Kila mwezi',
   planPastDue: 'Haujalipwa',
   planCancels: 'Unaghairiwa {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Inafungua malipo…',
   cardUnavailable: 'Mipango ya kila mwezi haipatikani kwa sasa. Jaribu tena baadaye.',
   cardCheckoutFailed: 'Ukurasa wa malipo haukufunguka. Jaribu tena baada ya muda mfupi.',
+  cardPortalPayer: 'Mpango huu unalipiwa na akaunti binafsi ya malipo iliyofunguliwa kabla ya kipengele cha timu kuwepo. Ni aliyeisanidi pekee anayeweza kuifungua.',
+  changePayer: 'Mpango huu unalipiwa na akaunti binafsi ya malipo iliyofunguliwa kabla ya kipengele cha timu kuwepo. Ni aliyeisanidi pekee anayeweza kubadilisha mpango.',
   cardPortalFailed: 'Ukurasa wa kudhibiti malipo haukufunguka. Jaribu tena baada ya muda mfupi.',
   returnedOn: 'Mpango wa kila mwezi umewashwa kwa {brand}.',
   returnedTurningOn: 'Inawasha mpango wa kila mwezi',

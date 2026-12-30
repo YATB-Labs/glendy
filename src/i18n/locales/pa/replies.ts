@@ -186,6 +186,7 @@ export default {
   linkMessage: 'ਲਿੰਕ ਵਾਲਾ ਸੁਨੇਹਾ',
   linkButton: 'ਲਿੰਕ ਬਟਨ',
   watermark: 'ਵਾਟਰਮਾਰਕ',
+  watermarkAsk: 'ਇਸ ਨੂੰ ਸਿਰਫ਼ ਓਨਰ ਜਾਂ ਐਡਮਿਨ ਬੰਦ ਕਰ ਸਕਦੇ ਹਨ, ਕਿਉਂਕਿ ਇਸ ਲਈ ਪੇਡ ਐਡ-ਆਨ ਚਾਹੀਦਾ ਹੈ।',
   watermarkAdd: `“sent with ${siteConfig.host}” ਜੋੜੋ`,
   saveRule: 'ਨਿਯਮ ਸੇਵ ਕਰੋ',
   previewYou: 'ਤੁਸੀਂ',

@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Carousel ve stil oluşturma, düzenleme, dışa aktarma ve silme',
   consentUploads: 'Yükleme ekleme ve silme',
   consentPublish: 'Bağlı hesaplarında gönderi yayınlama ve planlama',
+  consentTeam: 'Yönettiğin ekiplerde kişi davet etme, rol değiştirme ve faturalandırmayı görme',
   consentReplies: 'Otomatik yanıtlarını oluşturma, değiştirme ve silme',
   consentAllow: 'İzin ver',
   consentConnecting: 'Bağlanıyor…',

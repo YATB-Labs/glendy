@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'พอดแคสต์หรือจดหมายข่าว',
   referralOther: 'ที่อื่น',
   referralDetail: 'ที่ไหน (ไม่บังคับ)',
+  productUpdates: 'ส่งทริคกับข่าวอัปเดตมาทางอีเมลได้เลย (สัญญาว่ามีประโยชน์จริง ไม่ใช่สแปม 😭)',
   brandTitle: 'ตั้งชื่อแบรนด์ของคุณ',
   brandManagerSubtitle: 'ใส่ชื่อครีเอเตอร์หรือแบรนด์แรกที่คุณดูแล',
   brandSubtitle: `${siteConfig.name} จะทำคอนเทนต์ให้กับแบรนด์นี้`,

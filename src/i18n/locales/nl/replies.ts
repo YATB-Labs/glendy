@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Bericht bij de link',
   linkButton: 'Linkknop',
   watermark: 'Watermerk',
+  watermarkAsk: 'Alleen een eigenaar of beheerder kan dit uitzetten, omdat er een betaalde add-on voor nodig is.',
   watermarkAdd: `“sent with ${siteConfig.host}” toevoegen`,
   saveRule: 'Regel opslaan',
   previewYou: 'jij',

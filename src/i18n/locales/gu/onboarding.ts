@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'પૉડકાસ્ટ અથવા ન્યૂઝલેટર',
   referralOther: 'બીજે ક્યાંકથી',
   referralDetail: 'ક્યાંથી? (વૈકલ્પિક)',
+  productUpdates: 'મને ટિપ્સ અને પ્રોડક્ટ અપડેટ ઇમેઇલ કરો (પ્રૉમિસ, તે ખરેખર કામનાં હોય છે, સ્પામ નહીં 😭)',
   brandTitle: 'તમારી બ્રાન્ડને નામ આપો',
   brandManagerSubtitle: 'તમે મેનેજ કરો છો તે પહેલા ક્રિએટર અથવા બ્રાન્ડનું નામ આપો.',
   brandSubtitle: `${siteConfig.name} આના માટે કન્ટેન્ટ બનાવશે.`,

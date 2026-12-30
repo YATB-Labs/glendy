@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Wiadomość z linkiem',
   linkButton: 'Przycisk linku',
   watermark: 'Znak wodny',
+  watermarkAsk: 'Tylko właściciel lub administrator może to wyłączyć, bo wymaga to płatnego dodatku.',
   watermarkAdd: `Dodaj „sent with ${siteConfig.host}”`,
   saveRule: 'Zapisz regułę',
   previewYou: 'ty',

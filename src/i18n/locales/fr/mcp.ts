@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Créer, modifier, exporter et supprimer des carrousels et des styles',
   consentUploads: 'Ajouter et supprimer des médias',
   consentPublish: 'Publier et programmer des publications sur vos comptes connectés',
+  consentTeam: 'Inviter des personnes, changer les rôles et voir la facturation dans les équipes que vous gérez',
   consentReplies: 'Créer, modifier et supprimer vos réponses auto',
   consentAllow: 'Autoriser',
   consentConnecting: 'Connexion…',

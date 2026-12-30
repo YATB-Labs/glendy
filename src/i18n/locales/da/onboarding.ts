@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'En podcast eller et nyhedsbrev',
   referralOther: 'Et andet sted',
   referralDetail: 'Hvor? (valgfrit)',
+  productUpdates: 'send mig tips og produktnyheder på mail (vi lover, at det faktisk er brugbart og ikke spam 😭)',
   brandTitle: 'Giv dit brand et navn',
   brandManagerSubtitle: 'Skriv navnet på den første creator eller det første brand, du administrerer.',
   brandSubtitle: `Det er det, ${siteConfig.name} laver indhold til.`,

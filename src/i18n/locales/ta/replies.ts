@@ -186,6 +186,7 @@ export default {
   linkMessage: 'லிங்க்குடன் வரும் மெசேஜ்',
   linkButton: 'லிங்க் பட்டன்',
   watermark: 'வாட்டர்மார்க்',
+  watermarkAsk: 'இதற்குக் கட்டண ஆட்-ஆன் தேவை என்பதால், உரிமையாளர் அல்லது நிர்வாகி மட்டுமே இதை முடக்க முடியும்.',
   watermarkAdd: `“sent with ${siteConfig.host}” என்பதைச் சேர்`,
   saveRule: 'விதியைச் சேமி',
   previewYou: 'நீங்கள்',

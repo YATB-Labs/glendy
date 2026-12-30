@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: '請求はありません。月額プランは引き続き下からお申し込みいただけます。',
-  brand: 'ブランド',
   planMonthly: '月額',
   planPastDue: '支払い遅延',
   planCancels: '{date}に解約',
@@ -50,6 +49,8 @@ export default {
   cardOpening: '決済ページを開いています…',
   cardUnavailable: '現在、月額プランはご利用いただけません。しばらくしてからもう一度お試しください。',
   cardCheckoutFailed: '決済ページを開けませんでした。少し待ってから、もう一度お試しください。',
+  cardPortalPayer: 'このプランは、チーム機能ができる前の個人の請求アカウントに紐づいています。請求ポータルを開けるのは、設定した本人だけです。',
+  changePayer: 'このプランは、チーム機能ができる前の個人の請求アカウントに紐づいています。変更できるのは、設定した本人だけです。',
   cardPortalFailed: '請求ポータルを開けませんでした。少し待ってから、もう一度お試しください。',
   returnedOn: '{brand}の月額プランが有効になりました。',
   returnedTurningOn: '月額プランを有効にしています',

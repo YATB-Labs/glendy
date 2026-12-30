@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Mensaheng kasama ng link',
   linkButton: 'Button ng link',
   watermark: 'Watermark',
+  watermarkAsk: 'May-ari o admin lang ang puwedeng mag-off nito, dahil kailangan nito ng may bayad na add-on.',
   watermarkAdd: `Idagdag ang “sent with ${siteConfig.host}”`,
   saveRule: 'I-save ang rule',
   previewYou: 'ikaw',

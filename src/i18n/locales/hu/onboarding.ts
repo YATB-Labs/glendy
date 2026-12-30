@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Podcast vagy hírlevél',
   referralOther: 'Máshol',
   referralDetail: 'Hol? (nem kötelező)',
+  productUpdates: 'kérek tippeket és termékhíreket e-mailben (ígérjük, hogy tényleg hasznos, és nem spam 😭)',
   brandTitle: 'Nevezd el a márkádat',
   brandManagerSubtitle: 'Add meg az első általad kezelt alkotó vagy márka nevét.',
   brandSubtitle: `A ${siteConfig.name} ennek készít tartalmat.`,

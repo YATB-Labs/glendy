@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Tiada caj dikenakan. Pelan bulanan masih tersedia di bawah.',
-  brand: 'Jenama',
   planMonthly: 'Bulanan',
   planPastDue: 'Tertunggak',
   planCancels: 'Akan dibatalkan {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Membuka halaman pembayaran…',
   cardUnavailable: 'Pelan bulanan tidak tersedia sekarang. Cuba lagi kemudian.',
   cardCheckoutFailed: 'Halaman pembayaran tidak dapat dibuka. Cuba lagi sebentar lagi.',
+  cardPortalPayer: 'Pelan ini menggunakan akaun pengebilan peribadi yang dibuat sebelum adanya pasukan. Hanya orang yang menyediakannya boleh membukanya.',
+  changePayer: 'Pelan ini menggunakan akaun pengebilan peribadi yang dibuat sebelum adanya pasukan. Hanya orang yang menyediakannya boleh mengubahnya.',
   cardPortalFailed: 'Portal pengebilan tidak dapat dibuka. Cuba lagi sebentar lagi.',
   returnedOn: 'Pelan bulanan telah diaktifkan untuk {brand}.',
   returnedTurningOn: 'Mengaktifkan pelan bulanan',

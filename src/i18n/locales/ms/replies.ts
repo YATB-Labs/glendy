@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Mesej bersama pautan',
   linkButton: 'Butang pautan',
   watermark: 'Tera air',
+  watermarkAsk: 'Hanya pemilik atau pentadbir boleh mematikannya, kerana ia memerlukan tambahan berbayar.',
   watermarkAdd: `Tambah “sent with ${siteConfig.host}”`,
   saveRule: 'Simpan peraturan',
   previewYou: 'anda',

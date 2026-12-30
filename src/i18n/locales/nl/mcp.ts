@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Carrousels en stijlen maken, bewerken, exporteren en verwijderen',
   consentUploads: 'Uploads toevoegen en verwijderen',
   consentPublish: 'Posts plaatsen en inplannen op je verbonden accounts',
+  consentTeam: 'Mensen uitnodigen, rollen wijzigen en facturering bekijken in teams die je beheert',
   consentReplies: 'Je automatische antwoorden maken, wijzigen en verwijderen',
   consentAllow: 'Toestaan',
   consentConnecting: 'Verbinden…',

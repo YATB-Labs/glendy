@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Creare, modificare, esportare ed eliminare caroselli e stili',
   consentUploads: 'Aggiungere ed eliminare caricamenti',
   consentPublish: 'Pubblicare e programmare post sui tuoi account collegati',
+  consentTeam: 'Invitare persone, cambiare ruoli e vedere la fatturazione nei team che gestisci',
   consentReplies: 'Creare, modificare ed eliminare le tue risposte automatiche',
   consentAllow: 'Consenti',
   consentConnecting: 'Collegamento…',

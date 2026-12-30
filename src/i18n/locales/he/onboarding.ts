@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'מפודקאסט או מניוזלטר',
   referralOther: 'ממקום אחר',
   referralDetail: 'מאיפה? (לא חובה)',
+  productUpdates: 'שלחו לי טיפים ועדכונים על המוצר (מבטיחים שזה באמת מועיל ולא ספאם 😭)',
   brandTitle: 'תנו שם למותג',
   brandManagerSubtitle: 'כתבו את השם של היוצר או המותג הראשון שאתם מנהלים.',
   brandSubtitle: `עבורו ${siteConfig.name} ייצור תוכן.`,

@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Sinua ei veloitettu. Kuukausitilaus on edelleen saatavilla alla.',
-  brand: 'Brändi',
   planMonthly: 'Kuukausitilaus',
   planPastDue: 'Maksu myöhässä',
   planCancels: 'Päättyy {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Avataan kassaa…',
   cardUnavailable: 'Kuukausitilaukset eivät ole juuri nyt saatavilla. Yritä myöhemmin uudelleen.',
   cardCheckoutFailed: 'Kassa ei auennut. Yritä hetken kuluttua uudelleen.',
+  cardPortalPayer: 'Tämä tilaus on henkilökohtaisella laskutustilillä ajalta ennen tiimejä. Vain tilin luonut henkilö voi avata sen.',
+  changePayer: 'Tämä tilaus on henkilökohtaisella laskutustilillä ajalta ennen tiimejä. Vain tilauksen tehnyt henkilö voi muuttaa sitä.',
   cardPortalFailed: 'Laskutusportaali ei auennut. Yritä hetken kuluttua uudelleen.',
   returnedOn: 'Kuukausitilaus on käytössä brändillä {brand}.',
   returnedTurningOn: 'Otetaan kuukausitilaus käyttöön',

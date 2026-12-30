@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Izrada, uređivanje, izvoz i brisanje karusela i stilova',
   consentUploads: 'Dodavanje i brisanje prijenosa',
   consentPublish: 'Objavljivanje i zakazivanje objava na tvojim povezanim računima',
+  consentTeam: 'Pozivanje ljudi, promjena uloga i uvid u naplatu u timovima kojima upravljaš',
   consentReplies: 'Izrada, izmjena i brisanje tvojih automatskih odgovora',
   consentAllow: 'Dopusti',
   consentConnecting: 'Povezivanje…',

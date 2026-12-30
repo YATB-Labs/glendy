@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Un podcast sau un newsletter',
   referralOther: 'Din altă parte',
   referralDetail: 'De unde? (opțional)',
+  productUpdates: 'vreau pe e-mail sfaturi și noutăți despre produs (promitem că sunt chiar utile, nu spam 😭)',
   brandTitle: 'Dă un nume brandului tău',
   brandManagerSubtitle: 'Numește primul creator sau brand pe care îl gestionezi.',
   brandSubtitle: `Pentru acest brand creează ${siteConfig.name} conținut.`,

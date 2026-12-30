@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Από podcast ή newsletter',
   referralOther: 'Από αλλού',
   referralDetail: 'Από πού; (προαιρετικό)',
+  productUpdates: 'θέλω συμβουλές και νέα για το προϊόν στο email μου (υποσχόμαστε ότι είναι όντως χρήσιμα και όχι spam 😭)',
   brandTitle: 'Δώστε όνομα στο brand σας',
   brandManagerSubtitle: 'Γράψτε το όνομα του πρώτου δημιουργού ή brand που διαχειρίζεστε.',
   brandSubtitle: `Για αυτό φτιάχνει περιεχόμενο το ${siteConfig.name}.`,

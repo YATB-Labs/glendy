@@ -186,6 +186,7 @@ export default {
   linkMessage: 'ከሊንኩ ጋር ያለው መልዕክት',
   linkButton: 'የሊንክ አዝራር',
   watermark: 'የውሃ ምልክት',
+  watermarkAsk: 'የሚከፈልበት ተጨማሪ አገልግሎት ስለሚያስፈልገው ይህን ማጥፋት የሚችሉት ባለቤት ወይም አስተዳዳሪ ብቻ ናቸው።',
   watermarkAdd: `“sent with ${siteConfig.host}” አክል`,
   saveRule: 'ደንብ አስቀምጥ',
   previewYou: 'እርስዎ',

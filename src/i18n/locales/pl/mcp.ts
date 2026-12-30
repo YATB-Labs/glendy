@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Tworzenie, edytowanie, eksportowanie i usuwanie karuzel i stylów',
   consentUploads: 'Dodawanie i usuwanie przesłanych plików',
   consentPublish: 'Publikowanie i planowanie postów na Twoich połączonych kontach',
+  consentTeam: 'Zapraszanie osób, zmienianie ról i wgląd w rozliczenia w zespołach, którymi zarządzasz',
   consentReplies: 'Tworzenie, zmienianie i usuwanie Twoich automatycznych odpowiedzi',
   consentAllow: 'Zezwól',
   consentConnecting: 'Łączenie…',

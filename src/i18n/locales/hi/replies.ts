@@ -186,6 +186,7 @@ export default {
   linkMessage: 'लिंक के साथ मैसेज',
   linkButton: 'लिंक बटन',
   watermark: 'वॉटरमार्क',
+  watermarkAsk: 'इसे सिर्फ़ ओनर या एडमिन बंद कर सकते हैं, क्योंकि इसके लिए पेड ऐड-ऑन चाहिए।',
   watermarkAdd: `“sent with ${siteConfig.host}” जोड़ें`,
   saveRule: 'नियम सेव करें',
   previewYou: 'आप',

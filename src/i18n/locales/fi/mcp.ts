@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Luoda, muokata, viedä ja poistaa karuselleja ja tyylejä',
   consentUploads: 'Lisätä tiedostoja mediakirjastoon ja poistaa niitä',
   consentPublish: 'Julkaista ja ajastaa julkaisuja yhdistetyille tileillesi',
+  consentTeam: 'Kutsua ihmisiä, vaihtaa rooleja ja nähdä laskutuksen hallinnoimissasi tiimeissä',
   consentReplies: 'Luoda, muuttaa ja poistaa automaattivastauksiasi',
   consentAllow: 'Salli',
   consentConnecting: 'Yhdistetään…',

@@ -46,6 +46,7 @@ export default {
   consentEdit: '建立、編輯、匯出和刪除輪播與風格',
   consentUploads: '新增和刪除素材',
   consentPublish: '在你已連結的帳號發佈和排程貼文',
+  consentTeam: '在你管理的團隊中邀請成員、變更角色和查看帳單',
   consentReplies: '建立、變更和刪除你的自動回覆',
   consentAllow: '允許',
   consentConnecting: '連結中…',

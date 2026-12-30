@@ -18,6 +18,7 @@ import publishing from './publishing'
 import replies from './replies'
 import styles from './styles'
 import support from './support'
+import team from './team'
 import uploads from './uploads'
 import videos from './videos'
 import welcome from './welcome'
@@ -43,6 +44,7 @@ export default {
   replies,
   styles,
   support,
+  team,
   uploads,
   videos,
   welcome,

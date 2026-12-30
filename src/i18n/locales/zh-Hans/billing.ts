@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: '未扣款。你仍可在下方订阅月度套餐。',
-  brand: '品牌',
   planMonthly: '月度套餐',
   planPastDue: '付款逾期',
   planCancels: '{date}取消',
@@ -50,6 +49,8 @@ export default {
   cardOpening: '正在打开结账页面…',
   cardUnavailable: '月度套餐目前不可用。请稍后重试。',
   cardCheckoutFailed: '未能打开结账页面。请稍后重试。',
+  cardPortalPayer: '此套餐绑定的是团队功能推出前的个人账单账户，只有当初设置的人才能打开账单管理页面。',
+  changePayer: '此套餐绑定的是团队功能推出前的个人账单账户，只有当初设置的人才能更改。',
   cardPortalFailed: '未能打开账单管理页面。请稍后重试。',
   returnedOn: '{brand} 的月度套餐已启用。',
   returnedTurningOn: '正在启用月度套餐',

@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'З подкасту або розсилки',
   referralOther: 'З іншого джерела',
   referralDetail: 'Звідки саме? (необов’язково)',
+  productUpdates: 'надсилайте мені на пошту поради й новини про продукт (обіцяємо, це справді корисно, а не спам 😭)',
   brandTitle: 'Назвіть свій бренд',
   brandManagerSubtitle: 'Вкажіть першого автора або бренд, яким ви керуєте.',
   brandSubtitle: `Для нього ${siteConfig.name} створюватиме контент.`,

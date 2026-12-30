@@ -21,6 +21,7 @@ export default {
   referralPodcast: '팟캐스트 또는 뉴스레터',
   referralOther: '그 외',
   referralDetail: '어디에서 알게 됐나요? (선택 사항)',
+  productUpdates: '꿀팁이랑 제품 소식 이메일로 받을래요 (진짜 도움 되는 것만 보낼게요, 스팸 아니에요 😭)',
   brandTitle: '브랜드 이름을 정하세요',
   brandManagerSubtitle: '관리하는 첫 번째 크리에이터나 브랜드의 이름을 입력하세요.',
   brandSubtitle: `${siteConfig.name}가 이 브랜드의 콘텐츠를 만들어요.`,

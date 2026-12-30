@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Podcast tai uutiskirje',
   referralOther: 'Jostain muualta',
   referralDetail: 'Mistä? (valinnainen)',
+  productUpdates: 'haluan vinkkejä ja tuoteuutisia sähköpostiini (lupaamme, että niistä on oikeasti hyötyä eivätkä ne ole spämmiä 😭)',
   brandTitle: 'Nimeä brändisi',
   brandManagerSubtitle: 'Anna ensimmäisen edustamasi sisällöntuottajan tai brändin nimi.',
   brandSubtitle: `Tälle ${siteConfig.name} tekee sisältöä.`,

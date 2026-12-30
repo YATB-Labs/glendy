@@ -46,6 +46,7 @@ export default {
   consentEdit: '캐러셀과 스타일 만들기, 편집, 내보내기, 삭제',
   consentUploads: '업로드 항목 추가 및 삭제',
   consentPublish: '연결된 계정에 게시물 게시 및 예약',
+  consentTeam: '내가 관리하는 팀의 멤버 초대, 역할 변경, 결제 정보 보기',
   consentReplies: '자동 답글 만들기, 변경, 삭제',
   consentAllow: '허용',
   consentConnecting: '연결 중…',

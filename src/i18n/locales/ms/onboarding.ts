@@ -21,6 +21,7 @@ export default {
   referralPodcast: 'Podcast atau surat berita',
   referralOther: 'Tempat lain',
   referralDetail: 'Di mana? (pilihan)',
+  productUpdates: 'e-melkan tip dan berita produk kepada saya (janji, memang berguna dan bukan spam 😭)',
   brandTitle: 'Namakan jenama anda',
   brandManagerSubtitle: 'Namakan pencipta kandungan atau jenama pertama yang anda urus.',
   brandSubtitle: `${siteConfig.name} akan menghasilkan kandungan untuk jenama ini.`,

@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Tin nhắn kèm liên kết',
   linkButton: 'Nút liên kết',
   watermark: 'Dòng ghi nguồn',
+  watermarkAsk: 'Chỉ chủ sở hữu hoặc quản trị viên mới tắt được mục này vì cần có tiện ích trả phí.',
   watermarkAdd: `Thêm “sent with ${siteConfig.host}”`,
   saveRule: 'Lưu quy tắc',
   previewYou: 'bạn',

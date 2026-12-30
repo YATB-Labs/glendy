@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Du er ikke blevet opkrævet. Månedsabonnementet er stadig tilgængeligt nedenfor.',
-  brand: 'Brand',
   planMonthly: 'Månedligt',
   planPastDue: 'Forfaldent',
   planCancels: 'Ophører {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Åbner betaling…',
   cardUnavailable: 'Månedsabonnementer er ikke tilgængelige lige nu. Prøv igen senere.',
   cardCheckoutFailed: 'Betalingssiden åbnede ikke. Prøv igen om et øjeblik.',
+  cardPortalPayer: 'Abonnementet hører til en personlig betalingskonto fra tiden før teams. Kun den person, der oprettede kontoen, kan åbne den.',
+  changePayer: 'Abonnementet hører til en personlig betalingskonto fra tiden før teams. Kun den person, der oprettede kontoen, kan ændre abonnementet.',
   cardPortalFailed: 'Betalingsportalen åbnede ikke. Prøv igen om et øjeblik.',
   returnedOn: 'Månedsabonnementet er slået til for {brand}.',
   returnedTurningOn: 'Slår månedsabonnementet til',

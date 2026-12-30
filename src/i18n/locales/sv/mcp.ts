@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Skapa, redigera, exportera och ta bort karuseller och stilar',
   consentUploads: 'Lägga till och ta bort uppladdningar',
   consentPublish: 'Publicera och schemalägga inlägg på dina anslutna konton',
+  consentTeam: 'Bjuda in personer, ändra roller och se betalning i team som du hanterar',
   consentReplies: 'Skapa, ändra och ta bort dina autosvar',
   consentAllow: 'Tillåt',
   consentConnecting: 'Ansluter…',

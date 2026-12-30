@@ -186,6 +186,7 @@ export default {
   linkMessage: 'الرسالة المصاحبة للرابط',
   linkButton: 'زر الرابط',
   watermark: 'العلامة المائية',
+  watermarkAsk: 'لا يمكن إيقاف هذا إلا لمالك أو مسؤول، لأنه يتطلب إضافة مدفوعة.',
   watermarkAdd: `إضافة «sent with ${siteConfig.host}»`,
   saveRule: 'حفظ القاعدة',
   previewYou: 'أنت',

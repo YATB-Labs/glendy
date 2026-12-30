@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: '未向你收費。你仍可在下方選擇月付方案。',
-  brand: '品牌',
   planMonthly: '月付',
   planPastDue: '逾期未付',
   planCancels: '{date} 取消',
@@ -50,6 +49,8 @@ export default {
   cardOpening: '正在開啟結帳頁面…',
   cardUnavailable: '目前無法使用月付方案，請稍後再試。',
   cardCheckoutFailed: '無法開啟結帳頁面，請稍後再試一次。',
+  cardPortalPayer: '這個方案使用的是團隊功能推出前的個人帳單帳戶，只有當初設定的人才能開啟帳單管理頁面。',
+  changePayer: '這個方案使用的是團隊功能推出前的個人帳單帳戶，只有當初設定的人才能變更。',
   cardPortalFailed: '無法開啟帳單管理頁面，請稍後再試一次。',
   returnedOn: '{brand} 的月付方案已啟用。',
   returnedTurningOn: '正在啟用月付方案',

@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Nie pobrano opłaty. Plan miesięczny jest nadal dostępny poniżej.',
-  brand: 'Marka',
   planMonthly: 'Miesięczny',
   planPastDue: 'Zaległa płatność',
   planCancels: 'Wygasa {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Otwieranie płatności…',
   cardUnavailable: 'Plany miesięczne są teraz niedostępne. Spróbuj ponownie później.',
   cardCheckoutFailed: 'Strona płatności się nie otworzyła. Spróbuj ponownie za chwilę.',
+  cardPortalPayer: 'Ten plan jest na prywatnym koncie rozliczeniowym sprzed wprowadzenia zespołów. Może je otworzyć tylko osoba, która je założyła.',
+  changePayer: 'Ten plan jest na prywatnym koncie rozliczeniowym sprzed wprowadzenia zespołów. Plan może zmienić tylko osoba, która założyła to konto.',
   cardPortalFailed: 'Panel rozliczeń się nie otworzył. Spróbuj ponownie za chwilę.',
   returnedOn: 'Plan miesięczny dla marki {brand} jest włączony.',
   returnedTurningOn: 'Włączanie planu miesięcznego',

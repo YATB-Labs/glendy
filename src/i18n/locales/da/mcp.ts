@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Oprette, redigere, eksportere og slette karruseller og stile',
   consentUploads: 'Tilføje og slette uploads',
   consentPublish: 'Udgive og planlægge opslag på dine forbundne konti',
+  consentTeam: 'Invitere personer, ændre roller og se betaling i teams, du administrerer',
   consentReplies: 'Oprette, ændre og slette dine autosvar',
   consentAllow: 'Tillad',
   consentConnecting: 'Forbinder…',

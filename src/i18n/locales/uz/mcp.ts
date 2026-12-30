@@ -46,6 +46,7 @@ export default {
   consentEdit: 'Karusel va uslublarni yaratish, tahrirlash, eksport qilish va oʻchirish',
   consentUploads: 'Yuklangan fayllarni qoʻshish va oʻchirish',
   consentPublish: 'Ulangan hisoblaringizga post joylash va rejalashtirish',
+  consentTeam: 'Siz boshqaradigan jamoalarga odam taklif qilish, rollarni oʻzgartirish va toʻlovlarni koʻrish',
   consentReplies: 'Avtojavoblaringizni yaratish, oʻzgartirish va oʻchirish',
   consentAllow: 'Ruxsat berish',
   consentConnecting: 'Ulanmoqda…',

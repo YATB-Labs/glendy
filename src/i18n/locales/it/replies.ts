@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Messaggio con il link',
   linkButton: 'Pulsante del link',
   watermark: 'Watermark',
+  watermarkAsk: 'Solo un proprietario o un amministratore può disattivarlo, perché richiede un componente aggiuntivo a pagamento.',
   watermarkAdd: `Aggiungi “sent with ${siteConfig.host}”`,
   saveRule: 'Salva regola',
   previewYou: 'tu',

@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Nachricht mit dem Link',
   linkButton: 'Link-Button',
   watermark: 'Wasserzeichen',
+  watermarkAsk: 'Nur Owner und Admins können das ausschalten, weil dafür ein kostenpflichtiges Add-on nötig ist.',
   watermarkAdd: `„sent with ${siteConfig.host}“ hinzufügen`,
   saveRule: 'Regel speichern',
   previewYou: 'du',

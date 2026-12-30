@@ -22,6 +22,7 @@ export default {
   referralPodcast: 'Un pódcast o boletín',
   referralOther: 'En otro sitio',
   referralDetail: '¿Dónde? (opcional)',
+  productUpdates: 'quiero recibir consejos y novedades del producto por correo (prometemos que sirven de verdad y no son spam 😭)',
 
   brandTitle: 'Ponle nombre a tu marca',
   brandManagerSubtitle: 'Nombra el primer creador o marca que gestionas.',

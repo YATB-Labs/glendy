@@ -186,6 +186,7 @@ export default {
   linkMessage: 'Zpráva s odkazem',
   linkButton: 'Tlačítko s odkazem',
   watermark: 'Vodoznak',
+  watermarkAsk: 'Vypnout to může jen vlastník nebo správce, protože je k tomu potřeba placený doplněk.',
   watermarkAdd: `Přidat „sent with ${siteConfig.host}“`,
   saveRule: 'Uložit pravidlo',
   previewYou: 'vy',

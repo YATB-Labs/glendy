@@ -4,7 +4,6 @@ import type en from '../en/billing'
 
 export default {
   noCharge: 'Aucun montant débité. L’abonnement mensuel reste disponible ci-dessous.',
-  brand: 'Marque',
   planMonthly: 'Mensuel',
   planPastDue: 'Impayé',
   planCancels: 'Résiliation le {date}',
@@ -50,6 +49,8 @@ export default {
   cardOpening: 'Ouverture du paiement…',
   cardUnavailable: 'Les abonnements mensuels ne sont pas disponibles pour le moment. Réessayez plus tard.',
   cardCheckoutFailed: 'La page de paiement ne s’est pas ouverte. Réessayez dans un instant.',
+  cardPortalPayer: 'Cet abonnement est rattaché à un compte de facturation personnel, créé avant l’arrivée des équipes. Seule la personne qui l’a configuré peut l’ouvrir.',
+  changePayer: 'Cet abonnement est rattaché à un compte de facturation personnel, créé avant l’arrivée des équipes. Seule la personne qui l’a configuré peut le modifier.',
   cardPortalFailed: 'Le portail de facturation ne s’est pas ouvert. Réessayez dans un instant.',
   returnedOn: 'L’abonnement mensuel est actif pour {brand}.',
   returnedTurningOn: 'Activation de l’abonnement mensuel',
