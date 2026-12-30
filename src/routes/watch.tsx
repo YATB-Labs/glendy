@@ -53,7 +53,7 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
   const file = shown && throughLink(videoFilePath({ type: 'draft', fileId: shown.id }), link)
   // An email's link opens the player at a moment, unless that version isn't shown anymore.
   const from = seconds !== undefined && shown?.versionNumber === v ? `#t=${seconds}` : ''
-  const goTo = (number: number) => void navigate({ search: { link, v: number === drafts[0]?.versionNumber ? undefined : number }, replace: true, resetScroll: false })
+  const goTo = (number: number) => number !== shown?.versionNumber && void navigate({ search: { link, v: number === drafts[0]?.versionNumber ? undefined : number }, replace: true, resetScroll: false })
   const show = useShowMoment(player, shown?.versionNumber, goTo)
   const marks = comments.flatMap(({ id, versionNumber, timeMs, resolvedAt, body }) => (versionNumber === shown?.versionNumber && timeMs !== null && !resolvedAt ? [{ id, timeMs, label: body }] : []))
   const beside = shown !== undefined && (comments.length > 0 || (role === 'comment' && !team))

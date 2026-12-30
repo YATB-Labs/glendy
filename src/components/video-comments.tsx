@@ -455,7 +455,8 @@ export function ReplyForm({
   onSaved: () => Promise<void>
 }) {
   const { t } = useI18n()
-  const [teamOnly, setTeamOnly] = useState(toGuest ? null : true)
+  const [chosen, choose] = useState<boolean | null>(null)
+  const teamOnly = chosen ?? (toGuest ? null : true)
   const { text, setText, sending, error, submit, ready } = useSend(commentId, (body, requestId) => send({ commentId, body, teamOnly: !shared || (teamOnly ?? true), requestId }), onSaved)
   return (
     <form
@@ -468,7 +469,7 @@ export function ReplyForm({
       <textarea name="reply" dir="auto" rows={2} maxLength={5000} autoFocus aria-label={t('videos.yourReply')} value={text} readOnly={sending} onChange={(e) => setText(e.target.value)} className={TEXTAREA} />
       <FormError message={error} />
       <div className="flex items-center gap-2">
-        {shared && <Audience teamOnly={teamOnly} emailsGuests={toGuest} onChange={setTeamOnly} />}
+        {shared && <Audience teamOnly={teamOnly} emailsGuests={toGuest} onChange={choose} />}
         <button type="submit" disabled={!ready || busy || (shared && teamOnly === null)} className={buttonClass('primary', 'sm')}>
           {t(sending ? 'videos.replying' : 'videos.sendReply')}
         </button>

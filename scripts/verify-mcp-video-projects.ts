@@ -693,21 +693,25 @@ try {
     await fromGuest.getByLabel('Your reply').waitFor({ state: 'detached' })
     const answeredAt = w.log().length
     d1Rows(`UPDATE video_comment SET created_at = created_at - 600000 WHERE id = '${wrote('Can it stay a second longer?').id}' OR parent_id = '${wrote('Can it stay a second longer?').id}'`)
-    // This run replaced the link too, before the guest wrote.
-    d1Rows(`UPDATE video_share SET replaced_at = replaced_at - 600000 WHERE video_id = '${videoId}'`)
+    // This run replaced the link too, less than a minute before the guest wrote.
+    d1Rows(`UPDATE video_share SET replaced_at = replaced_at - 3600000 WHERE video_id = '${videoId}'`)
     const sweep = async () => (await fetch(`${w.base}/cdn-cgi/local/scheduled?cron=${encodeURIComponent('*/5 * * * *')}`)).status
     expect((await sweep()) === 200, 'the five-minute cron runs')
     const replyMail = await emailTo(w.log, 'gia@example.com', 'New reply from .* on “Launch day vlog”', answeredAt)
     const watchFrom = /Watch version 2 from 0:04: (\S+)/.exec(replyMail)?.[1] ?? ''
     const stopAt = /Stop these emails: (\S+)/.exec(replyMail)?.[1] ?? ''
     expect(replyMail.includes('Can it stay a second longer?') && replyMail.includes('It stays six seconds now.') && !replyMail.includes('vp-1@example.com') && watchFrom.startsWith(link) && stopAt.startsWith(`${w.base}/watch/stop?`), 'the guest is emailed the answer to their comment, a link to its moment, and no address of the team', replyMail)
-    const fromEmail = await visitor()
+    const fromEmail = await visitor({ recordVideo: { dir: OUT, size: { width: 1280, height: 900 } } })
     await fromEmail.goto(watchFrom)
     await plays(fromEmail, 2)
     await fromEmail.waitForFunction(() => document.querySelector('video')!.currentTime === 4)
     await fromEmail.getByText('It stays six seconds now.').waitFor()
     await shotOf(fromEmail, '19-from-email')
     expect(true, 'the link opens the player at that moment, with the answer beside it')
+    await hydrated(fromEmail, 'main button')
+    await pickOption(fromEmail, 'Versions', 'Version 2')
+    await fromEmail.waitForTimeout(500)
+    expect(await fromEmail.evaluate(() => document.querySelector('video')!.currentTime === 4), 'and picking the version that is shown stays there')
     const stops = () => d1Rows(`SELECT count(*) AS n FROM video_reply_email_stop WHERE video_id = '${videoId}'`)[0].n
     const stopHeaders = (await fromEmail.goto(stopAt))!.headers()
     await hydrated(fromEmail, 'main button')
