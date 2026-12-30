@@ -34,6 +34,8 @@ const { CAROUSEL_TOOL_META, executeMcpTool, MCP_TOOLS, listMcpTools } = await im
 const { receiveMcpRequest, receiveUnsupportedMcpMethod } = await import('./http')
 const { TOOLS: CAROUSEL_TOOLS, toolInputSchema } = await import('#/server/carousel/tools')
 const { addSlideComment } = await import('#/server/carousel/comments')
+const { listConvertiblePosts } = await import('#/server/carousel/conversions')
+const { listPostSyncs, syncPosts } = await import('#/server/sync/refresh')
 const { PageArgs } = await import('#/server/paging')
 
 async function issueGrant(userId: string) {
@@ -1038,6 +1040,49 @@ describe('sync_posts tool', () => {
     sqlite.exec(`UPDATE account_sync SET status = 'failed', error = 'auth_invalid', finished_at = 1 WHERE id = '${syncIds[0]}'`)
     expect((await poll(actor)).result).toMatchObject({ syncs: [{ status: 'failed', error: 'auth_invalid' }] })
     expect((await poll(other)).result).toEqual({ ok: true, syncs: [] })
+  })
+})
+
+describe('YouTube over MCP', () => {
+  it('gives an agent no YouTube post, sync or account, while the web app keeps them', async () => {
+    const synced: string[] = []
+    Object.assign(env, {
+      ACCOUNT_SYNC: {
+        createBatch: async ({ instances }: { instances: { params: { accountId: string } }[] }) => {
+          synced.push(...instances.map((i) => i.params.accountId))
+          return { created: [], errors: [] }
+        },
+      },
+    })
+    sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('t1', 'tiktok', 'union-t1', 'ada'), ('y1', 'youtube', 'UC1', 'ada');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at) VALUES
+        ('ct', 'b1', 't1', 'tiktok', 'active', 'user.info.basic user.info.profile user.info.stats video.list', 'u1', 0),
+        ('cy', 'b1', 'y1', 'youtube', 'active', 'https://www.googleapis.com/auth/youtube.readonly', 'u1', 0);
+      INSERT INTO post (id, platform, social_account_id, platform_post_id, permalink, media_type, title, duration_ms, posted_at) VALUES
+        ('pt', 'tiktok', 't1', 'v1', 'https://www.tiktok.com/@ada/video/v1', 'video', 'On TikTok', 48000, 4000),
+        ('py', 'youtube', 'y1', 'yt1', 'https://www.youtube.com/watch?v=yt1', 'video', 'On YouTube', 48000, 5000);
+      INSERT INTO account_sync (id, social_account_id, trigger, status, started_at, finished_at) VALUES ('sy', 'y1', 'cron', 'complete', 1, 2);
+    `)
+    const { actor } = await issueGrant('u1')
+    const run = async (name: string, args: Record<string, unknown>) => {
+      const r = await executeMcpTool(actor, name, args)
+      if (r.kind !== 'result') throw new Error('unknown tool')
+      return r.result
+    }
+
+    expect(await run('list_convertible_posts', {})).toMatchObject({ ok: true, posts: [{ id: 'pt' }] })
+    expect(await run('list_convertible_posts', { accountId: 'y1' })).toMatchObject({ ok: true, posts: [] })
+    expect(await run('sync_posts', { accountId: 'y1' })).toMatchObject({ ok: false, error: 'not_found' })
+    expect(await run('sync_posts', {})).toMatchObject({ ok: true, accounts: [{ accountId: 't1' }] })
+    expect(synced).toEqual(['t1'])
+    expect(await run('list_post_syncs', { syncIds: ['sy'] })).toEqual({ ok: true, syncs: [] })
+    expect(await run('convert_post', { postId: 'py' })).toMatchObject({ ok: false, error: 'not_found' })
+
+    const web = { userId: 'u1' }
+    expect(await listConvertiblePosts(web, {})).toMatchObject({ posts: [{ id: 'py' }, { id: 'pt' }] })
+    expect(await listPostSyncs(web, { syncIds: ['sy'] })).toMatchObject({ syncs: [{ accountId: 'y1' }] })
+    expect(await syncPosts(web, { accountId: 'y1' })).toMatchObject({ ok: true, accounts: [{ accountId: 'y1', outcome: 'started' }] })
   })
 })
 
