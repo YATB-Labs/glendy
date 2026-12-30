@@ -7,17 +7,17 @@ access-control-allow-origin: *
 content-type: application/json
 ratelimit-limit: 120
 ratelimit-remaining: 119
-ratelimit-reset: 57
+ratelimit-reset: 22
 x-request-id: verify-1
 
 {
   "data": [
     {
-      "id": "ad790202-e7c1-4f3c-9efb-0bd5a7ef874b",
+      "id": "0d58ae69-d1bc-42ed-a077-6f43e81673b2",
       "name": "Olive Owner Studio",
       "role": "owner",
-      "createdAt": "2026-12-30T18:41:44.000Z",
-      "updatedAt": "2026-12-30T18:41:44.000Z"
+      "createdAt": "2026-12-30T19:28:19.000Z",
+      "updatedAt": "2026-12-30T19:28:19.000Z"
     }
   ],
   "nextCursor": null,
@@ -32,8 +32,8 @@ access-control-allow-origin: *
 content-type: application/json
 ratelimit-limit: 120
 ratelimit-remaining: 118
-ratelimit-reset: 57
-x-request-id: 59cf660a-43fc-455b-aede-be5d59cade72
+ratelimit-reset: 22
+x-request-id: 647fa0a8-5021-44a6-ae46-add42bd5b6e5
 
 {
   "data": [],
@@ -49,18 +49,18 @@ $ curl -i -X POST http://localhost:3198/api/v1/carousels -H 'Content-Type: appli
 HTTP/1.1 201 Created
 access-control-allow-origin: *
 content-type: application/json
-location: /api/v1/carousels/d2fb0b03-d826-86af-8501-6d2bce1d5507
+location: /api/v1/carousels/830c9ff1-b434-84f1-bab6-a39c80ef761d
 ratelimit-limit: 120
 ratelimit-remaining: 117
-ratelimit-reset: 57
-x-request-id: ea22cb44-3eaf-4d84-a824-700607dd5aa9
+ratelimit-reset: 22
+x-request-id: 51b4b574-573b-4313-be95-89cb14fa16f3
 
 {
-  "conversionId": "sc_d2fb0b03-d826-86af-8501-6d2bce1d5507",
+  "conversionId": "sc_830c9ff1-b434-84f1-bab6-a39c80ef761d",
   "carousel": {
-    "id": "d2fb0b03-d826-86af-8501-6d2bce1d5507",
-    "conversionId": "sc_d2fb0b03-d826-86af-8501-6d2bce1d5507",
-    "brandId": "ad790202-e7c1-4f3c-9efb-0bd5a7ef874b",
+    "id": "830c9ff1-b434-84f1-bab6-a39c80ef761d",
+    "conversionId": "sc_830c9ff1-b434-84f1-bab6-a39c80ef761d",
+    "brandId": "0d58ae69-d1bc-42ed-a077-6f43e81673b2",
     "status": "draft",
     "attempt": 1,
     "errorCode": null,
@@ -70,10 +70,10 @@ x-request-id: ea22cb44-3eaf-4d84-a824-700607dd5aa9
     "progress": null,
     "plannedDay": null,
     "videoProjectId": null,
-    "createdAt": "2026-12-30T18:42:03.000Z",
-    "updatedAt": "2026-12-30T18:42:03.000Z"
+    "createdAt": "2026-12-30T19:28:38.000Z",
+    "updatedAt": "2026-12-30T19:28:38.000Z"
   },
-  "url": "http://localhost:3198/carousels/sc_d2fb0b03-d826-86af-8501-6d2bce1d5507/d2fb0b03-d826-86af-8501-6d2bce1d5507"
+  "url": "http://localhost:3198/carousels/sc_830c9ff1-b434-84f1-bab6-a39c80ef761d/830c9ff1-b434-84f1-bab6-a39c80ef761d"
 }
 ```
 
@@ -83,18 +83,18 @@ HTTP/1.1 201 Created
 access-control-allow-origin: *
 content-type: application/json
 idempotency-replayed: true
-location: /api/v1/carousels/d2fb0b03-d826-86af-8501-6d2bce1d5507
+location: /api/v1/carousels/830c9ff1-b434-84f1-bab6-a39c80ef761d
 ratelimit-limit: 120
 ratelimit-remaining: 116
-ratelimit-reset: 57
-x-request-id: d5ee1c74-4018-4969-8f8d-d27b45752ba0
+ratelimit-reset: 22
+x-request-id: 95dcfc9f-b5c2-488b-98ff-eb62e6512c2e
 
 {
-  "conversionId": "sc_d2fb0b03-d826-86af-8501-6d2bce1d5507",
+  "conversionId": "sc_830c9ff1-b434-84f1-bab6-a39c80ef761d",
   "carousel": {
-    "id": "d2fb0b03-d826-86af-8501-6d2bce1d5507",
-    "conversionId": "sc_d2fb0b03-d826-86af-8501-6d2bce1d5507",
-    "brandId": "ad790202-e7c1-4f3c-9efb-0bd5a7ef874b",
+    "id": "830c9ff1-b434-84f1-bab6-a39c80ef761d",
+    "conversionId": "sc_830c9ff1-b434-84f1-bab6-a39c80ef761d",
+    "brandId": "0d58ae69-d1bc-42ed-a077-6f43e81673b2",
     "status": "draft",
     "attempt": 1,
     "errorCode": null,
@@ -104,10 +104,10 @@ x-request-id: d5ee1c74-4018-4969-8f8d-d27b45752ba0
     "progress": null,
     "plannedDay": null,
     "videoProjectId": null,
-    "createdAt": "2026-12-30T18:42:03.000Z",
-    "updatedAt": "2026-12-30T18:42:03.000Z"
+    "createdAt": "2026-12-30T19:28:38.000Z",
+    "updatedAt": "2026-12-30T19:28:38.000Z"
   },
-  "url": "http://localhost:3198/carousels/sc_d2fb0b03-d826-86af-8501-6d2bce1d5507/d2fb0b03-d826-86af-8501-6d2bce1d5507"
+  "url": "http://localhost:3198/carousels/sc_830c9ff1-b434-84f1-bab6-a39c80ef761d/830c9ff1-b434-84f1-bab6-a39c80ef761d"
 }
 ```
 
@@ -118,8 +118,8 @@ access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 115
-ratelimit-reset: 57
-x-request-id: f58c5e28-c256-4044-a601-c09b7376430d
+ratelimit-reset: 22
+x-request-id: 3923f46d-8421-4f1a-a9d3-58b165509916
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -128,19 +128,19 @@ x-request-id: f58c5e28-c256-4044-a601-c09b7376430d
   "detail": "This Idempotency-Key was sent with another request. Use a new key for each new request.",
   "instance": "/api/v1/carousels",
   "code": "idempotency_key_reused",
-  "requestId": "f58c5e28-c256-4044-a601-c09b7376430d"
+  "requestId": "3923f46d-8421-4f1a-a9d3-58b165509916"
 }
 ```
 
 ```
-$ curl -i -X GET http://localhost:3198/api/v1/carousels/d2fb0b03-d826-86af-8501-6d2bce1d5507 -H "Authorization: Bearer $KEY"
+$ curl -i -X GET http://localhost:3198/api/v1/carousels/830c9ff1-b434-84f1-bab6-a39c80ef761d -H "Authorization: Bearer $KEY"
 HTTP/1.1 200 OK
 access-control-allow-origin: *
 content-type: application/json
 ratelimit-limit: 120
 ratelimit-remaining: 114
-ratelimit-reset: 57
-x-request-id: a5aa5595-12a8-44c9-b670-188c01f6a6dd
+ratelimit-reset: 22
+x-request-id: 9f69ff28-61c8-4dcd-be89-3ef69161b395
 
 {
   "status": "draft",
@@ -148,7 +148,7 @@ x-request-id: a5aa5595-12a8-44c9-b670-188c01f6a6dd
   "videoId": null,
   "videoStatus": "ready",
   "videoErrorCode": null,
-  "url": "http://localhost:3198/carousels/sc_d2fb0b03-d826-86af-8501-6d2bce1d5507/d2fb0b03-d826-86af-8501-6d2bce1d5507",
+  "url": "http://localhost:3198/carousels/sc_830c9ff1-b434-84f1-bab6-a39c80ef761d/830c9ff1-b434-84f1-bab6-a39c80ef761d",
   "title": "Made over HTTP",
   "aspect": "4:5",
   "canvas": {
@@ -156,11 +156,11 @@ x-request-id: a5aa5595-12a8-44c9-b670-188c01f6a6dd
     "height": 1350
   },
   "slots": [
-    "sl_f5e346c1bdc0"
+    "sl_52182bd2e9cd"
   ],
   "slides": [
     {
-      "id": "sl_f5e346c1bdc0",
+      "id": "sl_52182bd2e9cd",
       "number": 1,
       "background": "#18181b",
       "pos": {
@@ -184,8 +184,8 @@ access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 113
-ratelimit-reset: 57
-x-request-id: 76de9327-cd2c-42e2-97b1-a0ea2404aa7a
+ratelimit-reset: 22
+x-request-id: 39f2d36d-5af4-450f-82f3-6ed154ff16f5
 
 {
   "errors": [
@@ -201,7 +201,7 @@ x-request-id: 76de9327-cd2c-42e2-97b1-a0ea2404aa7a
   "detail": "The request is malformed. See errors.",
   "instance": "/api/v1/carousels",
   "code": "invalid_request",
-  "requestId": "76de9327-cd2c-42e2-97b1-a0ea2404aa7a"
+  "requestId": "39f2d36d-5af4-450f-82f3-6ed154ff16f5"
 }
 ```
 
@@ -212,8 +212,8 @@ access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 112
-ratelimit-reset: 57
-x-request-id: 28035a70-920e-4eca-8daf-19bdc8723dc3
+ratelimit-reset: 22
+x-request-id: dd028779-c20a-483a-a971-898cb35a2a64
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -222,7 +222,7 @@ x-request-id: 28035a70-920e-4eca-8daf-19bdc8723dc3
   "detail": "Nothing with that id in this key's brand, or no such route.",
   "instance": "/api/v1/carousels/nope",
   "code": "not_found",
-  "requestId": "28035a70-920e-4eca-8daf-19bdc8723dc3"
+  "requestId": "dd028779-c20a-483a-a971-898cb35a2a64"
 }
 ```
 
@@ -232,7 +232,7 @@ HTTP/1.1 401 Unauthorized
 access-control-allow-origin: *
 content-type: application/problem+json
 www-authenticate: Bearer
-x-request-id: c1114c17-e41e-434f-a985-d8ffe4a47866
+x-request-id: 137351d5-231c-40ab-bc63-b3982b921d41
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -241,7 +241,7 @@ x-request-id: c1114c17-e41e-434f-a985-d8ffe4a47866
   "detail": "Send a valid API key as Authorization: Bearer <key>.",
   "instance": "/api/v1/brands",
   "code": "unauthorized",
-  "requestId": "c1114c17-e41e-434f-a985-d8ffe4a47866"
+  "requestId": "137351d5-231c-40ab-bc63-b3982b921d41"
 }
 ```
 
@@ -254,8 +254,8 @@ access-control-allow-origin: *
 content-type: application/json
 ratelimit-limit: 120
 ratelimit-remaining: 110
-ratelimit-reset: 57
-x-request-id: dede7536-431a-4104-acd0-e9528c149d95
+ratelimit-reset: 22
+x-request-id: 88f4101e-a9d4-4106-a1c9-3321575d875e
 
 {
   "data": [
@@ -277,19 +277,19 @@ x-request-id: dede7536-431a-4104-acd0-e9528c149d95
   ],
   "nextCursor": null,
   "hasMore": false,
-  "brandId": "ad790202-e7c1-4f3c-9efb-0bd5a7ef874b"
+  "brandId": "0d58ae69-d1bc-42ed-a077-6f43e81673b2"
 }
 ```
 
 ```
-$ curl -i -X GET 'http://localhost:3198/api/v1/post-targets?carouselId=d2fb0b03-d826-86af-8501-6d2bce1d5507' -H "Authorization: Bearer $KEY"
+$ curl -i -X GET 'http://localhost:3198/api/v1/post-targets?carouselId=830c9ff1-b434-84f1-bab6-a39c80ef761d' -H "Authorization: Bearer $KEY"
 HTTP/1.1 200 OK
 access-control-allow-origin: *
 content-type: application/json
 ratelimit-limit: 120
 ratelimit-remaining: 109
-ratelimit-reset: 57
-x-request-id: 9841bd78-7db1-48fb-b827-1150f3b2d77f
+ratelimit-reset: 22
+x-request-id: d9f2b0f9-8dab-4b5b-adec-afead8a5167d
 
 {
   "data": [
@@ -359,14 +359,14 @@ access-control-allow-origin: *
 content-type: application/json
 ratelimit-limit: 120
 ratelimit-remaining: 108
-ratelimit-reset: 57
-x-request-id: c9e12ff9-b32c-4040-a2d7-0a9740d3ce10
+ratelimit-reset: 22
+x-request-id: cb907fca-70d0-4746-bd6f-e22378ef8d17
 
 {
   "data": [
     {
       "id": "ppig",
-      "brandId": "ad790202-e7c1-4f3c-9efb-0bd5a7ef874b",
+      "brandId": "0d58ae69-d1bc-42ed-a077-6f43e81673b2",
       "source": "upload",
       "carouselExportId": null,
       "carouselId": null,
@@ -374,7 +374,7 @@ x-request-id: c9e12ff9-b32c-4040-a2d7-0a9740d3ce10
       "caption": "To Instagram",
       "scheduledAt": "2100-01-01T00:00:00.000Z",
       "createdAt": "1970-01-01T00:00:00.005Z",
-      "updatedAt": "2026-12-30T18:41:55.000Z",
+      "updatedAt": "2026-12-30T19:28:31.000Z",
       "status": "scheduled",
       "mediaCount": 0,
       "cover": {
@@ -408,8 +408,8 @@ access-control-allow-origin: *
 content-type: application/json
 ratelimit-limit: 120
 ratelimit-remaining: 107
-ratelimit-reset: 57
-x-request-id: 6b415ffc-73f5-46cd-b89e-457cb0b746ae
+ratelimit-reset: 22
+x-request-id: 408b34d9-6e47-4a81-9248-99a84de22e26
 
 {
   "data": [
@@ -436,8 +436,8 @@ access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 106
-ratelimit-reset: 57
-x-request-id: b9b64312-36da-4dfb-ae58-99b88cfc7209
+ratelimit-reset: 22
+x-request-id: 33a26720-6eea-4bed-b7b8-83133af26d32
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -446,19 +446,19 @@ x-request-id: b9b64312-36da-4dfb-ae58-99b88cfc7209
   "detail": "Nothing with that id in this key's brand, or no such route.",
   "instance": "/api/v1/posts/ppyt",
   "code": "not_found",
-  "requestId": "b9b64312-36da-4dfb-ae58-99b88cfc7209"
+  "requestId": "33a26720-6eea-4bed-b7b8-83133af26d32"
 }
 ```
 
 ```
-$ curl -i -X PATCH http://localhost:3198/api/v1/posts/ppyt -H 'Content-Type: application/json' -d '{"scheduledAt":"2026-12-31T18:42:03.683Z"}' -H "Authorization: Bearer $KEY"
+$ curl -i -X PATCH http://localhost:3198/api/v1/posts/ppyt -H 'Content-Type: application/json' -d '{"scheduledAt":"2026-12-31T19:28:38.559Z"}' -H "Authorization: Bearer $KEY"
 HTTP/1.1 404 Not Found
 access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 105
-ratelimit-reset: 57
-x-request-id: d0d8d4ee-f938-43f5-ac92-12371a27d775
+ratelimit-reset: 22
+x-request-id: efefa322-4bab-4474-b9d8-44a059fdb617
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -467,7 +467,7 @@ x-request-id: d0d8d4ee-f938-43f5-ac92-12371a27d775
   "detail": "Nothing with that id in this key's brand, or no such route.",
   "instance": "/api/v1/posts/ppyt",
   "code": "not_found",
-  "requestId": "d0d8d4ee-f938-43f5-ac92-12371a27d775"
+  "requestId": "efefa322-4bab-4474-b9d8-44a059fdb617"
 }
 ```
 
@@ -478,8 +478,8 @@ access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 104
-ratelimit-reset: 57
-x-request-id: 54297868-e9b6-43d1-beb0-0266b3b1feea
+ratelimit-reset: 22
+x-request-id: 78cc8f69-38e3-452a-9777-07c1cf871764
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -488,7 +488,7 @@ x-request-id: 54297868-e9b6-43d1-beb0-0266b3b1feea
   "detail": "Nothing with that id in this key's brand, or no such route.",
   "instance": "/api/v1/conversions",
   "code": "not_found",
-  "requestId": "54297868-e9b6-43d1-beb0-0266b3b1feea"
+  "requestId": "78cc8f69-38e3-452a-9777-07c1cf871764"
 }
 ```
 
@@ -501,15 +501,15 @@ access-control-allow-origin: *
 content-type: application/json
 ratelimit-limit: 120
 ratelimit-remaining: 119
-ratelimit-reset: 56
-x-request-id: 5363b4c9-acec-4177-9cf1-5a08ab8382a7
+ratelimit-reset: 21
+x-request-id: babae84d-7df7-45c2-b387-eced32dd637b
 
 {
   "data": [
     {
-      "id": "d2fb0b03-d826-86af-8501-6d2bce1d5507",
-      "conversionId": "sc_d2fb0b03-d826-86af-8501-6d2bce1d5507",
-      "brandId": "ad790202-e7c1-4f3c-9efb-0bd5a7ef874b",
+      "id": "830c9ff1-b434-84f1-bab6-a39c80ef761d",
+      "conversionId": "sc_830c9ff1-b434-84f1-bab6-a39c80ef761d",
+      "brandId": "0d58ae69-d1bc-42ed-a077-6f43e81673b2",
       "status": "draft",
       "attempt": 1,
       "errorCode": null,
@@ -518,13 +518,13 @@ x-request-id: 5363b4c9-acec-4177-9cf1-5a08ab8382a7
       "model": null,
       "plannedDay": null,
       "videoProjectId": null,
-      "createdAt": "2026-12-30T18:42:03.000Z",
-      "updatedAt": "2026-12-30T18:42:03.000Z",
+      "createdAt": "2026-12-30T19:28:38.000Z",
+      "updatedAt": "2026-12-30T19:28:38.000Z",
       "slideCount": 1,
       "cover": {
         "aspect": "4:5",
         "slide": {
-          "id": "sl_f5e346c1bdc0",
+          "id": "sl_52182bd2e9cd",
           "layers": []
         }
       }
@@ -542,8 +542,8 @@ access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 118
-ratelimit-reset: 56
-x-request-id: a7d32ed3-0033-4c0d-b65d-d2f17755f70a
+ratelimit-reset: 21
+x-request-id: fd26e13c-e5be-4aa2-9938-dcfc40035e2b
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -552,7 +552,7 @@ x-request-id: a7d32ed3-0033-4c0d-b65d-d2f17755f70a
   "detail": "Your role in this brand does not allow this.",
   "instance": "/api/v1/billing",
   "code": "forbidden",
-  "requestId": "a7d32ed3-0033-4c0d-b65d-d2f17755f70a"
+  "requestId": "fd26e13c-e5be-4aa2-9938-dcfc40035e2b"
 }
 ```
 
@@ -563,8 +563,8 @@ access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 117
-ratelimit-reset: 56
-x-request-id: e5e5b706-463a-4b1c-a57c-2359e000b1fd
+ratelimit-reset: 21
+x-request-id: 82712fa1-cae8-40bc-9644-edec9208a336
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -573,7 +573,7 @@ x-request-id: e5e5b706-463a-4b1c-a57c-2359e000b1fd
   "detail": "Your role in this brand does not allow this.",
   "instance": "/api/v1/billing/portal-sessions",
   "code": "forbidden",
-  "requestId": "e5e5b706-463a-4b1c-a57c-2359e000b1fd"
+  "requestId": "82712fa1-cae8-40bc-9644-edec9208a336"
 }
 ```
 
@@ -584,8 +584,8 @@ access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 116
-ratelimit-reset: 56
-x-request-id: 8f0752f2-6db3-43a0-823b-c96b36df4d0d
+ratelimit-reset: 21
+x-request-id: 45aa0d3b-ac59-4258-b138-ab7e2b1ac4d0
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -594,7 +594,7 @@ x-request-id: 8f0752f2-6db3-43a0-823b-c96b36df4d0d
   "detail": "Your role in this brand does not allow this.",
   "instance": "/api/v1/invites",
   "code": "forbidden",
-  "requestId": "8f0752f2-6db3-43a0-823b-c96b36df4d0d"
+  "requestId": "45aa0d3b-ac59-4258-b138-ab7e2b1ac4d0"
 }
 ```
 
@@ -607,11 +607,11 @@ access-control-allow-origin: *
 content-type: application/json
 ratelimit-limit: 120
 ratelimit-remaining: 103
-ratelimit-reset: 56
-x-request-id: 414d5da2-5ed9-4c44-893d-b2ff40b25a45
+ratelimit-reset: 21
+x-request-id: 5a11e047-ed9c-4c6f-8236-0f156851aff1
 
 {
-  "brandId": "ad790202-e7c1-4f3c-9efb-0bd5a7ef874b",
+  "brandId": "0d58ae69-d1bc-42ed-a077-6f43e81673b2",
   "brandName": "Olive Owner Studio",
   "plan": null,
   "freeCalls": {
@@ -620,8 +620,80 @@ x-request-id: 414d5da2-5ed9-4c44-893d-b2ff40b25a45
     "resetsAt": "2027-01-04T00:00:00.000Z"
   },
   "walletBalanceUsd": 0,
-  "billingUrl": "http://localhost:3198/billing?brand=ad790202-e7c1-4f3c-9efb-0bd5a7ef874b",
-  "upgradeUrl": "http://localhost:3198/billing/upgrade?brand=ad790202-e7c1-4f3c-9efb-0bd5a7ef874b"
+  "billingUrl": "http://localhost:3198/billing?brand=0d58ae69-d1bc-42ed-a077-6f43e81673b2",
+  "upgradeUrl": "http://localhost:3198/billing/upgrade?brand=0d58ae69-d1bc-42ed-a077-6f43e81673b2"
+}
+```
+
+## The same key, once its owner is an admin
+
+```
+$ curl -i -X GET http://localhost:3198/api/v1/billing -H "Authorization: Bearer $KEY"
+HTTP/1.1 200 OK
+access-control-allow-origin: *
+content-type: application/json
+ratelimit-limit: 120
+ratelimit-remaining: 115
+ratelimit-reset: 21
+x-request-id: 9679c386-e5c5-4a2f-b94b-3d4265205ce0
+
+{
+  "brandId": "0d58ae69-d1bc-42ed-a077-6f43e81673b2",
+  "brandName": "Olive Owner Studio",
+  "plan": null,
+  "freeCalls": {
+    "used": 1,
+    "limit": 100,
+    "resetsAt": "2027-01-04T00:00:00.000Z"
+  },
+  "walletBalanceUsd": 0,
+  "billingUrl": "http://localhost:3198/billing?brand=0d58ae69-d1bc-42ed-a077-6f43e81673b2",
+  "upgradeUrl": "http://localhost:3198/billing/upgrade?brand=0d58ae69-d1bc-42ed-a077-6f43e81673b2"
+}
+```
+
+```
+$ curl -i -X POST http://localhost:3198/api/v1/billing/portal-sessions -H "Authorization: Bearer $KEY"
+HTTP/1.1 422 Unprocessable Entity
+access-control-allow-origin: *
+content-type: application/problem+json
+ratelimit-limit: 120
+ratelimit-remaining: 114
+ratelimit-reset: 21
+x-request-id: 6593c8d3-7c03-4f82-bef7-1bedf07e1679
+
+{
+  "upgradeUrl": "http://localhost:3198/billing/upgrade?brand=0d58ae69-d1bc-42ed-a077-6f43e81673b2",
+  "type": "http://localhost:3198/docs/api#errors",
+  "title": "No plan",
+  "status": 422,
+  "detail": "This brand has no paid plan yet, so there is no portal. upgradeUrl starts one.",
+  "instance": "/api/v1/billing/portal-sessions",
+  "code": "no_plan",
+  "requestId": "6593c8d3-7c03-4f82-bef7-1bedf07e1679"
+}
+```
+
+## A feature that is on only for some accounts
+
+```
+$ curl -i -X GET http://localhost:3198/api/v1/videos -H "Authorization: Bearer $KEY"
+HTTP/1.1 403 Forbidden
+access-control-allow-origin: *
+content-type: application/problem+json
+ratelimit-limit: 120
+ratelimit-remaining: 102
+ratelimit-reset: 21
+x-request-id: 8e44c8b5-3754-46e0-acba-fea3f9e6bcba
+
+{
+  "type": "http://localhost:3198/docs/api#errors",
+  "title": "Feature not enabled",
+  "status": 403,
+  "detail": "This feature is on only for some accounts, and not for yours.",
+  "instance": "/api/v1/videos",
+  "code": "feature_not_enabled",
+  "requestId": "8e44c8b5-3754-46e0-acba-fea3f9e6bcba"
 }
 ```
 
@@ -634,8 +706,8 @@ access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 119
-ratelimit-reset: 56
-x-request-id: 5a97cee0-6781-4c66-bc14-f57af8bdf0ab
+ratelimit-reset: 20
+x-request-id: 7bb51033-9e1d-47e1-b036-72610c909abd
 
 {
   "requiredScope": "write",
@@ -645,7 +717,7 @@ x-request-id: 5a97cee0-6781-4c66-bc14-f57af8bdf0ab
   "detail": "This key lacks the write scope.",
   "instance": "/api/v1/carousels",
   "code": "insufficient_scope",
-  "requestId": "5a97cee0-6781-4c66-bc14-f57af8bdf0ab"
+  "requestId": "7bb51033-9e1d-47e1-b036-72610c909abd"
 }
 ```
 
@@ -658,9 +730,9 @@ access-control-allow-origin: *
 content-type: application/problem+json
 ratelimit-limit: 120
 ratelimit-remaining: 0
-ratelimit-reset: 55
-retry-after: 55
-x-request-id: 41488a80-c699-4c65-a79a-2f5f22320cec
+ratelimit-reset: 20
+retry-after: 20
+x-request-id: 7d38342c-3004-410b-b09c-04ffec88ce4f
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -669,7 +741,7 @@ x-request-id: 41488a80-c699-4c65-a79a-2f5f22320cec
   "detail": "Too many requests. Wait for Retry-After seconds.",
   "instance": "/api/v1/brands",
   "code": "rate_limited",
-  "requestId": "41488a80-c699-4c65-a79a-2f5f22320cec"
+  "requestId": "7d38342c-3004-410b-b09c-04ffec88ce4f"
 }
 ```
 
@@ -680,7 +752,7 @@ $ curl -i -X GET http://localhost:3198/api/v1/openapi.json
 HTTP/1.1 200 OK
 access-control-allow-origin: *
 content-type: application/json
-x-request-id: a14dda3d-a45a-492c-b695-fd70a752fd90
+x-request-id: 7e3f3db7-41e7-4565-8c91-172b1d03d80e
 
 {
   "openapi": "3.1.0",
@@ -732,6 +804,15 @@ x-request-id: a14dda3d-a45a-492c-b695-fd70a752fd90
     },
     {
       "name": "Posts"
+    },
+    {
+      "name": "Auto-replies"
+    },
+    {
+      "name": "Videos"
+    },
+    {
+      "name": "Video comments"
     }
   ],
   "paths": {
@@ -749,11 +830,7 @@ x-request-id: a14dda3d-a45a-492c-b695-fd70a752fd90
             "name": "limit",
             "in": "query",
             "required": false,
-            "description": "The most items to return.",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1
+            "description": "The most items to
 …
 ```
 
@@ -765,7 +842,7 @@ HTTP/1.1 401 Unauthorized
 access-control-allow-origin: *
 content-type: application/problem+json
 www-authenticate: Bearer
-x-request-id: 5c717e74-9308-49ab-b553-b3f59d5b64eb
+x-request-id: 9a2fa5dc-9394-4c69-ac9b-5295d67a34ac
 
 {
   "type": "http://localhost:3198/docs/api#errors",
@@ -774,6 +851,25 @@ x-request-id: 5c717e74-9308-49ab-b553-b3f59d5b64eb
   "detail": "Send a valid API key as Authorization: Bearer <key>.",
   "instance": "/api/v1/carousels",
   "code": "unauthorized",
-  "requestId": "5c717e74-9308-49ab-b553-b3f59d5b64eb"
+  "requestId": "9a2fa5dc-9394-4c69-ac9b-5295d67a34ac"
+}
+```
+
+```
+$ curl -i -X GET http://localhost:3198/api/v1/carousels -H "Authorization: Bearer $KEY"
+HTTP/1.1 401 Unauthorized
+access-control-allow-origin: *
+content-type: application/problem+json
+www-authenticate: Bearer
+x-request-id: 57371aa7-188f-4bc3-b1e9-410eb8ff466d
+
+{
+  "type": "http://localhost:3198/docs/api#errors",
+  "title": "Unauthorized",
+  "status": 401,
+  "detail": "Send a valid API key as Authorization: Bearer <key>.",
+  "instance": "/api/v1/carousels",
+  "code": "unauthorized",
+  "requestId": "57371aa7-188f-4bc3-b1e9-410eb8ff466d"
 }
 ```
