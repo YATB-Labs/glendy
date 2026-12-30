@@ -30,6 +30,7 @@ CREATE TABLE `api_key` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `api_key_key_hash_unique` ON `api_key` (`key_hash`);--> statement-breakpoint
 CREATE INDEX `api_key_user_idx` ON `api_key` (`user_id`,`created_at`);--> statement-breakpoint
+CREATE INDEX `api_key_brand_idx` ON `api_key` (`brand_id`,`user_id`);--> statement-breakpoint
 CREATE TABLE `api_key_event` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`key_id` text NOT NULL,

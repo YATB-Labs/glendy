@@ -7,7 +7,7 @@ import type { InputIssue } from '#/server/input-issues'
 import { log } from '#/server/log'
 import { byExportId } from '#/server/mcp/brand-of'
 import { extractBearerToken, limitAuth, MAX_MCP_BODY_BYTES, readBody } from '#/server/mcp/http'
-import { executeMcpTool, type McpToolDispatchResult } from '#/server/mcp/tools'
+import { executeMcpTool, TOOL_FLAGS, type McpToolDispatchResult } from '#/server/mcp/tools'
 import { captureServerException } from '#/server/posthog'
 import { attachment, streamObject } from '#/server/r2-response'
 import { claimIdempotencyKey, MAX_KEPT_BYTES, type Answer } from './idempotency'
@@ -146,16 +146,17 @@ async function run(context: Context, actor: ApiActor, route: ApiRoute, args: Rec
     else if (route.once === 'commentId') args.commentId = crypto.randomUUID()
   }
   const done = await executeMcpTool(actor, route.tool, args)
-  if (done.kind === 'unknown_tool') return refuse(context, { code: 'not_found' })
+  // Over MCP a tool behind a flag doesn't exist without it. The docs list its route, so here the answer says why it won't run.
+  if (done.kind === 'unknown_tool') return refuse(context, { code: TOOL_FLAGS.has(route.tool) ? 'feature_not_enabled' : 'not_found' })
   return done.isError ? refusal(context, route, done.result) : success(route, done, page)
 }
 
 const EXPORT_FILE = /^(?:https?:\/\/[^/]+)?\/api\/exports\//
 
-/** A result as the API shows it: no trace of the brand kit, which is going away, nor of links that only a cookie opens. The wallet's balance is for the keys that may read billing. */
+/** A result as the API shows it: no links that only a cookie opens. The wallet's balance is for the keys that may read billing. */
 function toPublic(route: ApiRoute, value: unknown): Record<string, unknown> {
   const json = JSON.stringify(value, (name, field: unknown) => {
-    if (name === 'brandKit' || name === 'avatarUrl' || (name === 'balanceUsd' && route.scope !== 'manage')) return undefined
+    if (name === 'avatarUrl' || (name === 'balanceUsd' && route.scope !== 'manage')) return undefined
     if ((name === 'url' || name === 'zipUrl') && typeof field === 'string' && EXPORT_FILE.test(field)) return new URL(field.replace(EXPORT_FILE, `${API_BASE}/exports/`), env.BETTER_AUTH_URL).href
     return field
   })

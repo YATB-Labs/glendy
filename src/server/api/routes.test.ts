@@ -57,13 +57,19 @@ describe('OpenAPI document', () => {
     Object.assign(env as object, { BETTER_AUTH_URL: 'http://localhost:3000', BILLING_ENABLED: String(billing) })
     return openApiDocument()
   }
-  type Operation = { operationId: string; parameters: { name?: string; in?: string; required?: boolean }[]; responses: Record<string, unknown> }
+  type Operation = { operationId: string; description?: string; 'x-limited-access'?: true; parameters: { name?: string; in?: string; required?: boolean }[]; responses: Record<string, unknown> }
   const operations = (doc: ReturnType<typeof make>) => Object.entries(doc.paths).flatMap(([path, methods]) => Object.values(methods).map((operation) => ({ path, ...(operation as Operation) })))
 
-  it('describes every route that everyone has, and no other', () => {
+  it('describes every route, and marks those behind a feature flag', () => {
     const listed = operations(make(true)).map(({ operationId }) => operationId)
-    const everyones = API_ROUTES.map((route) => route.tool).filter((name) => !TOOL_FLAGS.has(name))
-    expect(listed.sort()).toEqual([...everyones, 'download_export_image', 'download_export_zip'].sort())
+    expect(listed.sort()).toEqual([...API_ROUTES.map((route) => route.tool), 'download_export_image', 'download_export_zip'].sort())
+    const limited = operations(make(true)).filter((operation) => operation['x-limited-access'])
+    expect(limited.map(({ operationId }) => operationId).sort()).toEqual([...TOOL_FLAGS.keys()].filter((name) => !(name in NOT_IN_API)).sort())
+    expect(limited.filter(({ description }) => !description?.startsWith('Limited access'))).toEqual([])
+    // Once a deployment turns a feature on for everyone, its label goes.
+    Object.assign(env as object, { VIDEO_EDITING_ENABLED: 'true' })
+    expect(new Set(operations(make(true)).flatMap((operation) => (operation['x-limited-access'] ? [TOOL_FLAGS.get(operation.operationId)] : [])))).toEqual(new Set(['commentAutoReply']))
+    Object.assign(env as object, { VIDEO_EDITING_ENABLED: 'false' })
     expect(operations(make(false)).filter(({ operationId }) => BILLING_TOOL_NAMES.has(operationId))).toEqual([])
   })
 
@@ -90,10 +96,9 @@ describe('OpenAPI document', () => {
     expect(words).toContain('The style, by id (from GET /styles).')
   })
 
-  it('says nothing of YouTube, the brand kit, or an input the key decides', () => {
+  it('says nothing of YouTube, or an input the key decides', () => {
     const text = JSON.stringify(make(true))
     expect(text).not.toMatch(/youtube|creator_must_post/i)
-    expect(text).not.toMatch(/brand.?kit/i)
     expect(operations(make(true)).flatMap(({ parameters }) => parameters.filter((p) => p.in !== 'path').map((p) => p.name))).not.toContain('brandId')
   })
 })

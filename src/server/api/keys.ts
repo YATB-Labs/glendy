@@ -1,13 +1,15 @@
 // API keys for the public REST API (/api/v1): one person's access to one brand, limited to scopes. The secret is shown
 // once and only its hash is kept. The person's role in the brand still decides what the key may do, on every request.
-import { and, count, desc, eq, exists, isNull, lt, sql } from 'drizzle-orm'
+import { and, count, desc, eq, exists, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { API_KEY_PREFIX, API_RATE_LIMIT, API_RATE_WINDOW_S, API_SCOPES, MAX_API_KEYS, MAX_KEY_NAME, type ApiScope } from '#/lib/api-keys'
 import type { McpClientInfo } from '#/lib/agent-actor'
-import { requireBrand } from '#/server/brands'
+import { MANAGERS } from '#/lib/team'
+import { memberOf, requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { apiIdempotency, apiKey, apiKeyEvent, brand, user } from '#/server/db/schema'
+import { apiIdempotency, apiKey, apiKeyEvent, brand, profile, user } from '#/server/db/schema'
 import { randomSecret, sha256Hex } from '#/server/mcp/oauth'
+import { personName } from '#/server/team/members'
 
 /** An API key as an operation's actor. `onlyBrandId` holds it to the key's brand. */
 export type ApiActor = { userId: string; via: 'api'; runId: string; keyId: string; onlyBrandId: string; client: McpClientInfo }
@@ -17,7 +19,9 @@ type Actor = { userId: string }
 export const IDEMPOTENCY_TTL_MS = 86_400_000
 const AUDIT_TTL_MS = 90 * 86_400_000
 
-export type ApiKeyView = { keyId: string; name: string; prefix: string; brandId: string; brandName: string; scopes: ApiScope[]; createdAt: Date; lastUsedAt: Date | null }
+type ApiKey = { keyId: string; name: string; prefix: string; brandId: string; brandName: string; scopes: ApiScope[]; createdAt: Date; lastUsedAt: Date | null }
+/** `you`: whether the key is the reader's own. `madeBy` is the name of its owner. */
+export type ApiKeyView = ApiKey & { madeBy: string; you: boolean }
 
 const VIEW = {
   keyId: apiKey.id,
@@ -32,6 +36,10 @@ const VIEW = {
 
 const liveKeysOf = (userId: string) => and(eq(apiKey.userId, userId), isNull(apiKey.revokedAt))
 
+/** The live keys someone sees and may end: their own, and every key of a brand they own or are an admin of. */
+const keysUnder = (actor: Actor) =>
+  and(isNull(apiKey.revokedAt), or(eq(apiKey.userId, actor.userId), inArray(apiKey.brandId, db.select({ id: brand.id }).from(brand).where(memberOf(actor, MANAGERS)))))
+
 export const createApiKeyInput = z.object({
   brandId: z.string().min(1),
   name: z.string().trim().min(1).max(MAX_KEY_NAME),
@@ -45,7 +53,7 @@ export const createApiKeyInput = z.object({
 export async function createApiKey(
   actor: Actor,
   input: z.input<typeof createApiKeyInput>,
-): Promise<{ ok: true; key: ApiKeyView; secret: string } | { ok: false; error: 'not_found' | 'too_many_keys' }> {
+): Promise<{ ok: true; key: ApiKey; secret: string } | { ok: false; error: 'not_found' | 'too_many_keys' }> {
   const { brandId, name, scopes } = createApiKeyInput.parse(input)
   const team = await requireBrand(actor, brandId)
   if (!team) return { ok: false, error: 'not_found' }
@@ -60,21 +68,28 @@ export async function createApiKey(
   return { ok: true, secret, key: { keyId: row.id, name, prefix: row.prefix, brandId, brandName: team.name, scopes, createdAt: row.createdAt, lastUsedAt: null } }
 }
 
-/** The actor's own live keys, in every brand, newest first. */
+/** The actor's own live keys, in every brand, then their teammates' in the brands they manage. Newest first. */
 export async function listApiKeys(actor: Actor): Promise<{ ok: true; keys: ApiKeyView[] }> {
-  const keys = await db.select(VIEW).from(apiKey).innerJoin(brand, eq(brand.id, apiKey.brandId)).where(liveKeysOf(actor.userId)).orderBy(desc(apiKey.createdAt), desc(apiKey.id))
-  return { ok: true, keys }
+  const rows = await db
+    .select({ key: VIEW, userId: user.id, email: user.email, name: user.name, displayName: profile.displayName })
+    .from(apiKey)
+    .innerJoin(brand, eq(brand.id, apiKey.brandId))
+    .innerJoin(user, eq(user.id, apiKey.userId))
+    .leftJoin(profile, eq(profile.userId, user.id))
+    .where(keysUnder(actor))
+    .orderBy(desc(eq(apiKey.userId, actor.userId)), desc(apiKey.createdAt), desc(apiKey.id))
+  return { ok: true, keys: rows.map(({ key, ...owner }) => ({ ...key, madeBy: personName(owner), you: owner.userId === actor.userId })) }
 }
 
-/** The statements that end live keys and record it. For a caller's own transaction. */
-const revokeKeys = (where: ReturnType<typeof and>, now: Date) =>
+/** The statements that end live keys and record who did it. For a caller's own transaction. */
+const revokeKeys = (where: ReturnType<typeof and>, by: string, now: Date) =>
   [
     db.insert(apiKeyEvent).select(
       db
         .select({
           id: sql<number>`NULL`.as('id'),
           keyId: apiKey.id,
-          userId: apiKey.userId,
+          userId: sql<string>`${by}`.as('user_id'),
           brandId: apiKey.brandId,
           action: sql<string>`'key_revoked'`.as('action'),
           status: sql<number | null>`NULL`.as('status'),
@@ -89,15 +104,15 @@ const revokeKeys = (where: ReturnType<typeof and>, now: Date) =>
 
 export const revokeApiKeyInput = z.object({ keyId: z.string().min(1) })
 
-/** Ends one of the actor's keys at once. Safe to repeat. */
+/** Ends a key at once: one's own, or a teammate's in a brand the actor manages. Safe to repeat. */
 export async function revokeApiKey(actor: Actor, input: z.infer<typeof revokeApiKeyInput>, now = new Date()): Promise<{ ok: true }> {
   const { keyId } = revokeApiKeyInput.parse(input)
-  await db.batch([...revokeKeys(and(liveKeysOf(actor.userId), eq(apiKey.id, keyId)), now)])
+  await db.batch([...revokeKeys(and(keysUnder(actor), eq(apiKey.id, keyId)), actor.userId, now)])
   return { ok: true }
 }
 
 /** The statements that end every key of a user, as `endAgentAccess` does for their AI agents. */
-export const endApiKeys = (userId: string, now = new Date()) => revokeKeys(liveKeysOf(userId), now)
+export const endApiKeys = (userId: string, now = new Date()) => revokeKeys(liveKeysOf(userId), userId, now)
 
 export type RateLimit = { limit: number; remaining: number; /** Seconds until the window ends. */ reset: number; exceeded: boolean }
 

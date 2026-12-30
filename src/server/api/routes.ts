@@ -50,8 +50,6 @@ export const NOT_IN_API: Record<string, string> = {
   decline_invite: "About the person's account, not the key's brand.",
   request_video_review: "Gives the computer of an AI agent's user a key to the review page for 24 hours, which would outlive a revoked API key.",
   send_video_comment_replies: "Speaks to guests in the creator's name, after they said yes to the exact words in their AI chat. A request can't show that. They send the replies in the app.",
-  get_brand_kit: 'The brand kit is being removed from the product.',
-  update_brand_kit: 'The brand kit is being removed from the product.',
 }
 
 /**
@@ -85,7 +83,7 @@ const videos = tagged('Videos')
 const reviews = tagged('Video comments')
 
 export const API_ROUTES: readonly ApiRoute[] = [
-  brand('read', 'GET', '/brands', 'list_brands', 'List the brand of the key', { description: 'A key belongs to one brand, so the list has one item, with your role in it.', list: { items: 'brands', omit: ['active', 'colors', 'fonts'] } }),
+  brand('read', 'GET', '/brands', 'list_brands', 'List the brand of the key', { description: 'A key belongs to one brand, so the list has one item, with your role in it.', list: { items: 'brands', omit: ['active'] } }),
   brand('manage', 'PATCH', '/brands/{brandId}', 'rename_brand', 'Rename the brand', { description: 'For owners and admins.' }),
   brand('manage', 'GET', '/members', 'list_members', 'List members', { list: { items: 'members' } }),
   brand('manage', 'PATCH', '/members/{userId}', 'change_member_role', "Change a member's role", { description: 'For owners and admins. Only an owner can make or change an owner.' }),

@@ -3,13 +3,21 @@ import { env } from 'cloudflare:workers'
 import { API_RATE_LIMIT, API_RATE_WINDOW_S } from '#/lib/api-keys'
 import { siteConfig } from '#/lib/site'
 import { billingEnabled } from '#/server/billing/flags'
+import { flagOverride } from '#/server/feature-flags'
 import { BILLING_TOOL_NAMES, TOOL_FLAGS } from '#/server/mcp/tools'
 import { DEFAULT_PAGE, routeInput, type JsonSchema } from './input'
 import { statusOf } from './problem'
 import { API_BASE, API_DOWNLOADS, API_ROUTES, takesIdempotencyKey, type ApiRoute } from './routes'
 
-/** The routes to tell people about. One behind a feature flag, or off on this deployment, stays out until everyone has it. */
-export const publicRoutes = () => API_ROUTES.filter(({ tool }) => !TOOL_FLAGS.has(tool) && (billingEnabled() || !BILLING_TOOL_NAMES.has(tool)))
+/** The routes to tell people about: all but those of billing where it is off. */
+export const publicRoutes = () => API_ROUTES.filter(({ tool }) => billingEnabled() || !BILLING_TOOL_NAMES.has(tool))
+
+/** Behind a feature flag that this deployment doesn't turn on for everyone. */
+export const isLimited = ({ tool }: ApiRoute) => {
+  const flag = TOOL_FLAGS.get(tool)
+  return flag !== undefined && !flagOverride(flag)
+}
+const LIMITED = 'Limited access: on only for some accounts. Others get a 403 with the code `feature_not_enabled`.'
 
 const parameter = (where: 'path' | 'query', name: string, { description, ...schema }: JsonSchema, required: boolean) => ({
   name,
@@ -47,13 +55,15 @@ function operation(route: ApiRoute) {
       ]
     : []
   const once = takesIdempotencyKey(route) ? [{ $ref: '#/components/parameters/IdempotencyKey' }] : []
+  const description = [isLimited(route) && LIMITED, route.description].filter(Boolean).join(' ')
   const hasBody = input.inBody && Object.keys(input.fields).length > 0
   return {
     operationId: route.tool,
     tags: [route.tag],
     summary: route.summary,
-    ...(route.description && { description: route.description }),
+    ...(description && { description }),
     'x-required-scope': route.scope,
+    ...(isLimited(route) && { 'x-limited-access': true }),
     parameters: [...Object.entries(input.path).map(([name, schema]) => parameter('path', name, schema, true)), ...query, ...paging, ...once],
     ...(hasBody && {
       requestBody: {

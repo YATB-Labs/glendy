@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2f98dcd0-b4f3-4bd7-93a8-dcbef58e57f4",
+  "id": "36579926-a6ca-4c3b-aa90-12132569a9e0",
   "prevId": "97251d8c-6113-4d58-bc28-028291480249",
   "tables": {
     "account": {
@@ -1089,6 +1089,14 @@
           "columns": [
             "user_id",
             "created_at"
+          ],
+          "isUnique": false
+        },
+        "api_key_brand_idx": {
+          "name": "api_key_brand_idx",
+          "columns": [
+            "brand_id",
+            "user_id"
           ],
           "isUnique": false
         }

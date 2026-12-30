@@ -2309,11 +2309,12 @@ export const apiKey = sqliteTable(
   (t) => [
     foreignKey({ columns: [t.brandId, t.userId], foreignColumns: [brandMember.brandId, brandMember.userId] }).onDelete('cascade'),
     index('api_key_user_idx').on(t.userId, t.createdAt),
+    index('api_key_brand_idx').on(t.brandId, t.userId),
   ],
 )
 
 // The audit trail of API keys: made, revoked, and every request that could change something. `action` is `key_created`,
-// `key_revoked` or the operation called. It outlives the key, so `key_id` references nothing.
+// `key_revoked` or the operation called, and `user_id` is who did it: an admin can revoke a teammate's key. It outlives the key, so `key_id` references nothing.
 export const apiKeyEvent = sqliteTable(
   'api_key_event',
   {

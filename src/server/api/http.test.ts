@@ -110,14 +110,30 @@ describe('authentication', () => {
     expect((await listApiKeys({ userId: 'u3' })).keys).toEqual([])
   })
 
-  it('stops a revoked key at once, and only its owner can revoke it', async () => {
+  it('stops a revoked key at once, and a member can revoke only their own', async () => {
     const { secret, id } = await keyFor('u1', 'b1')
     await revokeApiKey({ userId: 'u3' }, { keyId: id })
+    await revokeApiKey({ userId: 'u2' }, { keyId: id })
     expect((await call(secret, 'GET', '/brands')).status).toBe(200)
     await revokeApiKey({ userId: 'u1' }, { keyId: id })
     await revokeApiKey({ userId: 'u1' }, { keyId: id })
     expect((await call(secret, 'GET', '/brands')).status).toBe(401)
     expect(rows('SELECT action FROM api_key_event')).toEqual([{ action: 'key_created' }, { action: 'key_revoked' }])
+  })
+
+  it.each(['owner', 'admin'])("shows an %s the keys of the brand's members, to revoke too", async (role) => {
+    sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', '${role}')`)
+    const mine = await keyFor('u2', 'b1', ['read'])
+    const theirs = await keyFor('u3', 'b1', ['read'])
+    // u1's other brand is none of u2's business.
+    const elsewhere = await keyFor('u1', 'b3', ['read'])
+    const { keys } = await listApiKeys({ userId: 'u2' })
+    expect(keys.map(({ keyId, madeBy, you }) => ({ keyId, madeBy, you }))).toEqual([{ keyId: mine.id, madeBy: 'Ben', you: true }, { keyId: theirs.id, madeBy: 'Cy', you: false }])
+    expect((await listApiKeys({ userId: 'u3' })).keys.map(({ keyId }) => keyId)).toEqual([theirs.id])
+    for (const { id } of [theirs, elsewhere]) await revokeApiKey({ userId: 'u2' }, { keyId: id })
+    expect((await call(theirs.secret, 'GET', '/brands')).status).toBe(401)
+    expect((await call(elsewhere.secret, 'GET', '/brands')).status).toBe(200)
+    expect(rows(`SELECT key_id, user_id FROM api_key_event WHERE action = 'key_revoked'`)).toEqual([{ key_id: theirs.id, user_id: 'u2' }])
   })
 
   it('ends with the membership, the verified email and a password reset', async () => {
@@ -179,8 +195,8 @@ describe('what a request gets wrong', () => {
     ['GET', '/carousels?limit=101', {}, 400, 'invalid_request'],
     ['GET', '/carousels?brandId=b3', {}, 400, 'invalid_request'],
     ['GET', '/post-targets', {}, 422, 'invalid_input'],
-    ['GET', '/videos', {}, 404, 'not_found'],
-    ['GET', '/auto-replies', {}, 404, 'not_found'],
+    ['GET', '/videos', {}, 403, 'feature_not_enabled'],
+    ['GET', '/auto-replies', {}, 403, 'feature_not_enabled'],
   ] as [string, string, Options, number, string][])('%s %s %j', async (method, path, options, status, code) => {
     const { secret } = await keyFor('u1', 'b1')
     const refused = await call(secret, method, path, options)
@@ -219,7 +235,12 @@ describe('what a key may do', () => {
     ] as const) {
       expect(await call(secret, method, path, { body }), `${method} ${path}`).toMatchObject({ status: 403, json: { code: 'forbidden' } })
     }
-    expect((await call((await keyFor('u1', 'b1')).secret, 'GET', '/billing')).status).toBe(200)
+    sqlite.exec(`UPDATE brand_member SET role = 'admin' WHERE user_id = 'u3'`)
+    for (const key of [secret, (await keyFor('u1', 'b1')).secret]) {
+      expect((await call(key, 'GET', '/billing')).status).toBe(200)
+      // Past the role: there is only no plan yet to open a portal for.
+      expect((await call(key, 'POST', '/billing/portal-sessions', { body: {} })).json.code).toBe('no_plan')
+    }
   })
 
   it.each(['false', 'true'])("never reaches its owner's other brand, billing %s", async (billing) => {
@@ -616,13 +637,12 @@ describe('the audit trail', () => {
 })
 
 describe('results', () => {
-  it('shows a carousel without the brand kit, and an export with links the key opens', async () => {
+  it('shows a carousel, and an export with links the key opens', async () => {
     const { secret } = await keyFor('u1', 'b1')
     const carousel = await newCarousel(secret)
     const read = await call(secret, 'GET', `/carousels/${carousel}`)
     expect(read.json).toMatchObject({ status: 'draft', slides: expect.any(Array) })
     expect(read.json.ok).toBeUndefined()
-    expect(read.text).not.toContain('brandKit')
     sqlite.exec(`
       INSERT INTO carousel_export (id, carousel_id, revision, aspect, status, zip_r2_key) VALUES ('x1', '${carousel}', 1, '4:5', 'ready', 'z');
       INSERT INTO carousel_export_image (export_id, ordinal, r2_key, width, height) VALUES ('x1', 0, 'k', 1, 1);`)
