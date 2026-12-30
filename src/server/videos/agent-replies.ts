@@ -79,10 +79,17 @@ export async function sendVideoReplies(actor: VideoActor, { videoId, replies, re
   if (waiting.length > 0) {
     const now = Date.now()
     const approved = sql`json_each(${JSON.stringify(waiting)})`
-    const theirs = sql`${videoComment.id} IN (SELECT value ->> 'commentId' FROM ${approved})`
-    // One statement checks them again and sends all or none, because a guest may write, or a teammate send or delete one, in
-    // this very moment. Dated now, so that each stands last in its thread and the wait before the email starts here.
-    const [sent] = await db.batch([
+    // Checked again in the writes, which are one transaction, and all or none: a guest may write, or a teammate send or
+    // discard one, in this very moment.
+    const ready = sql`${waiting.length} = (SELECT count(*) FROM ${approved} JOIN video_comment w ON w.id = value ->> 'commentId' WHERE w.unsent AND value ->> 'lastCommentId' = ${newestIn(sql`w.parent_id`)})`
+    const [, , sent] = await db.batch([
+      touch(videoId),
+      // Before the replies go, while they still pass that check.
+      db
+        .update(videoComment)
+        .set({ resolvedAt: sql`coalesce(${videoComment.resolvedAt}, ${now})` })
+        .where(and(sql`${resolve ? 1 : 0}`, sql`${videoComment.id} IN (SELECT r.parent_id FROM ${approved} JOIN video_comment r ON r.id = value ->> 'commentId')`, ready)),
+      // Dated now, so that each stands last in its thread and the wait before the email starts here.
       db
         .update(videoComment)
         .set({
@@ -92,23 +99,8 @@ export async function sendVideoReplies(actor: VideoActor, { videoId, replies, re
           unsent: false,
           authorUserId: actor.userId,
         })
-        .where(
-          and(
-            theirs,
-            sql`${waiting.length} = (SELECT count(*) FROM ${approved} JOIN video_comment w ON w.id = value ->> 'commentId' WHERE w.unsent AND value ->> 'lastCommentId' = ${newestIn(sql`w.parent_id`)})`,
-          ),
-        )
+        .where(and(sql`${videoComment.id} IN (SELECT value ->> 'commentId' FROM ${approved})`, ready))
         .returning({ id: videoComment.id }),
-      // Those just sent, and so none when they weren't.
-      ...(resolve
-        ? [
-            db
-              .update(videoComment)
-              .set({ resolvedAt: sql`coalesce(${videoComment.resolvedAt}, ${now})` })
-              .where(sql`${videoComment.id} IN (SELECT s.parent_id FROM ${approved} JOIN video_comment s ON s.id = value ->> 'commentId' WHERE NOT s.unsent AND s.created_at = ${now} + key)`),
-          ]
-        : []),
-      touch(videoId),
     ])
     if (sent.length === 0) return { ok: false, error: 'thread_changed', commentIds: waiting.map((reply) => reply.commentId) } as const
   }
