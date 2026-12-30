@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { ContactEmail, LegalPage, Section } from '#/components/legal'
 import { siteConfig } from '#/lib/site'
 import { BRANDED_CONTENT_POLICY_URL, MUSIC_USAGE_URL } from '#/lib/tiktok-publish'
+import { YOUTUBE_GUIDELINES_URL } from '#/lib/youtube-publish'
 
 export const Route = createFileRoute('/terms')({
   head: () => ({ meta: [{ title: `Terms of Service | ${siteConfig.name}` }], links: [{ rel: 'canonical', href: `${siteConfig.url}/terms` }] }),
@@ -12,7 +13,7 @@ const { name, appName, company, host } = siteConfig
 
 function TermsOfService() {
   return (
-    <LegalPage title="Terms of Service" updated="December 28, 2026">
+    <LegalPage title="Terms of Service" updated="December 30, 2026">
       <Section id="acceptance" title="Agreement to these terms">
         <p>
           These Terms of Service ("Terms") are an agreement between you and {company}, the company that runs {appName}{' '}
@@ -48,8 +49,8 @@ function TermsOfService() {
           {name} to reply to comments and send messages on that account's behalf, as your rules describe.
         </p>
         <p>
-          {name} publishes only when you press Post, at a time you schedule, or when an AI agent you connected posts or
-          schedules for you, and only the media, caption and settings chosen for that post, to the account chosen for
+          {name} publishes only when you press Post, at a time you schedule, or, except on YouTube, when an AI agent you
+          connected posts or schedules for you, and only the media, caption and settings chosen for that post, to the account chosen for
           it. With auto replies on, it also posts the replies and sends the messages in your rules, when a comment
           matches one, and posts, replaces or deletes a reply when you, or that agent, ask it to. It never posts or
           messages on its own otherwise. You are responsible for your posts, replies and messages, including
@@ -103,7 +104,9 @@ function TermsOfService() {
           </li>
           <li>
             the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. By connecting a YouTube channel to{' '}
-            {name}, which uses YouTube API Services, you agree to be bound by them.
+            {name}, which uses YouTube API Services, you agree to be bound by them. When you post to YouTube, you confirm
+            that your video follows them and YouTube's{' '}
+            <a href={YOUTUBE_GUIDELINES_URL}>Community Guidelines</a>.
           </li>
         </ul>
         <p>

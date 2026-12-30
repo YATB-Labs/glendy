@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { migratedDrizzle } from '#/server/db/test-db'
+import type { Actor } from '#/server/social/connect'
 import { PlatformError } from '#/server/social/types'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
@@ -99,8 +100,33 @@ vi.mock('#/server/social/tiktok', async (importOriginal) => ({
   tiktokPublishStatus: async () => tt.statuses.shift() ?? { status: 'PUBLISH_COMPLETE', failReason: null, postId: '7300000000000000001' },
 }))
 
+/** What YouTube was asked, the errors its calls throw, by call, and the statuses it answers before `processed`. */
+const yt = vi.hoisted(() => ({ calls: [] as string[], errors: {} as Partial<Record<'session' | 'part' | 'last' | 'thumbnail', Error>>, lost: 0, statuses: [] as ({ uploadStatus: string; rejectionReason?: string } | null)[] }))
+vi.mock('#/server/social/youtube', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#/server/social/youtube')>()),
+  youtubeStartUpload: async (_token: string, video: object, file: { sizeBytes: number }) => {
+    if (yt.errors.session) throw yt.errors.session
+    yt.calls.push(`session ${JSON.stringify(video)} ${file.sizeBytes}`)
+    return 'https://upload.test/1'
+  },
+  youtubeUploadUntil: async (_token: string, _session: string, file: { sizeBytes: number }, end: number) => {
+    const last = end === file.sizeBytes
+    if (last && yt.lost-- > 0) throw new PlatformError('transient')
+    const error = yt.errors[last ? 'last' : 'part']
+    if (error) throw error
+    yt.calls.push(`until ${end}`)
+    return last ? 'short-1' : null
+  },
+  youtubeVideoStatus: async () => (yt.statuses.length ? yt.statuses.shift() : { uploadStatus: 'processed' }),
+  youtubeSetThumbnail: async (_token: string, videoId: string, jpeg: ArrayBuffer) => {
+    if (yt.errors.thumbnail) throw yt.errors.thumbnail
+    yt.calls.push(`thumbnail ${videoId} ${jpeg.byteLength} bytes`)
+  },
+}))
+
 const { listPublishJobs, listPublishTargets } = await import('./jobs')
-const { createPost, createPostInput } = await import('./posts')
+const { createPost, createPostInput, retryPostAccount } = await import('./posts')
+const { postScheduledNow, reschedulePost } = await import('./schedule')
 const { PublishFailure } = await import('./platforms')
 const { PUBLISHERS } = await import('./publishers')
 const { tiktokPublisher } = await import('./tiktok')
@@ -122,7 +148,7 @@ Object.assign(env, {
 })
 
 /** A post to one account, as the publish page makes it, and that account's outcome. */
-async function postOne(actor: { userId: string }, { jobId, brandId, accountId, mediaIds, caption, settings }: ReturnType<typeof request>) {
+async function postOne(actor: Actor, { jobId, brandId, accountId, mediaIds, caption, settings }: ReturnType<typeof request>) {
   const result = await createPost(actor, { postId: jobId, brandId, mediaIds, caption, targets: [{ accountId, jobId, settings }] })
   if (!result.ok) return result
   const { accountId: _, ...outcome } = result.results[0]
@@ -142,12 +168,18 @@ const request = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-/** Runs the Workflow inline: each step runs once, sleeps return at once, retries are not simulated. A `failing` step throws as one out of retries. */
-async function runWorkflow(id = jobId, failing?: string) {
+/** Runs the Workflow inline: sleeps return at once, and a step that throws runs again up to `attempts` times. A `failing` step throws as one out of retries. */
+async function runWorkflow(id = jobId, failing?: string, attempts = 1) {
   const step = {
     do: async (name: string, ...args: unknown[]) => {
       if (name === failing) throw new Error('step out of retries')
-      return (args.at(-1) as () => Promise<unknown>)()
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await (args.at(-1) as (context: { attempt: number }) => Promise<unknown>)({ attempt })
+        } catch (error) {
+          if (attempt >= attempts) throw error
+        }
+      }
     },
     sleep: async () => {},
   }
@@ -167,6 +199,10 @@ beforeEach(() => {
   tt.privacyLevels = ['PUBLIC_TO_EVERYONE', 'SELF_ONLY']
   tt.statuses.length = 0
   tt.initError = null
+  yt.calls.length = 0
+  yt.errors = {}
+  yt.lost = 0
+  yt.statuses.length = 0
   harness.current = migratedDrizzle()
   harness.current.sqlite.exec(`
     INSERT INTO user (id, name, email) VALUES ('u1', 'Dana', 'd@x.co'), ('u2', 'Eve', 'e@x.co');
@@ -236,17 +272,6 @@ describe('createPost to one account', () => {
     const { actor = dana, ...rest } = over as { actor?: typeof dana }
     expect(await postOne(actor, request(rest))).toEqual({ ok: false, error })
     expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
-  })
-
-  it("never offers a YouTube channel, which glendy can't publish to yet, and refuses one", async () => {
-    harness.current.sqlite.exec(`
-      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('yt', 'youtube', 'UC1', 'dana');
-      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
-        VALUES ('cy', 'b1', 'yt', 'youtube', 'active', '', 'u1', 0);
-    `)
-    const listed = await listPublishTargets(dana, { brandId: 'b1' })
-    expect(listed.ok && listed.targets.map((t) => t.accountId)).toEqual(['a1'])
-    expect(await postOne(dana, request({ accountId: 'yt' }))).toEqual({ ok: false, error: 'not_found' })
   })
 
   it('refuses an account connected without the publish scope, and lists it as blocked', async () => {
@@ -380,7 +405,7 @@ describe('PublishWorkflow', () => {
     })
 
     it('says mcp when an agent posted', async () => {
-      const agent = { userId: 'u1', via: 'mcp' }
+      const agent = { userId: 'u1', via: 'mcp' } as const
       await postOne(agent, request())
       await runWorkflow()
       expect(captured.mock.calls).toEqual([finished('published', 'mcp')])
@@ -747,5 +772,111 @@ describe('TikTok Direct Post', () => {
     expect(await runWorkflow()).toEqual({ status: 'failed' })
     expect(job()).toMatchObject({ status: 'failed', error_code: 'privacy_not_allowed' })
     expect(tt.calls).toEqual([])
+  })
+})
+
+describe('YouTube Shorts', () => {
+  const PART = 8 * 1024 ** 2
+  const settings = { title: ' My Short ', privacyStatus: 'public', madeForKids: false }
+  const saved = { title: 'My Short', privacyStatus: 'public', madeForKids: false }
+  const short = (over: Record<string, unknown> = {}) => request({ accountId: 'yt1', mediaIds: ['tall'], settings, ...over })
+  const job = () => rows(`SELECT status, remote_id, platform_post_id, permalink, error_code, platform_error FROM publish_job`)[0]
+  const agent = { userId: 'u1', via: 'mcp' } as const
+
+  beforeEach(() => {
+    harness.current.sqlite.exec(`
+      INSERT INTO social_account (id, platform, platform_account_id, handle) VALUES ('yt1', 'youtube', 'UC1', 'dana');
+      INSERT INTO social_connection (id, brand_id, social_account_id, platform, status, scopes, connected_by_user_id, status_changed_at)
+        VALUES ('c-yt', 'b1', 'yt1', 'youtube', 'active', 'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.upload', 'u1', 0);
+      INSERT INTO media (id, brand_id, uploaded_by_user_id, kind, status, file_name, content_type, size_bytes, duration_ms, width, height)
+        VALUES ('tall', 'b1', 'u1', 'video', 'ready', 't.mp4', 'video/mp4', ${PART * 2 + 5}, 30000, 1080, 1920),
+               ('wide-video', 'b1', 'u1', 'video', 'ready', 'w.mp4', 'video/mp4', 10, 30000, 1920, 1080);
+    `)
+  })
+
+  it('uploads the file in parts, waits for YouTube to process it, and links the Short', async () => {
+    yt.statuses.push(null, { uploadStatus: 'uploaded' })
+    await postOne(dana, short())
+    expect(await runWorkflow()).toEqual({ status: 'published' })
+    expect(yt.calls).toEqual([`session ${JSON.stringify({ ...saved, description: 'Hello' })} ${PART * 2 + 5}`, `until ${PART}`, `until ${PART * 2}`, `until ${PART * 2 + 5}`])
+    expect(job()).toEqual({ status: 'published', remote_id: 'short-1', platform_post_id: 'short-1', permalink: 'https://www.youtube.com/shorts/short-1', error_code: null, platform_error: null })
+  })
+
+  it('sets the cover as its thumbnail, and stays published when YouTube refuses one', async () => {
+    const withCover = short({ settings: { ...settings, cover: { kind: 'image', mediaId: 'm2' } } })
+    await postOne(dana, withCover)
+    expect(await runWorkflow()).toEqual({ status: 'published' })
+    expect(yt.calls.at(-1)).toBe('thumbnail short-1 3 bytes')
+
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    yt.errors.thumbnail = new PlatformError('bad_response', { code: 'forbidden' })
+    const second = '00000000-0000-4000-8000-000000000002'
+    await postOne(dana, { ...withCover, jobId: second })
+    expect(await runWorkflow(second)).toEqual({ status: 'published' })
+  })
+
+  it.each([
+    ['Google refuses the video', { session: new PlatformError('rate_limited', { code: 'quotaExceeded' }) }, 'failed', 'rate_limited'],
+    ['a part before the last gets no answer', { part: new PlatformError('transient') }, 'failed', 'platform_unavailable'],
+    ['Google refuses the last part', { last: new PlatformError('bad_response', { code: 'invalidTitle' }) }, 'failed', 'platform_rejected'],
+    ['the last part gets no answer', { last: new PlatformError('transient') }, 'unconfirmed', 'platform_unavailable'],
+    ['Google no longer knows the upload at the last part', { last: new PlatformError('bad_response', { httpStatus: 404 }) }, 'unconfirmed', 'platform_rejected'],
+  ])('when %s, ends %s', async (_, errors, status, code) => {
+    yt.errors = errors
+    await postOne(dana, short())
+    expect(await runWorkflow()).toEqual({ status })
+    expect(job()).toMatchObject({ status, error_code: code })
+  })
+
+  it('stays unconfirmed when a retry of the last part is refused, so Try again cannot post a second Short', async () => {
+    yt.lost = 1
+    yt.errors.last = new PlatformError('rate_limited', { code: 'rateLimitExceeded' })
+    await postOne(dana, short())
+    expect(await runWorkflow(jobId, undefined, 2)).toEqual({ status: 'unconfirmed' })
+    expect(await retryPostAccount(dana, { postId: jobId, accountId: 'yt1', jobId: '00000000-0000-4000-8000-000000000003' })).toEqual({ ok: false, error: 'not_failed' })
+  })
+
+  it('publishes when a retry finds the last part had arrived', async () => {
+    yt.lost = 1
+    await postOne(dana, short())
+    expect(await runWorkflow(jobId, undefined, 2)).toEqual({ status: 'published' })
+  })
+
+  it("fails with YouTube's reason when it rejects the video", async () => {
+    yt.statuses.push({ uploadStatus: 'rejected', rejectionReason: 'duplicate' })
+    await postOne(dana, short())
+    expect(await runWorkflow()).toEqual({ status: 'failed' })
+    expect(job()).toMatchObject({ error_code: 'platform_rejected', platform_error: 'duplicate' })
+  })
+
+  it.each([
+    ['a landscape video', { mediaIds: ['wide-video'] }, 'not_vertical'],
+    ['a photo', { mediaIds: ['s1'] }, 'unsupported_media'],
+    ['angle brackets in the caption', { caption: 'I <3 this' }, 'angle_brackets'],
+    ['no title', { settings: { ...settings, title: ' ' } }, 'invalid_settings'],
+    ['angle brackets in the title', { settings: { ...settings, title: 'a > b' } }, 'invalid_settings'],
+    ["no answer to made for kids", { settings: { title: 'x', privacyStatus: 'public' } }, 'invalid_settings'],
+    ["another brand's image as the cover", { settings: { ...settings, cover: { kind: 'image', mediaId: 'm7' } } }, 'invalid_settings'],
+  ])('refuses %s, and saves nothing', async (_, over, error) => {
+    expect(await postOne(dana, short(over))).toEqual({ ok: false, error })
+    expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
+  })
+
+  it("lets only the creator post, retry or move a Short, never an agent", async () => {
+    const blocked = async (actor: Actor) => {
+      const listed = await listPublishTargets(actor, { brandId: 'b1' })
+      return listed.ok && listed.targets.map((t) => [t.accountId, t.blocked])
+    }
+    expect([await blocked(dana), await blocked(agent)]).toEqual([[['a1', null], ['yt1', null]], [['a1', null], ['yt1', 'creator_must_post']]])
+    expect(await postOne(agent, short())).toEqual({ ok: false, error: 'creator_must_post' })
+    expect(rows(`SELECT count(*) AS n FROM publish_job`)).toEqual([{ n: 0 }])
+
+    const [soon, later] = [new Date(Date.now() + 3_600_000), new Date(Date.now() + 7_200_000)]
+    await createPost(dana, { postId: jobId, brandId: 'b1', mediaIds: ['tall'], caption: '', scheduledAt: soon, targets: [{ accountId: 'yt1', jobId, settings }] })
+    expect(await reschedulePost(agent, { postId: jobId, scheduledAt: later })).toEqual({ ok: false, error: 'creator_must_post' })
+    expect(await postScheduledNow(agent, { postId: jobId })).toEqual({ ok: false, error: 'creator_must_post' })
+    expect(await reschedulePost(dana, { postId: jobId, scheduledAt: later })).toMatchObject({ ok: true })
+    harness.current.sqlite.exec(`UPDATE publish_job SET status = 'failed'`)
+    expect(await retryPostAccount(agent, { postId: jobId, accountId: 'yt1', jobId: '00000000-0000-4000-8000-000000000003' })).toEqual({ ok: false, error: 'creator_must_post' })
   })
 })

@@ -11,7 +11,7 @@ const { name, appName, company, host } = siteConfig
 
 function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 29, 2026">
+    <LegalPage title="Privacy Policy" updated="December 30, 2026">
       <Section id="introduction" title="Introduction">
         <p>
           In this Privacy Policy, "we", "us" and "our" refer to {company}, the company that runs {appName} ("{name}"),
@@ -118,9 +118,11 @@ function PrivacyPolicy() {
           <li>From YouTube Analytics: how many times each of those videos was shared.</li>
         </ul>
         <p>
-          {name} uses this only to show you your own videos and how they perform, and to let{' '}
-          <a href="#ai-agents">an AI agent you connect</a> list them. It can't post to, change or delete anything on your
-          channel.
+          {name} uses this to show you your own videos and how they perform, and to let{' '}
+          <a href="#ai-agents">an AI agent you connect</a> list them. If you allow posting, {name} also uploads the videos
+          you submit to your channel, with the title, description, visibility, made-for-kids answer and cover you chose.
+          Only you and the members of your brand can post to YouTube, in {name} itself: an AI agent can't. {name} never
+          changes or deletes the videos already on your channel.
         </p>
         <p>
           {name} sends messages only by your auto-reply rules, and only to people who commented on your posts. It does
@@ -160,8 +162,8 @@ function PrivacyPolicy() {
           <li>To show you analytics about your own accounts and posts.</li>
           <li>
             To publish the posts you submit. {name} sends a post to a platform only when you press Post, at the time you
-            scheduled, or when an AI agent you connected posts or schedules it for you, and only to the account chosen
-            for that post.
+            scheduled, or, except on YouTube, when an AI agent you connected posts or schedules it for you, and only to
+            the account chosen for that post.
           </li>
           <li>
             To send the replies and private messages your auto-reply rules describe, when a comment on your Instagram
@@ -199,7 +201,8 @@ function PrivacyPolicy() {
           </li>
           <li>
             <strong>Google</strong>, only if you choose to sign in with Google or connect a YouTube channel. {name} reads your
-            channel through its official APIs with your access token, and sends it nothing about you. See{' '}
+            channel through its official APIs with your access token, and sends it the media, description and settings of
+            each post you submit to YouTube. See{' '}
             <a href="https://policies.google.com/privacy">Google's privacy policy</a>.
           </li>
           <li>
