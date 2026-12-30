@@ -27,6 +27,7 @@ sign-ups are open. start free at ${url}/signup.
 
 - [home](${url}/): what ${name} does, and its pricing
 - [changelog](${url}/changelog): every release, newest first
+- [api docs](${url}/docs/api): the REST API, with an [openapi 3.1 spec](${url}/api/v1/openapi.json)
 - [privacy policy](${url}/privacy)
 - [terms of service](${url}/terms)
 
