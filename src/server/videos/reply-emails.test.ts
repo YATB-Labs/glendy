@@ -198,12 +198,26 @@ describe('the email about a reply', () => {
     expect(emails[0].text).toContain('Answer 9.\n\nAnd 110 more.')
   })
 
-  it('goes to 50 guests a run, and to the others with the next', async () => {
-    asked()
+  /** 59 others write in the thread, besides Priya. */
+  const crowd = () => {
     for (let i = 0; i < 59; i++) {
       sql(`INSERT INTO user (id, name, email, email_verified) VALUES ('g${i}', 'G', 'g${i}@guest.co', 1)`)
       write(`g${i}`, `g${i}`, 30, { parent: 'q', guest: true })
     }
+  }
+
+  it('is not held up by guests who lost access', async () => {
+    asked()
+    crowd()
+    answered(20)
+    sql(`UPDATE video_share SET access = 'invited'; INSERT INTO video_share_person (video_id, email, role) VALUES ('v1', 'g58@guest.co', 'comment')`)
+    await sweep()
+    expect(to()).toEqual(['g58@guest.co'])
+  })
+
+  it('goes to 50 guests a run, and to the others with the next', async () => {
+    asked()
+    crowd()
     answered()
     await sweep()
     expect(emails).toHaveLength(50)

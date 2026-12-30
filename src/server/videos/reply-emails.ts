@@ -60,8 +60,8 @@ async function untold(now: number) {
         eq(videoComment.teamOnly, false),
         eq(videoComment.fromGuest, false),
         isNull(videoComment.agent),
-        // Closed to every guest, so they must not take the places of those who can open theirs.
-        ne(videoShare.access, 'team'),
+        // Those who can't open the link must not take the places of those who can.
+        or(eq(videoShare.access, 'link'), and(eq(videoShare.access, 'invited'), exists(added))),
         or(isNull(videoShare.offAt), gt(videoShare.offAt, new Date(now))),
         notExists(told),
         notExists(stopped),
