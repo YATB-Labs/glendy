@@ -104,6 +104,20 @@ describe("an agent's reply for guests", () => {
     must(await send([{ commentId: id, lastCommentId: 'q2' }]))
   })
 
+  // What happens between the check and the write, which are two requests to the database.
+  it.each([
+    ['a guest writes', `INSERT INTO video_comment (id, draft_id, parent_id, author_user_id, from_guest, team_only, body, created_at) VALUES ('q2', 'd1', 'q', 'priya', 1, 0, 'Never mind.', ${Date.now() + 1})`],
+    ['a teammate discards one', `DELETE FROM video_comment WHERE body = 'Two'`],
+    ['a teammate sends one', `UPDATE video_comment SET unsent = 0, team_only = 0 WHERE body = 'Two'`],
+  ])('sends none, and resolves nothing, when %s in the same moment', async (_, statement) => {
+    const ids = [await draft('One'), await draft('Two')]
+    const batch = harness.current.db.batch.bind(harness.current.db)
+    vi.spyOn(harness.current.db, 'batch').mockImplementationOnce((queries) => (sql(statement), batch(queries)))
+    expect(await send(ids.map((commentId) => ({ commentId })), { resolve: true })).toEqual({ ok: false, error: 'thread_changed', commentIds: ids })
+    expect(await thread()).toMatchObject({ resolvedAt: null })
+    expect((await thread()).replies.find((reply) => reply.id === ids[0])).toMatchObject({ unsent: true, teamOnly: true, body: 'One' })
+  })
+
   it('sends several in their order, also in one thread, and resolves only when asked, keeping the time of one resolved before', async () => {
     const ids = [await draft('One'), await draft('Two')]
     sql(`UPDATE video_comment SET resolved_at = 5 WHERE id = 'q'`)

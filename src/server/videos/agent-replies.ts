@@ -1,6 +1,6 @@
 // The answers an agent writes for guests. Each waits, for the team only (`unsent`), until someone in the team approves its
 // exact words: in the app, or in their AI chat, where the agent sends it after they say yes.
-import { and, eq, isNotNull, or, sql } from 'drizzle-orm'
+import { and, eq, isNotNull, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { linkOff } from '#/lib/video-share'
@@ -11,6 +11,10 @@ import { touch } from './files'
 import { ownedVideo, videoIdInput, type VideoActor } from './videos'
 
 const NOT_FOUND = { ok: false, error: 'not_found' } as const
+
+/** The newest message of a thread, not counting replies that wait. */
+const newestIn = (threadId: SQLWrapper) =>
+  sql<string>`(SELECT l.id FROM video_comment l WHERE (l.id = ${threadId} OR l.parent_id = ${threadId}) AND NOT l.unsent ORDER BY l.created_at DESC, l.id DESC LIMIT 1)`
 
 export const sendVideoRepliesInput = videoIdInput.extend({
   replies: z
@@ -41,11 +45,10 @@ export async function sendVideoReplies(actor: VideoActor, { videoId, replies, re
   const rows = await db
     .select({
       id: videoComment.id,
-      threadId: sql<string>`${videoComment.parentId}`,
       body: videoComment.body,
       unsent: videoComment.unsent,
       momentStatus: momentDraft.status,
-      lastCommentId: sql<string>`(SELECT l.id FROM video_comment l WHERE (l.id = ${videoComment.parentId} OR l.parent_id = ${videoComment.parentId}) AND NOT l.unsent ORDER BY l.created_at DESC, l.id DESC LIMIT 1)`,
+      lastCommentId: newestIn(videoComment.parentId),
     })
     .from(videoComment)
     .innerJoin(videoDraft, eq(videoDraft.id, videoComment.draftId))
@@ -73,28 +76,43 @@ export async function sendVideoReplies(actor: VideoActor, { videoId, replies, re
   if (early.length > 0) return { ok: false, error: 'version_not_ready', commentIds: early } as const
 
   const waiting = replies.filter((reply) => saved.get(reply.commentId)!.unsent)
-  const now = Date.now()
-  // Dated now, so that it stands last in its thread and the wait before the email starts here.
-  const [, ...sent] = await db.batch([
-    touch(videoId),
-    ...waiting.map((reply, i) =>
+  if (waiting.length > 0) {
+    const now = Date.now()
+    const approved = sql`json_each(${JSON.stringify(waiting)})`
+    const theirs = sql`${videoComment.id} IN (SELECT value ->> 'commentId' FROM ${approved})`
+    // One statement checks them again and sends all or none, because a guest may write, or a teammate send or delete one, in
+    // this very moment. Dated now, so that each stands last in its thread and the wait before the email starts here.
+    const [sent] = await db.batch([
       db
         .update(videoComment)
-        .set({ body: reply.body, teamOnly: false, unsent: false, authorUserId: actor.userId, createdAt: new Date(now + i) })
-        .where(and(eq(videoComment.id, reply.commentId), eq(videoComment.unsent, true)))
+        .set({
+          body: sql`(SELECT value ->> 'body' FROM ${approved} WHERE value ->> 'commentId' = ${videoComment.id})`,
+          createdAt: sql`${now} + (SELECT key FROM ${approved} WHERE value ->> 'commentId' = ${videoComment.id})`,
+          teamOnly: false,
+          unsent: false,
+          authorUserId: actor.userId,
+        })
+        .where(
+          and(
+            theirs,
+            sql`${waiting.length} = (SELECT count(*) FROM ${approved} JOIN video_comment w ON w.id = value ->> 'commentId' WHERE w.unsent AND value ->> 'lastCommentId' = ${newestIn(sql`w.parent_id`)})`,
+          ),
+        )
         .returning({ id: videoComment.id }),
-    ),
-  ])
-  // Someone else sent or deleted it in this very moment.
-  const lost = waiting.filter((_, i) => sent[i].length === 0).map((reply) => reply.commentId)
-  if (resolve && waiting.length > lost.length) {
-    const threadIds = waiting.filter((reply) => !lost.includes(reply.commentId)).map((reply) => saved.get(reply.commentId)!.threadId)
-    await db
-      .update(videoComment)
-      .set({ resolvedAt: sql`coalesce(${videoComment.resolvedAt}, ${now})` })
-      .where(sql`${videoComment.id} IN (SELECT value FROM json_each(${JSON.stringify(threadIds)}))`)
+      // Those just sent, and so none when they weren't.
+      ...(resolve
+        ? [
+            db
+              .update(videoComment)
+              .set({ resolvedAt: sql`coalesce(${videoComment.resolvedAt}, ${now})` })
+              .where(sql`${videoComment.id} IN (SELECT s.parent_id FROM ${approved} JOIN video_comment s ON s.id = value ->> 'commentId' WHERE NOT s.unsent AND s.created_at = ${now} + key)`),
+          ]
+        : []),
+      touch(videoId),
+    ])
+    if (sent.length === 0) return { ok: false, error: 'thread_changed', commentIds: waiting.map((reply) => reply.commentId) } as const
   }
-  return lost.length > 0 ? ({ ok: false, error: 'already_sent', commentIds: lost } as const) : ({ ok: true, commentIds: replies.map((reply) => reply.commentId) } as const)
+  return { ok: true, commentIds: replies.map((reply) => reply.commentId) } as const
 }
 
 export const editVideoReplyInput = z.object({ commentId, body })

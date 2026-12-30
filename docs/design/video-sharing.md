@@ -88,11 +88,11 @@ or in their AI chat, where the agent then calls `send_video_comment_replies`.
 - Whoever approves it sends the exact words with it (`body`), so nothing goes out that they didn't read. From then on it is
   theirs: guests see their name, not the agent's. `agent` stays on the row, so the agent knows it has answered.
 - They also say which message of the thread they saw last (`lastCommentId`). When someone has written since, the answer is
-  `thread_changed` and nothing is sent.
+  `thread_changed` and nothing is sent. A guest who only changes the words of that message isn't noticed.
 - Several go out together or not at all. One already sent stays as it is, so sending twice is safe.
 - `not_shared` means that no guest could read it now. `version_not_ready` means that the moment it points to is in a version
   still uploading, so the guest would find the old cut.
-- It is dated when it is sent, so the five minutes before the email start then. Deleting it in that time stops the email.
+- It is dated when it is sent, so it counts as new for the email. Deleting it before the email goes out stops that.
 - A review key sends nothing, because the agent has that key. Over MCP the server can't see whether the creator said yes. The
   tool tells the agent to ask first, and is marked as destructive so that AI apps which confirm such calls do.
 
