@@ -13,7 +13,7 @@ import { drawSlides, heldInR2, verifyEditor, verifyR2Cleared, verifyUnfinishedDr
 import { verifyExportAndCaptions } from './verify-export.ts'
 import { verifyLandscape } from './verify-landscape.ts'
 import { verifySharePost } from './verify-share-post.ts'
-import { verifyComposer } from './verify-composer.ts'
+import { verifyComposer, verifyYoutubeShort } from './verify-composer.ts'
 import { verifyUploadsPage } from './verify-uploads.ts'
 import { verifyCalendar, verifyCalendarEmpty, verifyCalendarNoAccounts } from './verify-calendar.ts'
 import { verifyShareStyle } from './verify-share-style.ts'
@@ -176,6 +176,18 @@ async function sampleVideo(page: Page) {
     return btoa(binary)
   })
   return Buffer.from(base64, 'base64')
+}
+
+/** Two noisy 3-second H.264 MP4s from the local ffmpeg: a vertical one of more than two 8 MiB parts, and a small landscape one. */
+function shortVideos() {
+  const make = (name: string, size: string, crf: string) => {
+    const file = join(tmpdir(), `glendy-verify-${process.pid}-${name}.mp4`)
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=s=${size}:r=30:d=3,noise=alls=60:allf=t`, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', crf, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file])
+    const bytes = readFileSync(file)
+    rmSync(file)
+    return bytes
+  }
+  return { video: make('tall', '1080x1920', '36'), wide: make('wide', '640x360', '40') }
 }
 
 /** A 91-second 360x640 H.264 MP4 at 1 fps from the local ffmpeg: past a Facebook Reel's 90 seconds, and too long to
@@ -1819,7 +1831,7 @@ async function main() {
     }
 
     // Leaves no channel connected, so the account counts of the blocks after it don't change.
-    if (block('YouTube: connect a channel, its videos on /posts, disconnect (fake YouTube server)', ['youtube'])) {
+    if (block('YouTube: connect a channel, its videos on /posts, post a Short, disconnect (fake YouTube server)', ['youtube'])) {
       await page.goto(`${BASE}/posts`)
       const youtube = sheet(page).getByRole('region', { name: 'YouTube accounts' })
       let consent = new URLSearchParams()
@@ -1835,9 +1847,9 @@ async function main() {
       await connectYoutube('Cancel')
       await sheet(page).getByText('No problem. You can connect YouTube anytime.').waitFor()
       expectEqual(
-        'Google is asked for the two read-only scopes, with a refresh token',
+        'Google is asked to view the channel, upload to it and read its shares, with a refresh token',
         `${consent.get('scope')} ${consent.get('access_type')}`,
-        'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly offline',
+        'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/yt-analytics.readonly offline',
       )
       await connectYoutube('Continue without a channel')
       await sheet(page).getByText('That Google account has no YouTube channel.').waitFor()
@@ -1884,18 +1896,22 @@ async function main() {
       await page.getByRole('button', { name: '@danakim' }).click()
       await shots(page, 'youtube-posts')
 
+      await verifyYoutubeShort({ page, base: BASE, thisBrand, ...shortVideos() })
+
+      await page.goto(`${BASE}/posts`)
       await openSheet(page)
       await shots(page, 'youtube-accounts')
       await row(page, '@danakim').getByRole('button', { name: 'Disconnect' }).click()
-      await row(page, '@danakim').getByText('deletes the videos and analytics it imported').waitFor()
+      await row(page, '@danakim').getByText('deletes its posts, imported videos and analytics here').waitFor()
       await shots(page, 'youtube-disconnect')
       await row(page, '@danakim').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
       await sheet(page).getByText('Disconnected @danakim.').waitFor()
       expectEqual(
-        'disconnecting revokes access at Google and deletes the channel, its videos and its covers',
+        'disconnecting revokes access at Google and deletes the channel, its videos, its covers and the post that went only to it',
         JSON.stringify([
           await (await fetch(`http://localhost:${FAKE_YOUTUBE_PORT}/__fake/revoked`)).json(),
-          d1Rows(`select (select count(*) from social_account where platform = 'youtube') + (select count(*) from post where platform = 'youtube') as n`)[0].n,
+          d1Rows(`select (select count(*) from social_account where platform = 'youtube') + (select count(*) from post where platform = 'youtube') +
+               (select count(*) from publish_post p where not exists (select 1 from publish_job j where j.post_id = p.id)) as n`)[0].n,
           r2Keys(`accounts/${channel.id}/`).length,
         ]),
         JSON.stringify([['dana'], 0, 0]),

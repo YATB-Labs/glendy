@@ -1,5 +1,5 @@
-// YouTube: Google OAuth (web server flow), the YouTube Data API v3 (channel, uploads, counts) and the YouTube Analytics
-// API v2 (shares). It uses the same Google client as sign-in (auth.ts). Never log request URLs or bodies: they carry
+// YouTube: Google OAuth (web server flow), the YouTube Data API v3 (channel, uploads, counts, posting) and the YouTube
+// Analytics API v2 (shares). It uses the same Google client as sign-in (auth.ts). Never log request URLs or bodies: they carry
 // the client secret and tokens.
 // https://developers.google.com/identity/protocols/oauth2/web-server
 // https://developers.google.com/youtube/v3/docs and https://developers.google.com/youtube/analytics
@@ -11,6 +11,9 @@ import { PlatformError, type Grant, type PlatformPost, type PlatformProfile, typ
 export const YOUTUBE_READ_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly'
 /** Reads YouTube Analytics reports: the only place YouTube gives a video's shares. */
 export const YOUTUBE_ANALYTICS_SCOPE = 'https://www.googleapis.com/auth/yt-analytics.readonly'
+
+/** Uploads videos to the channel and sets their thumbnails. */
+export const YOUTUBE_UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upload'
 
 export const youtubeConfigured = () => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
 const client = () => ({ client_id: env.GOOGLE_CLIENT_ID ?? '', client_secret: env.GOOGLE_CLIENT_SECRET ?? '' })
@@ -40,8 +43,10 @@ export const youtubeAuthorizeUrl = (state: string, redirectUri: string, scopes: 
     prompt: 'consent select_account',
   })
 
-/** Sends a request to Google and returns its status and JSON body, or null. Network failures and 5xx are transient. */
-async function send(url: URL, init: RequestInit): Promise<{ status: number; body: unknown }> {
+type Answer = { status: number; headers: Headers; body: unknown }
+
+/** Sends a request to Google and returns its status, headers and JSON body, or null. Network failures and 5xx are transient. */
+async function send(url: URL | string, init: RequestInit): Promise<Answer> {
   let response: Response
   try {
     response = await fetch(url, init)
@@ -49,7 +54,7 @@ async function send(url: URL, init: RequestInit): Promise<{ status: number; body
     throw new PlatformError('transient')
   }
   if (response.status >= 500) throw new PlatformError('transient', { httpStatus: response.status })
-  return { status: response.status, body: await response.json().catch(() => null) }
+  return { status: response.status, headers: response.headers, body: await response.json().catch(() => null) }
 }
 
 const postForm = (path: string, form: Record<string, string>) =>
@@ -116,16 +121,25 @@ const API_ERROR_KINDS: Record<string, PlatformError['kind']> = {
   quotaExceeded: 'rate_limited',
   rateLimitExceeded: 'rate_limited',
   userRateLimitExceeded: 'rate_limited',
+  // The channel's own daily limit.
+  uploadLimitExceeded: 'rate_limited',
 }
+
+/** An answer Google refused with, as a PlatformError that keeps Google's reason. */
+function refusal({ status, body }: Answer) {
+  const code = apiError.safeParse(body).data?.error.errors[0]?.reason
+  const kind = (code && API_ERROR_KINDS[code]) || (status === 429 ? 'rate_limited' : 'bad_response')
+  return new PlatformError(kind, { code, httpStatus: status })
+}
+
+const bearer = (accessToken: string) => ({ authorization: `Bearer ${accessToken}` })
 
 /** A GET to a YouTube API, parsed with `schema`. */
 async function read<T>(accessToken: string, url: URL, schema: z.ZodType<T>): Promise<T> {
-  const { status, body } = await send(url, { headers: { authorization: `Bearer ${accessToken}` } })
-  const ok = status === 200 ? schema.safeParse(body) : null
+  const answer = await send(url, { headers: bearer(accessToken) })
+  const ok = answer.status === 200 ? schema.safeParse(answer.body) : null
   if (ok?.success) return ok.data
-  const code = apiError.safeParse(body).data?.error.errors[0]?.reason
-  const kind = (code && API_ERROR_KINDS[code]) || (status === 429 ? 'rate_limited' : 'bad_response')
-  throw new PlatformError(kind, { code, httpStatus: status })
+  throw refusal(answer)
 }
 
 // YouTube sends every count as a string, and leaves out a count its owner hides.
@@ -310,4 +324,88 @@ async function videoShares(accessToken: string, ids: string[], now: Date) {
     console.warn('No YouTube shares this sync', { kind: error.kind, code: error.detail.code })
     return new Map<string, number>()
   }
+}
+
+// Posting: a resumable upload. https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
+
+export type YoutubeVideo = { title: string; description: string; privacyStatus: string; madeForKids: boolean }
+type UploadFile = { sizeBytes: number; contentType: string }
+
+/** Opens an upload and returns its URL. The video exists only once Google has its last byte. */
+export async function youtubeStartUpload(accessToken: string, video: YoutubeVideo, file: UploadFile): Promise<string> {
+  const answer = await send(urlOf('data', '/upload/youtube/v3/videos', { uploadType: 'resumable', part: 'snippet,status' }), {
+    method: 'POST',
+    headers: {
+      ...bearer(accessToken),
+      'content-type': 'application/json; charset=UTF-8',
+      'x-upload-content-length': String(file.sizeBytes),
+      'x-upload-content-type': file.contentType,
+    },
+    body: JSON.stringify({
+      snippet: { title: video.title, description: video.description },
+      status: { privacyStatus: video.privacyStatus, selfDeclaredMadeForKids: video.madeForKids },
+    }),
+  })
+  const session = answer.headers.get('location')
+  if (answer.status !== 200 || !session) throw refusal(answer)
+  return session
+}
+
+const uploaded = z.object({ id: z.string().min(1) })
+
+/**
+ * Sends the file's bytes up to `end`, from wherever Google has it, so a retry goes on where the last try stopped and never
+ * makes a second video. Returns the video's id once Google has the whole file. `read` gives the bytes [offset, end).
+ */
+export async function youtubeUploadUntil(
+  accessToken: string,
+  session: string,
+  { sizeBytes }: Pick<UploadFile, 'sizeBytes'>,
+  end: number,
+  read: (offset: number) => Promise<ArrayBuffer>,
+): Promise<string | null> {
+  const put = async (range: string, body?: ArrayBuffer) => {
+    const answer = await send(session, {
+      method: 'PUT',
+      headers: { ...bearer(accessToken), 'content-range': `bytes ${range}/${sizeBytes}` },
+      body,
+      // 308 is Google's "send me more", not a redirect.
+      redirect: 'manual',
+    })
+    if (answer.status === 308) {
+      const last = answer.headers.get('range')?.split('-')[1]
+      return { videoId: null, received: last ? Number(last) + 1 : 0 }
+    }
+    const video = answer.status === 200 || answer.status === 201 ? uploaded.safeParse(answer.body) : null
+    if (video?.success) return { videoId: video.data.id, received: sizeBytes }
+    // An upload Google no longer knows may have become a video, so this one carries no reason that would say it didn't.
+    if (answer.status === 404) throw new PlatformError('bad_response', { httpStatus: 404 })
+    throw refusal(answer)
+  }
+  let state = await put('*')
+  if (!state.videoId && state.received < end) state = await put(`${state.received}-${end - 1}`, await read(state.received))
+  // Google may keep less than it was sent: the retry sends the rest.
+  if (!state.videoId && (state.received < end || end === sizeBytes)) throw new PlatformError('transient')
+  return state.videoId
+}
+
+const statusList = z.object({
+  items: z
+    .array(z.object({ status: z.object({ uploadStatus: z.string(), failureReason: z.string().optional(), rejectionReason: z.string().optional() }) }))
+    .default([]),
+})
+
+/** How far YouTube is with a video: `processed` once people can watch it. Null while YouTube doesn't list it yet. */
+export async function youtubeVideoStatus(accessToken: string, videoId: string) {
+  const { items } = await read(accessToken, urlOf('data', '/youtube/v3/videos', { part: 'status', id: videoId }), statusList)
+  return items[0]?.status ?? null
+}
+
+export async function youtubeSetThumbnail(accessToken: string, videoId: string, jpeg: ArrayBuffer): Promise<void> {
+  const answer = await send(urlOf('data', '/upload/youtube/v3/thumbnails/set', { videoId }), {
+    method: 'POST',
+    headers: { ...bearer(accessToken), 'content-type': 'image/jpeg' },
+    body: jpeg,
+  })
+  if (answer.status !== 200) throw refusal(answer)
 }

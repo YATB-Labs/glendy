@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "21366a7b-4bd8-43b3-a83c-466013bbbe85",
+  "id": "12917c71-a8c7-4ab0-b3ff-eb7fb9d1ffb3",
   "prevId": "b57e109f-d053-49e4-a574-65d0144d8b8a",
   "tables": {
     "account": {
@@ -2292,6 +2292,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "video_id": {
+          "name": "video_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -2310,6 +2317,14 @@
         }
       },
       "indexes": {
+        "carousel_video_idx": {
+          "name": "carousel_video_idx",
+          "columns": [
+            "video_id",
+            "created_at"
+          ],
+          "isUnique": false
+        },
         "carousel_conversion_idx": {
           "name": "carousel_conversion_idx",
           "columns": [
@@ -2386,6 +2401,19 @@
             "code"
           ],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "carousel_video_id_video_id_fk": {
+          "name": "carousel_video_id_video_id_fk",
+          "tableFrom": "carousel",
+          "tableTo": "video",
+          "columnsFrom": [
+            "video_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -5302,74 +5330,6 @@
           "name": "oauth_state_feature_state_feature_pk"
         }
       },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "onboarding_progress": {
-      "name": "onboarding_progress",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "welcome_screen": {
-          "name": "welcome_screen",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "welcome_completed_at": {
-          "name": "welcome_completed_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "connect_passed_at": {
-          "name": "connect_passed_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(unixepoch() * 1000)"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "onboarding_progress_user_id_user_id_fk": {
-          "name": "onboarding_progress_user_id_user_id_fk",
-          "tableFrom": "onboarding_progress",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

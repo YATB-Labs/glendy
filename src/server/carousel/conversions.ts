@@ -178,7 +178,7 @@ export const listConversionsInput = z.object({
 /** A conversion in the list, with how many carousels it has and the first slide of its newest one, its cover. */
 export type ConversionListItem = ConversionView & { carouselCount: number; cover: { aspect: Aspect; slide: Slide } | null }
 
-/** The brand's conversions, newest first. */
+/** The brand's conversions, newest first, without the boards of video thumbnails, which are on their video's page. */
 export async function listConversions(
   actor: Actor,
   input: z.input<typeof listConversionsInput>,
@@ -195,6 +195,7 @@ export async function listConversions(
     .where(
       and(
         eq(videoConversion.brandId, owned.id),
+        sql`not exists (select 1 from ${carousel} c where c.conversion_id = video_conversion.id and c.video_id is not null)`,
         before
           ? or(lt(videoConversion.createdAt, before.at), and(eq(videoConversion.createdAt, before.at), lt(videoConversion.id, before.id)))
           : undefined,

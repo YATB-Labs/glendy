@@ -2,11 +2,14 @@
 import { Link } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 import { PromptToPaste, WhenConnected } from '#/components/agent-handoff'
+import { useSize } from '#/components/carousel-editor/shared'
+import { CarouselSlide, photoUrl } from '#/components/carousel-slide'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, Field, FormError, TEXTAREA } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import { videoPrompt } from '#/lib/agent-handoff'
+import { aspectRatio, type Aspect, type Slide } from '#/lib/carousel-doc'
 import { ago } from '#/lib/format'
 import { videoPosterPath } from '#/lib/videos'
 import { updateVideoFn } from '#/server/videos/functions'
@@ -59,7 +62,7 @@ export function VideoList({ brandId, videos, now }: { brandId: string; videos: V
 
 function VideoCard({ video, now }: { video: VideoListItem; now: number }) {
   const { t, locale } = useI18n()
-  const { latestDraft } = video
+  const { latestDraft, thumbnail } = video
   return (
     <li>
       <Link
@@ -67,9 +70,13 @@ function VideoCard({ video, now }: { video: VideoListItem; now: number }) {
         params={{ videoId: video.id }}
         className={`flex h-full flex-col overflow-hidden transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-500 ${CARD}`}
       >
-        <span className="flex aspect-video items-center justify-center bg-zinc-100">
-          {latestDraft?.hasPoster ? (
-            <img src={videoPosterPath(latestDraft.id)} alt="" loading="lazy" className="size-full object-contain" />
+        <span className="relative flex aspect-video items-center justify-center bg-zinc-100">
+          {thumbnail ? (
+            <span style={{ width: `${Math.min(1, aspectRatio(thumbnail.cover.aspect) / (16 / 9)) * 100}%` }}>
+              <Thumbnail {...thumbnail.cover} conversionId={thumbnail.conversionId} />
+            </span>
+          ) : latestDraft?.hasPoster ? (
+            <img src={videoPosterPath(latestDraft.id)} alt="" loading="lazy" className="absolute inset-0 size-full object-contain" />
           ) : (
             <svg aria-hidden viewBox="0 0 24 24" className="size-8 fill-none stroke-zinc-400 stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round]">
               <rect x="3" y="5" width="13" height="14" rx="3" />
@@ -93,6 +100,16 @@ function VideoCard({ video, now }: { video: VideoListItem; now: number }) {
         </span>
       </Link>
     </li>
+  )
+}
+
+/** One of a video's thumbnails, at whatever width its box has. */
+export function Thumbnail({ slide, aspect, conversionId }: { slide: Slide; aspect: Aspect; conversionId: string }) {
+  const [ref, { width }] = useSize<HTMLSpanElement>()
+  return (
+    <span ref={ref} aria-hidden style={{ aspectRatio: aspectRatio(aspect) }} className="block w-full overflow-hidden">
+      {width > 0 && <CarouselSlide slide={slide} aspect={aspect} width={width} photoSrc={(id) => photoUrl(conversionId, id)} />}
+    </span>
   )
 }
 

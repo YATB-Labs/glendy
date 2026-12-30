@@ -19,7 +19,7 @@ type Failure = { code: PublishError; platformError: string | null; definite: boo
 type Outcome<T> = { ok: true; value: T } | { ok: false; failure: Failure }
 
 /** Where a step stands relative to the call that may post: before it, the call itself, or after it. */
-type Phase = 'before' | 'once' | 'after'
+type Phase = 'before' | 'posting' | 'after'
 
 /**
  * How an error inside a step ends the job. Before the call that may post, every failure is definite. During
@@ -27,7 +27,7 @@ type Phase = 'before' | 'once' | 'after'
  * platform reported on the post itself (`definite: true`) is; anything else leaves the job unconfirmed.
  */
 function failureFor(error: unknown, phase: Phase, workflow: string): Failure {
-  const definite = (answered: boolean) => phase === 'before' || (phase === 'once' && answered)
+  const definite = (answered: boolean) => phase === 'before' || (phase === 'posting' && answered)
   if (error instanceof PublishFailure) {
     const platformError = error.detail.platformError ?? null
     return { code: error.code, platformError, definite: error.detail.definite ?? definite(platformError !== null) }
@@ -47,22 +47,24 @@ export class PublishWorkflow extends WorkflowEntrypoint<Env, PublishParams> {
     const job = await step.do('job', () => jobForRun(jobId))
     const publisher = job && PUBLISHERS[job.platform]
     if (!job || !publisher) return { status: 'skipped' }
-    // Set when a `once` step starts: from then on an unexplained failure may have posted.
+    // Set when a `once` or `mayPost` step starts: from then on an unexplained failure may have posted.
     let committed = false
 
     const ctx: PublishContext = {
       job,
       do: async (name, fn, options = {}) => {
         const once = Boolean(options.once)
-        const phase: Phase = once ? 'once' : committed ? 'after' : 'before'
-        if (once) committed = true
-        const outcome: Outcome<Json> = await step.do(name, once ? ONCE : RETRY, async (): Promise<Outcome<Json>> => {
+        const posts = once || Boolean(options.mayPost)
+        const phase: Phase = posts ? 'posting' : committed ? 'after' : 'before'
+        if (posts) committed = true
+        const outcome: Outcome<Json> = await step.do(name, once ? ONCE : RETRY, async ({ attempt }): Promise<Outcome<Json>> => {
           try {
             return { ok: true, value: await fn(await publishToken(job.socialAccountId, publisher.scope)) }
           } catch (error) {
             // Let Workflows retry what can pass on its own.
             if (!once && error instanceof PlatformError && error.kind === 'transient') throw error
-            return { ok: false, failure: failureFor(error, phase, event.workflowName) }
+            // A refused retry says nothing about the attempt before it, whose answer was lost and which may have posted.
+            return { ok: false, failure: failureFor(error, posts && attempt > 1 ? 'after' : phase, event.workflowName) }
           }
         })
         if (!outcome.ok) throw new PublishFailure(outcome.failure.code, outcome.failure)

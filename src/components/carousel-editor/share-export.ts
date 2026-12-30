@@ -21,11 +21,11 @@ export const FAILURE_KEYS = {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Renders what the server has, so the last edit is saved first. Returns the ready export, or why it isn't. */
-export async function renderExport(carouselId: string, sync: CarouselSync): Promise<{ ok: true; export: ExportView } | { ok: false; error: Failure }> {
+/** Renders what the server has, so an open editor's last edit is saved first. Returns the ready export, or why it isn't. */
+export async function renderExport(carouselId: string, sync?: CarouselSync): Promise<{ ok: true; export: ExportView } | { ok: false; error: Failure }> {
   try {
-    await sync.whenSaved()
-    const started = await startExport({ data: { carouselId, revision: sync.getState().revision } })
+    await sync?.whenSaved()
+    const started = await startExport({ data: { carouselId, revision: sync?.getState().revision } })
     if (!started.ok) return started
     let current = started.export
     while (current.status === 'rendering') {

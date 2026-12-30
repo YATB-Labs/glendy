@@ -15,7 +15,7 @@ import { codeSentTo, d1Rows, hydrated, r2Keys, r2Object, submitWhenTurnstileRead
 import { startMcpWorker } from './verify-mcp-worker.ts'
 
 const TOOLS = [
-  'create_video', 'update_video', 'list_videos', 'get_video', 'list_video_assets', 'list_video_drafts',
+  'create_video', 'update_video', 'list_videos', 'get_video', 'create_video_thumbnail', 'list_video_assets', 'list_video_drafts',
   'request_video_asset_upload', 'request_video_draft_upload', 'request_video_file_upload', 'finalize_video_upload', 'get_video_file_url', 'request_video_review', 'delete_video_asset', 'list_video_comments', 'create_video_comment', 'create_video_comment_reply', 'request_video_comment_attachments', 'set_video_comment_resolved', 'delete_video_comment',
 ]
 const PORT = process.env.VERIFY_PORT ?? '3190'
@@ -208,7 +208,7 @@ try {
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
     d1Rows(`INSERT INTO profile (user_id, display_name, use_case, onboarding_completed_at) VALUES ('vp_u1', 'Dana', 'creator', 1)`)
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US' })).newPage()
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US', recordVideo: { dir: join(OUT, 'raw'), size: { width: 1280, height: 900 } } })).newPage()
     page.setDefaultTimeout(15_000)
     await page.goto(`${w.base}/login`)
     await hydrated(page, 'button')
@@ -502,8 +502,129 @@ try {
     const firstCut = await clipboard()
     expect(firstCut.includes(secret.id) && firstCut.includes('make the first cut'), 'a video with no draft has the button too, and its prompt covers the first cut', firstCut)
 
+    console.log('\nThumbnails and cover photos')
+    // The run makes more calls than a week of the free tier has.
+    d1Rows(`DELETE FROM agent_call_free_weekly_usage WHERE user_id = 'vp_u1'`)
+    const thumbnailsFrom = Date.now()
+    const panel = page.getByRole('tabpanel')
+    const newThumbnail = async () => {
+      await panel.getByRole('button', { name: 'New thumbnail/cover photo' }).click()
+      const dialog = page.getByRole('dialog', { name: 'New thumbnail/cover photo' })
+      await dialog.getByText('Horizontal').waitFor()
+      return dialog
+    }
+    await page.goto(made.url)
+    await hydrated(page, 'main button')
+    await tab(page, 'Thumbnails')
+    await panel.getByText('No thumbnails or cover photos yet.').waitFor()
+    const wide = await newThumbnail()
+    expect((await wide.getByRole('radio', { checked: true }).count()) === 0 && (await wide.getByRole('button', { name: 'Copy prompt' }).count()) === 0, 'New thumbnail/cover photo has no shape chosen, and no prompt until one is')
+    await page.screenshot({ path: join(OUT, 'thumbnails-1-shape.png') })
+    await wide.getByText('Horizontal').click()
+    await wide.getByRole('button', { name: 'Copy prompt' }).click()
+    await wide.getByRole('button', { name: 'Copied' }).waitFor()
+    await page.screenshot({ path: join(OUT, 'thumbnails-2-prompt.png') })
+    const forWide = await clipboard()
+    const wideArgs = JSON.parse(/create_video_thumbnail (\{.*?\})/.exec(forWide)?.[1] ?? '{}') as { videoId: string; aspect: string; requestId: string }
+    expect(wideArgs.videoId === videoId && wideArgs.aspect === '16:9', 'the copied prompt names the video and 16:9', wideArgs)
+    expect(d1Rows('SELECT count(*) AS n FROM carousel')[0].n === 0, 'and copying it makes nothing')
+
+    type Board = { url: string; carousel: { id: string } }
+    const boardFor = async (args: object) => (await w.call('create_video_thumbnail', args)) as unknown as Board
+    const closeUps = await boardFor({ ...wideArgs, title: 'Launch close-ups' })
+    expect((await boardFor({ ...wideArgs, title: 'Launch close-ups' })).carousel.id === closeUps.carousel.id, 'its create_video_thumbnail makes a board, once for a prompt pasted twice')
+    const { uploads: [stillUpload] } = (await w.call('request_media_upload', { files: [{ fileName: 'still.jpg', contentType: 'image/jpeg', size: sizeOf(photo) }] })) as unknown as { uploads: { uploadUrl: string; headers: Record<string, string>; uploadToken: string }[] }
+    await fetch(stillUpload.uploadUrl, { method: 'PUT', headers: stillUpload.headers, body: new Uint8Array(readFileSync(photo)) })
+    const { results: [{ uploadId: photoId }] } = (await w.call('finalize_media_upload', { uploadTokens: [stillUpload.uploadToken] })) as unknown as { results: { uploadId: string }[] }
+    const words = (text: string, y: number, size: number) => ({ type: 'text', text, x: 0.06, y, w: 0.88, rotation: 0, opacity: 1, background: null, font: 'Inter', size, weight: 800, color: '#ffffff', align: 'left', outline: null })
+    /** Designs one frame for each text on the board, and puts the first `keep` on the video in the way the tool describes. */
+    const designs = async ({ carousel: { id: carouselId } }: Board, texts: string[], keep: number, layers: object[] = []) => {
+      const [empty] = (await w.call('get_carousel', { carouselId })).slots as string[]
+      const { frameIds } = (await w.call('create_frame', { carouselId, frames: texts.map((text, i) => ({ background: ['#18181b', '#1d4ed8', '#9f1239'][i], layers: [...layers, words(text, 0.3, 0.13)] })) })) as unknown as { frameIds: string[] }
+      const put = async () => w.call('update_carousel', { carouselId, ops: [...frameIds.slice(0, keep).map((slideId, toIndex) => ({ op: 'slide.link', slideId, toIndex, swap: false })), { op: 'slide.remove', slideId: empty }] })
+      return { frameIds: frameIds.slice(0, keep), put }
+    }
+    const thumbnails = async () => (await w.call('get_video', { videoId })).thumbnails as { title: string; aspect: string; frameIds: string[]; url: string }[]
+    const kept = await designs(closeUps, ['Day one', 'It broke', 'We shipped'], 2, [{ type: 'photo', photoId, x: 0.6836, y: 0, w: 0.3164, h: 0.5625, rotation: 0, opacity: 1, crop: { cx: 0.5, cy: 0.5, zoom: 1 } }])
+    expect((await thumbnails())[0].frameIds.length === 0, 'three ideas on the board: none is on the video before the creator picks')
+    await wide.getByRole('button', { name: 'Close' }).click()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await panel.getByText('In progress').waitFor()
+    await page.screenshot({ path: join(OUT, 'thumbnails-3-in-progress.png') })
+    expect(true, 'the open page shows the board, in progress, once the creator comes back to it')
+    await kept.put()
+
+    const tallDialog = await newThumbnail()
+    await tallDialog.getByRole('button', { name: 'Other shape' }).click()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: join(OUT, 'thumbnails-2b-other-shape.png') })
+    expect((await tallDialog.getByRole('radio', { checked: true }).count()) === 0 && (await tallDialog.getByRole('button', { name: 'Copy prompt' }).count()) === 1, 'Other shape offers any size, and its prompt')
+    await tallDialog.getByText('Vertical').click()
+    await tallDialog.getByRole('button', { name: 'Copy prompt' }).click()
+    await tallDialog.getByRole('button', { name: 'Copied' }).waitFor()
+    const tallArgs = JSON.parse(/create_video_thumbnail (\{.*?\})/.exec(await clipboard())?.[1] ?? '{}') as { aspect: string; requestId: string }
+    expect(tallArgs.aspect === '9:16' && tallArgs.requestId !== wideArgs.requestId, 'a second prompt, for 9:16, is for another board', tallArgs)
+    const cover = await boardFor({ ...tallArgs, title: 'Reel cover' })
+    const coverKept = await designs(cover, ['Launch day'], 1)
+    await coverKept.put()
+    await tallDialog.getByRole('button', { name: 'Close' }).click()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await panel.getByRole('link', { name: 'Open Reel cover, thumbnail 1' }).waitFor()
+    await panel.getByRole('link', { name: 'Open Launch close-ups, thumbnail 2' }).waitFor()
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: join(OUT, 'thumbnails-4-tab.png') })
+    const listedBoards = await thumbnails()
+    expect(JSON.stringify(listedBoards.map((b) => [b.title, b.aspect, b.frameIds])) === JSON.stringify([['Launch close-ups', '16:9', kept.frameIds], ['Reel cover', '9:16', coverKept.frameIds]]), 'two boards, one with two thumbnails and one with one, on the page under their names and in get_video', listedBoards)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await panel.getByRole('link', { name: 'Open Reel cover, thumbnail 1' }).scrollIntoViewIfNeeded()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: join(OUT, 'thumbnails-5-phone.png') })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is no wider than a phone')
+    await page.setViewportSize({ width: 1280, height: 900 })
+
+    await panel.getByRole('button', { name: 'More for Launch close-ups' }).click()
+    const [zip] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), page.getByRole('menuitem', { name: 'Download' }).click()])
+    const zipPath = join(OUT, 'thumbnails.zip')
+    await zip.saveAs(zipPath)
+    const zipped = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' }).trim().split('\n')
+    expect(zipped.length === 2, 'Download gives a zip of the two thumbnails of the board', zipped)
+
+    await page.goto(`${w.base}/videos`)
+    await page.locator('main a', { hasText: 'Launch day vlog' }).getByText('Day one').waitFor()
+    await page.waitForTimeout(1000)
+    await page.screenshot({ path: join(OUT, 'thumbnails-6-videos.png') })
+    expect(true, "the Videos page shows the video's first thumbnail")
+    await page.goto(`${w.base}/carousels`)
+    await hydrated(page, 'main button')
+    expect((await page.getByText('Launch close-ups').count()) === 0 && ((await w.call('list_carousels', {})).carousels as object[]).length === 0, 'neither board is on the Carousels page or in list_carousels')
+    const planned = await w.call('set_planned_day', { carouselId: cover.carousel.id, day: '2030-01-19' })
+    expect(planned.error === 'video_thumbnail', 'set_planned_day refuses one: video_thumbnail', planned)
+
+    await page.goto(made.url)
+    await hydrated(page, 'main button')
+    await tab(page, 'Thumbnails')
+    await panel.getByRole('link', { name: 'Open Reel cover, thumbnail 1' }).click()
+    await page.waitForURL(cover.url)
+    await page.getByText('Launch day').first().waitFor()
+    await page.waitForTimeout(1500)
+    await page.screenshot({ path: join(OUT, 'thumbnails-7-board.png') })
+    await page.getByRole('link', { name: 'Back to the video' }).click()
+    await panel.getByRole('heading', { name: 'Reel cover', exact: true }).waitFor()
+    expect(page.url().startsWith(made.url), 'a thumbnail opens its board, whose back link leads to the Thumbnails tab again')
+    await panel.getByRole('button', { name: 'More for Reel cover' }).click()
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await page.screenshot({ path: join(OUT, 'thumbnails-8-delete.png') })
+    await page.getByRole('button', { name: 'Delete board' }).click()
+    await panel.getByRole('heading', { name: 'Reel cover', exact: true }).waitFor({ state: 'detached' })
+    expect((await thumbnails()).map((b) => b.title).join() === 'Launch close-ups', 'Delete, after a question, removes the board and leaves the other')
+    const seconds = (Date.now() - thumbnailsFrom) / 1000
+    const recording = page.video()
+    await page.close()
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-sseof', String(-seconds), '-i', await recording!.path(), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(OUT, 'thumbnails.mp4')])
+
     await review.goto(url)
     await hydrated(review, 'main button')
+    expect((await review.getByRole('tab', { name: /^Thumbnails/ }).count()) === 0, 'the review page has no Thumbnails tab')
     await review.getByLabel('Add a comment').fill('Still here')
     stopReviews()
     await review.getByText('This page lost its connection.').waitFor()

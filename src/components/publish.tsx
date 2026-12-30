@@ -29,6 +29,7 @@ export const ERROR_MESSAGE = {
   unsupported_media: 'publishing.errorUnsupportedMedia',
   too_many_files: 'publishing.errorTooManyFiles',
   caption_too_long: 'publishing.errorCaptionTooLong',
+  angle_brackets: 'publishing.errorAngleBrackets',
   invalid_settings: 'publishing.errorInvalidSettings',
   cannot_post_now: 'publishing.errorCannotPostNow',
   pending_review: 'publishing.errorPendingReview',
@@ -38,9 +39,11 @@ export const ERROR_MESSAGE = {
   video_too_long: 'publishing.errorVideoTooLong',
   photo_too_large: 'publishing.errorPhotoTooLarge',
   video_too_short: 'publishing.errorVideoTooShort',
-  file_too_large: 'publishing.errorFileTooLarge',
+  file_too_large: 'publishing.errorFileOverLimit',
   bad_aspect_ratio: 'publishing.errorBadAspectRatio',
+  not_vertical: 'publishing.errorNotVertical',
   missing_scope: 'publishing.errorMissingScope',
+  creator_must_post: 'publishing.errorCreatorMustPost',
   needs_reauth: 'publishing.errorNeedsReauth',
   rate_limited: 'publishing.errorRateLimited',
   platform_unavailable: 'publishing.errorPlatformUnavailable',
@@ -56,6 +59,7 @@ export const BLOCKED = {
   missing_scope: 'publishing.blockedMissingScope',
   unsupported: 'publishing.blockedUnsupported',
   pending_review: 'publishing.blockedPendingReview',
+  creator_must_post: 'publishing.errorCreatorMustPost',
 } as const satisfies Record<NonNullable<PublishTarget['blocked']>, PlainKey>
 
 /** Where Reconnect goes: the platform's consent for the features that include posting, or Posts when glendy can't ask

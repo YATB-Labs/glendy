@@ -9,7 +9,7 @@ import { commentAutoReplyEnabled } from '#/server/replies/flag'
 import { INSTAGRAM_REPLY_SCOPES, metaConfigId } from './meta'
 import { tiktokPublishEnabled } from './tiktok'
 import type { Platform } from './types'
-import { YOUTUBE_READ_SCOPE } from './youtube'
+import { YOUTUBE_READ_SCOPE, YOUTUBE_UPLOAD_SCOPE } from './youtube'
 
 /** What every connect asks for, whatever was picked, so glendy can tell which account it is. */
 export const BASE_SCOPES = {
@@ -32,7 +32,7 @@ export const FEATURE_SCOPES = {
     publish: ['pages_manage_posts'],
   },
   // connect.ts also asks for the analytics scope. It only adds shares, so viewing works without it.
-  youtube: { view: [YOUTUBE_READ_SCOPE] },
+  youtube: { view: [YOUTUBE_READ_SCOPE], publish: [YOUTUBE_UPLOAD_SCOPE] },
 } as const satisfies Record<Platform, Partial<Record<ConnectFeature, readonly string[]>>>
 
 /** What the picker lets a person choose from. Facebook Pages has no picker yet: a Page connect always asks for viewing
@@ -41,12 +41,13 @@ const PICKABLE: Record<Platform, readonly ConnectFeature[]> = {
   tiktok: ['view', 'publish'],
   instagram: ['view', 'publish', 'replies'],
   facebook: [],
-  youtube: ['view'],
+  youtube: ['view', 'publish'],
 }
 const FIXED: Partial<Record<Platform, readonly ConnectFeature[]>> = { facebook: ['view', 'publish'] }
 /** A feature every selection on the platform includes. Instagram's is viewing: a reply rule picks one of the account's
- *  posts, and Meta has a configuration only for selections with it. */
-const REQUIRED: Partial<Record<Platform, ConnectFeature>> = { instagram: 'view' }
+ *  posts, and Meta has a configuration only for selections with it. YouTube's too: only syncs refresh a channel's data,
+ *  and pruneYoutubeData deletes a channel that goes 30 days without one. */
+const REQUIRED: Partial<Record<Platform, ConnectFeature>> = { instagram: 'view', youtube: 'view' }
 
 /** A selection in the one order every list uses. */
 const ordered = (features: readonly ConnectFeature[]) => (['view', 'publish', 'replies'] as const).filter((f) => features.includes(f))
@@ -67,8 +68,8 @@ export const hasFeature = (platform: Platform, feature: ConnectFeature, scopes: 
 /**
  * Whether glendy can ask for exactly this selection now. Never a broader one instead: TikTok takes any subset as scopes
  * (posting only while TIKTOK_PUBLISH_ENABLED is on); Instagram needs viewing in every selection and the selection's own
- * login configuration, and replies only while COMMENT_AUTO_REPLY_ENABLED is on; Pages take their fixed pair; YouTube has
- * only viewing.
+ * login configuration, and replies only while COMMENT_AUTO_REPLY_ENABLED is on; Pages take their fixed pair; YouTube
+ * needs viewing in every selection.
  */
 export function comboAvailable(platform: Platform, features: readonly ConnectFeature[], repliesEnabled = commentAutoReplyEnabled()) {
   const picked = ordered(features)

@@ -85,13 +85,14 @@ type TopBarProps = {
 export function TopBar({ carousel, title, aspect, onTitle, onTitleFocus, whenSaved, children }: TopBarProps) {
   const { t } = useI18n()
   const [draftTitle, setDraftTitle] = useState<string | null>(null)
+  const back = t(carousel.videoProjectId ? 'videos.backToVideo' : 'editor.backToCarousels')
   // Phones: back, title, undo, redo and Share on one row, the slide shape and Script on a second.
   return (
     <header className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
       <Link
-        to="/carousels"
-        aria-label={t('editor.backToCarousels')}
-        title={t('editor.backToCarousels')}
+        {...(carousel.videoProjectId ? { to: '/videos/$videoId', params: { videoId: carousel.videoProjectId }, search: { tab: 'thumbnails' as const } } : { to: '/carousels' })}
+        aria-label={back}
+        title={back}
         className="flex size-11 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-brand-500 sm:size-9"
       >
         <svg aria-hidden viewBox="0 0 24 24" className="size-5 rtl:-scale-x-100 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
@@ -226,7 +227,7 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
   const [confirming, setConfirming] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const { conversionId } = carousel
+  const { conversionId, videoProjectId } = carousel
 
   async function duplicate(targetAspect?: Aspect) {
     setPending(true)
@@ -248,7 +249,7 @@ function TitleMenu({ carousel, title, aspect, whenSaved }: Pick<TopBarProps, 'ca
       () => true,
       () => false,
     )
-    if (done) await navigate({ to: '/carousels/$conversionId', params: { conversionId } })
+    if (done) await navigate(videoProjectId ? { to: '/videos/$videoId', params: { videoId: videoProjectId }, search: { tab: 'thumbnails' } } : { to: '/carousels/$conversionId', params: { conversionId } })
     else setError(t('editor.errorDelete'))
     setPending(false)
   }

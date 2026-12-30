@@ -4,7 +4,7 @@
 // the files greys out and keeps its pick and its overrides: fix the files and it comes back as it was.
 import type { PlainKey } from '#/i18n/translate'
 import type { MediaKind } from '#/lib/publish'
-import { whatAccountGets, type MediaFacts, type PostFormat, type TargetReason } from '#/lib/publish-rules'
+import { captionLength, captionProblem, whatAccountGets, type CaptionProblem, type MediaFacts, type PostFormat, type TargetReason } from '#/lib/publish-rules'
 import type { Cover, Trial } from '#/lib/meta-publish'
 import type { PublishTarget } from '#/server/publish/jobs'
 import type { Platform } from '#/server/social/types'
@@ -31,8 +31,8 @@ export type Item = {
   crops: Partial<Record<Shape, string>>
 }
 
-/** An account's own choices. A caption or cover of undefined uses the shared one; settings (TikTok's) are null until
- *  complete; a trial (Instagram's) is on when set. */
+/** An account's own choices. A caption or cover of undefined uses the shared one; settings (TikTok's and YouTube's) are
+ *  null until complete; a trial (Instagram's) is on when set. */
 export type AccountDraft = { caption?: string; settings?: unknown | null; cover?: Cover; trial?: Trial }
 
 export type ComposerState = {
@@ -93,7 +93,8 @@ export function parseSchedule(scheduledAt: string | null, now = Date.now()): Dat
 }
 
 /** A Post again: the post's files, its shared caption, and each account's own caption where it had one. Which accounts
- *  are picked waits for the brand's accounts (pickOnly). TikTok's settings are asked for again, as its guidelines want. */
+ *  are picked waits for the brand's accounts (pickOnly). TikTok's settings are asked for again, as its guidelines want, and so
+ *  are YouTube's. */
 export function fromPost(post: PostDetail): ComposerState {
   // The post's photos were cropped to its shape, so a square first photo means a 1:1 carousel.
   const photo = post.media.find((file) => file.kind === 'image')
@@ -216,6 +217,8 @@ export type Choice = {
   /** Picked, and able to take the files: it gets a job. */
   active: boolean
   caption: string
+  /** The caption's length as the platform counts it. */
+  captionLength: number
   ownCaption: boolean
   /** A single video's cover, the account's own or the shared one; null for the first frame. TikTok takes only a frame. */
   cover: Cover | null
@@ -224,15 +227,21 @@ export type Choice = {
   trial: Trial | null
   /** Anything of its own: the tab's blue dot. */
   customized: boolean
-  /** What it needs before Post: TikTok's settings, or a shorter caption. */
-  needs: 'settings' | 'caption_too_long' | null
-  /** TikTok's settings form; null until complete. */
+  /** What it needs before Post: its settings, or another caption. */
+  needs: 'settings' | CaptionProblem | null
+  /** TikTok's or YouTube's settings form; null until complete. */
   settings: unknown | null
 }
 
-/** A cover the video can have: a frame within it, or for Instagram and Facebook an image. */
+/** A cover the video can have: a frame within it, or on every platform but TikTok an image. */
 const coverFits = (cover: Cover | null | undefined, platform: Platform, video: MediaFacts) =>
   cover && (cover.kind === 'frame' ? cover.ms < (video.durationMs ?? 0) : platform !== 'tiktok') ? cover : null
+
+/** The platforms whose own settings form must be complete before Post. */
+export const hasSettings = (platform: Platform): platform is 'tiktok' | 'youtube' => platform === 'tiktok' || platform === 'youtube'
+
+/** Facebook and YouTube take a cover only as an image, so the composer cuts a chosen frame to a JPEG. */
+export const coverAsJpeg = (platform: Platform) => platform === 'facebook' || platform === 'youtube'
 
 /** Each account as the chips and tabs show it, and what Post sends. */
 export function choicesFor(targets: PublishTarget[], state: ComposerState, media: readonly MediaFacts[]): Choice[] {
@@ -244,7 +253,7 @@ export function choicesFor(targets: PublishTarget[], state: ComposerState, media
     const format = gets?.ok ? gets.format : null
     const captionMax = gets?.ok ? gets.captionMax : 2200
     const caption = draft?.caption ?? state.caption
-    const settings = target.platform === 'tiktok' ? (draft?.settings ?? null) : {}
+    const settings = hasSettings(target.platform) ? (draft?.settings ?? null) : {}
     // A shared image leaves TikTok on its frame.
     const video = media.length === 1 && media[0].kind === 'video' ? media[0] : null
     const ownCover = video ? coverFits(draft?.cover, target.platform, video) : null
@@ -257,12 +266,13 @@ export function choicesFor(targets: PublishTarget[], state: ComposerState, media
       block,
       active: block === null && !state.off.includes(id),
       caption,
+      captionLength: captionLength(target.platform, caption),
       ownCaption: draft?.caption !== undefined,
       cover,
       ownCover: ownCover !== null,
       trial,
       customized: draft?.caption !== undefined || ownCover !== null || trial !== null,
-      needs: settings === null ? 'settings' : caption.length > captionMax ? 'caption_too_long' : null,
+      needs: settings === null ? 'settings' : captionProblem(target.platform, caption, captionMax),
       settings,
     }
   })
@@ -271,20 +281,19 @@ export function choicesFor(targets: PublishTarget[], state: ComposerState, media
 /** The tab to show: the one picked while its account is still active, else All. */
 export const shownTab = (state: ComposerState, choices: Choice[]) => (choices.some((c) => c.active && c.target.accountId === state.tab) ? state.tab : 'all')
 
-/** An account's settings as its publisher takes them. Facebook takes a frame as the JPEG cut from it (`frameJpegs`). */
+/** An account's settings as its publisher takes them. `frameJpegs`: the JPEG cut from each frame (coverAsJpeg). */
 function settingsOf({ target, cover, trial, settings }: Choice, frameJpegs: Partial<Record<number, string>>) {
   switch (target.platform) {
-    // Never a target: glendy doesn't publish to YouTube yet.
     case 'youtube':
-      return {}
+    case 'facebook': {
+      // No JPEG when cutting the frame failed: the video keeps the platform's own cover.
+      const mediaId = cover?.kind === 'frame' ? frameJpegs[cover.ms] : cover?.mediaId
+      return { ...(settings as object), ...(mediaId ? { cover: { kind: 'image', mediaId } } : {}) }
+    }
     case 'tiktok':
       return cover ? { ...(settings as object), cover } : settings
     case 'instagram':
       return { ...(cover ? { cover } : {}), ...(trial ? { trial } : {}) }
-    case 'facebook':
-      if (cover?.kind !== 'frame') return cover ? { cover } : {}
-      // No JPEG when cutting the frame failed: the Reel keeps Meta's default cover.
-      return frameJpegs[cover.ms] ? { cover: { kind: 'image', mediaId: frameJpegs[cover.ms] } } : {}
   }
 }
 
@@ -306,6 +315,7 @@ export const FORMAT_LABEL = {
   video: 'publishing.formatVideo',
   photo_post: 'publishing.formatPhotoPost',
   multi_photo: 'publishing.formatMultiPhoto',
+  short: 'publishing.formatShort',
 } as const satisfies Record<PostFormat, PlainKey>
 
 /** An upload's problem, for its tile and the line under the strip. */

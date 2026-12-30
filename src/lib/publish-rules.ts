@@ -3,16 +3,19 @@
 // Instagram: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media
 // Facebook Reels: https://developers.facebook.com/documentation/video-api/guides/reels-publishing
 // TikTok: https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide
+// YouTube Shorts: https://support.google.com/youtube/answer/15424877 and https://developers.google.com/youtube/v3/docs/videos
 import type { Platform } from '#/server/social/types'
 import type { MediaKind, PublishError } from './publish'
 
 /** What the rules read about a file: an uploaded file's row, or a carousel slide as the export will draw it. */
 export type MediaFacts = { kind: MediaKind; sizeBytes: number; durationMs: number | null; width: number | null; height: number | null }
 
-export const POST_FORMATS = ['photo', 'carousel', 'reel', 'video', 'photo_post', 'multi_photo'] as const
+export const POST_FORMATS = ['photo', 'carousel', 'reel', 'video', 'photo_post', 'multi_photo', 'short'] as const
 /** photo: one feed photo. carousel: Instagram's. reel: one video on Instagram or Facebook. video: one TikTok video.
- *  photo_post: TikTok's photos. multi_photo: a Facebook Page post of several photos. */
+ *  photo_post: TikTok's photos. multi_photo: a Facebook Page post of several photos. short: one video on YouTube. */
 export type PostFormat = (typeof POST_FORMATS)[number]
+
+export type CaptionProblem = Extract<PublishError, 'caption_too_long' | 'angle_brackets'>
 
 export type TargetReason = Extract<
   PublishError,
@@ -23,7 +26,8 @@ export type TargetReason = Extract<
   | 'video_too_short'
   | 'video_too_long'
   | 'photo_too_large'
-  | 'caption_too_long'
+  | 'not_vertical'
+  | CaptionProblem
 >
 
 export type WhatAccountGets = { ok: true; format: PostFormat; captionMax: number } | { ok: false; reason: TargetReason }
@@ -43,6 +47,7 @@ type PlatformRules = {
 }
 
 const MB = 1024 ** 2
+const GB = 1024 ** 3
 
 /** Instagram takes an image from 4:5 to 1.91:1, width over height. */
 export const instagramTakesRatio = (ratio: number) => ratio >= 0.8 && ratio <= 1.91
@@ -66,14 +71,21 @@ const facebookFile: FileRule = (file, format) => {
   return file.durationMs > 90_000 ? 'video_too_long' : null
 }
 
-/** Photos up to 1080p. A video's longest length comes from creator_info, so only when it is known. */
+/** Photos up to 1080p, videos up to 4 GB. A video's longest length comes from creator_info, so only when it is known. */
 const tiktokFile: FileRule = (file, _format, { tiktokMaxDurationSec }) => {
   if (file.kind === 'image') {
     const { width, height } = file
     const fits = width === null || height === null || (Math.min(width, height) <= 1080 && Math.max(width, height) <= 1920)
     return fits ? null : 'photo_too_large'
   }
+  if (file.sizeBytes > 4 * GB) return 'file_too_large'
   return tiktokMaxDurationSec !== undefined && file.durationMs !== null && file.durationMs > tiktokMaxDurationSec * 1000 ? 'video_too_long' : null
+}
+
+/** YouTube makes a Short of a square or vertical video of up to three minutes. Anything else would post as a long video. */
+const youtubeFile: FileRule = ({ durationMs, width, height }) => {
+  if (width && height && width > height) return 'not_vertical'
+  return durationMs !== null && durationMs > 3 * 60_000 ? 'video_too_long' : null
 }
 
 export const PLATFORM_RULES: Record<Platform, PlatformRules> = {
@@ -100,17 +112,31 @@ export const PLATFORM_RULES: Record<Platform, PlatformRules> = {
     captionMax: { video: 2200, photo_post: 4000 },
     file: tiktokFile,
   },
-  // Glendy doesn't publish to YouTube yet.
+  // Shorts only. The caption is the video's description; its title is one of the settings.
   youtube: {
     maxItems: 1,
-    formats: { photo: null, photos: null, video: null, videos: null, mixed: null },
-    captionMax: {},
-    file: () => null,
+    formats: { photo: null, photos: null, video: 'short', videos: null, mixed: null },
+    // In bytes (captionLength).
+    captionMax: { short: 5000 },
+    file: youtubeFile,
   },
 }
 
 /** The longest caption any account takes: the cap on a request before each account checks its own. */
 export const LONGEST_CAPTION = Math.max(...Object.values(PLATFORM_RULES).flatMap((r) => Object.values(r.captionMax)))
+
+/** A caption's length as the platform counts it: YouTube in UTF-8 bytes. */
+export const captionLength = (platform: Platform, caption: string) =>
+  platform === 'youtube' ? new TextEncoder().encode(caption).length : caption.length
+
+/** YouTube refuses a title or a description with either. */
+export const ANGLE_BRACKETS = /[<>]/
+
+/** Why the platform refuses the caption, or null. */
+export function captionProblem(platform: Platform, caption: string, max: number): CaptionProblem | null {
+  if (captionLength(platform, caption) > max) return 'caption_too_long'
+  return platform === 'youtube' && ANGLE_BRACKETS.test(caption) ? 'angle_brackets' : null
+}
 
 const shapeOf = (kinds: readonly MediaKind[]): Shape => {
   const videos = kinds.filter((k) => k === 'video').length
@@ -143,12 +169,13 @@ export function whatAccountGets(
   opts: { caption?: string; tiktokMaxDurationSec?: number } = {},
 ): WhatAccountGets {
   const rules = PLATFORM_RULES[platform]
-  if (media.length > rules.maxItems) return { ok: false, reason: 'too_many_files' }
   const format = formatOf(platform, media.map((file) => file.kind))
   if (!format) return { ok: false, reason: 'unsupported_media' }
+  if (media.length > rules.maxItems) return { ok: false, reason: 'too_many_files' }
   const problem = media.map((file) => rules.file(file, format, opts)).find((reason) => reason !== null)
   if (problem) return { ok: false, reason: problem }
   const captionMax = rules.captionMax[format] ?? 0
-  if (opts.caption !== undefined && opts.caption.length > captionMax) return { ok: false, reason: 'caption_too_long' }
+  const refused = opts.caption === undefined ? null : captionProblem(platform, opts.caption, captionMax)
+  if (refused) return { ok: false, reason: refused }
   return { ok: true, format, captionMax }
 }
