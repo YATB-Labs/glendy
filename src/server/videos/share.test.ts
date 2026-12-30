@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { safeNextPath } from '#/lib/oauth-redirect'
 import { migratedDrizzle } from '#/server/db/test-db'
+import { settled } from '#/server/test-workers-env'
 
 const harness = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof migratedDrizzle> }))
 vi.mock('#/server/posthog', () => ({ getServerPostHog: vi.fn(), captureServerException: vi.fn() }))
@@ -347,7 +348,11 @@ describe('the invite email', () => {
 })
 
 describe('asking for access', () => {
-  const ask = (viewer: { userId: string } | null, link: string, words: { name?: string; message?: string } = {}) => share.askForVideoAccess(viewer, share.askForVideoAccessInput.parse({ link, ...words }))
+  const ask = async (viewer: { userId: string } | null, link: string, words: { name?: string; message?: string } = {}) => {
+    const result = await share.askForVideoAccess(viewer, share.askForVideoAccessInput.parse({ link, ...words }))
+    await settled()
+    return result
+  }
   const sharingNow = async () => must(await share.getVideoSharing(dana, { videoId: 'v1' })).sharing
   const decline = (email: string) => share.declineVideoAccess(dana, share.declineVideoAccessInput.parse({ videoId: 'v1', email }))
   const waitingCount = async () => must(await getVideo(sam, { videoId: 'v1' })).accessRequestCount
@@ -363,13 +368,13 @@ describe('asking for access', () => {
     expect((await sharingNow()).requests).toMatchObject([{ email: 'priya@guest.co', name: 'Priya', message: 'I edit the sponsor cut.' }])
     expect(await waitingCount()).toBe(1)
     expect(must(await getVideo({ ...sam, onlyVideoId: 'v1' }, { videoId: 'v1' })).accessRequestCount).toBe(0)
-    expect(emails).toMatchObject([{ to: 'dana@x.co', replyTo: 'Priya@guest.co', subject: 'Priya asks to see “Launch day”' }])
+    expect(emails).toMatchObject([{ to: 'dana@x.co', replyTo: 'priya@guest.co', subject: 'Priya asks to see “Launch day”' }])
     const next = new URL(/https:\S+/.exec(emails[0].text)![0]).searchParams.get('next')
     expect(next).toBe('/videos/v1?share=1')
     expect(safeNextPath(next)).toBe(next)
   })
 
-  it('emails the owners and admins who can open video projects, or else the first member who can', async () => {
+  it('emails only the owners and admins who can open video projects', async () => {
     const link = await newLink()
     sql(`UPDATE brand_member SET role = 'admin' WHERE user_id = 'sam'`)
     must(await ask(priya, link))
@@ -380,7 +385,10 @@ describe('asking for access', () => {
     vi.mocked(getServerPostHog).mockReturnValue({ evaluateFlags: async (id: string) => ({ getFlag: () => id === 'sam' }) } as never)
     must(await ask(eve, link))
     vi.mocked(getServerPostHog).mockReset()
-    expect(emails.map((email) => email.to)).toEqual(['sam@x.co'])
+    expect(emails).toEqual([])
+    // Nobody is told, but the request waits.
+    Object.assign(env, { VIDEO_EDITING_ENABLED: 'true' })
+    expect(await sharingNow()).toMatchObject({ requests: [{ name: 'Priya' }, { name: 'Eve' }] })
   })
 
   it('needs a confirmed email, a name, and a link that is on', async () => {

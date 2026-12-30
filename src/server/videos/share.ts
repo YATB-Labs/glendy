@@ -1,6 +1,6 @@
 // A video's link for people outside the team: who it lets in, and what they get (docs/design/video-sharing.md). Everyone
 // in the team may change it, whatever their role. guestRole in #/lib/video-share holds the rule.
-import { env } from 'cloudflare:workers'
+import { env, waitUntil } from 'cloudflare:workers'
 import { and, asc, desc, eq, exists, isNotNull, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_INVITE_EMAILS } from '#/lib/team'
@@ -8,9 +8,9 @@ import { guestRole, linkOff, SHARE_ACCESS, SHARE_ROLES, watchPath, type ShareAcc
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, brandMember, user, video, videoAccessRequest, videoDraft, videoShare, videoSharePerson } from '#/server/db/schema'
-import { sendAccessRequestEmail } from '#/server/email'
-import { flagEnabledForUser } from '#/server/feature-flags'
 import { randomSecret } from '#/server/mcp/oauth'
+import { recordEvent } from '#/server/notifications/record'
+import { sendNotifications } from '#/server/notifications/send'
 import { actorRow, email, membersWith } from '#/server/team/invites'
 import { askersAmong, requestsOf, waiting, waitingRequests } from './access-requests'
 import { sharedComments, type SharedCommentThread } from './comments'
@@ -296,7 +296,7 @@ export const askForVideoAccessInput = shareLinkInput.extend({
 })
 
 /**
- * Asks the team to let this viewer in, and emails those who run it. Once: asking again changes nothing and emails nobody,
+ * Asks the team to let this viewer in, and tells those who run it. Once: asking again changes nothing and tells nobody,
  * also after a no, and answers the same. Someone who can open the video already is told so (`ok`), and asks nobody.
  */
 export async function askForVideoAccess(
@@ -309,11 +309,12 @@ export async function askForVideoAccess(
   const person = await namedViewer(viewer, name)
   if (!person.ok) return person
   const { userId } = person
-  const { id: videoId, title, brandId } = found.closed
+  const { id: videoId, brandId } = found.closed
+  const now = Date.now()
   // One statement counts and takes the place, so that requests at the same time can't pass the limit together. It also
   // finds nobody who joined the team in the meantime.
   const joined = db.select({ one: sql`1` }).from(brandMember).where(and(eq(brandMember.brandId, brandId), eq(brandMember.userId, userId)))
-  const [asked] = await db
+  const request = db
     .insert(videoAccessRequest)
     .select(
       db
@@ -322,32 +323,19 @@ export async function askForVideoAccess(
           userId: user.id,
           message: sql<string | null>`${message || null}`.as('message'),
           declinedAt: sql<Date | null>`NULL`.as('declined_at'),
-          createdAt: sql<Date>`${Date.now()}`.as('created_at'),
+          createdAt: sql<Date>`${now}`.as('created_at'),
         })
         .from(user)
         .where(and(eq(user.id, userId), notExists(joined), lt(db.$count(videoAccessRequest, waiting(videoId)), MAX_WAITING))),
     )
     .onConflictDoNothing()
     .returning({ videoId: videoAccessRequest.videoId })
+  const made = exists(db.select({ one: sql`1` }).from(videoAccessRequest).where(and(eq(videoAccessRequest.videoId, videoId), eq(videoAccessRequest.userId, userId), eq(videoAccessRequest.createdAt, new Date(now)))))
+  // Someone who is let in and taken out again can ask again, so the time is a part of the key.
+  const [[asked]] = await db.batch([request, recordEvent('video_access_request', { brandId, subjectId: videoId, itemId: userId, key: `${videoId}:${userId}:${now}` }, made)])
   if (!asked) return (await requestBy(userId, videoId)) || (await requireBrand(userId, brandId)) ? { ok: true } : { ok: false, error: 'too_many' }
-  const url = new URL(`/login?${new URLSearchParams({ next: `/videos/${videoId}?share=1` })}`, env.BETTER_AUTH_URL).toString()
-  const from = { name: person.name, email: person.email }
-  // The Share button shows the request too, so one that can't be emailed isn't lost.
-  await Promise.all((await answerersOf(brandId)).map((to) => sendAccessRequestEmail(to, { title, from, message: message || null, url }).catch((error) => console.error('Access request email failed', { error: String(error) }))))
+  waitUntil(sendNotifications({ brandId }).catch((error) => console.error('Notifications failed', { error: String(error) })))
   return { ok: true }
-}
-
-/** Who is emailed about a request: the owners and admins who can open video projects, or else the first member who can. */
-async function answerersOf(brandId: string) {
-  const members = await db
-    .select({ userId: user.id, email: user.email, role: brandMember.role })
-    .from(brandMember)
-    .innerJoin(user, eq(user.id, brandMember.userId))
-    .where(eq(brandMember.brandId, brandId))
-    .orderBy(asc(brandMember.createdAt))
-  const able = (await Promise.all(members.map(async (member) => ((await flagEnabledForUser('videoEditing', member.userId)) ? [member] : [])))).flat()
-  const running = able.filter((member) => member.role !== 'member')
-  return (running.length > 0 ? running : able.slice(0, 1)).map((member) => member.email)
 }
 
 /** Serves a cut, or its poster, that a link shows this viewer. */

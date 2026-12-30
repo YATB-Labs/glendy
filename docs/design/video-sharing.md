@@ -104,8 +104,8 @@ or in their AI chat, where the agent then calls `send_video_comment_replies`.
 
 ## Emails about replies
 
-A guest gets an email when someone in the team answers in a thread they wrote in, with a reply for everyone. Nobody is
-emailed about what a guest writes.
+A guest gets an email when someone in the team answers in a thread they wrote in, with a reply for everyone. What a guest
+writes goes to the team, as a [notification](notifications.md) that each person can turn off.
 
 - `emailReplies` runs with the five-minute cron. It sends once the oldest reply that a guest hasn't been told of is five
   minutes old, so many answers make one email for each guest and video, and a reply deleted right away makes none.
@@ -134,9 +134,8 @@ It shows only what the team typed, the address. A name next to it would tell who
 Someone signed in with a verified email whom the link refuses with `no_access` can ask the team to let them in, with their
 name and a message.
 
-- The owners and admins who have the flag get an email, or the first member who has it when none of them does. Its button
-  opens the video's page with the Share window, `/videos/<id>?share=1`. The Share button counts the requests for everyone
-  in the team. An email that fails is not sent again, because the count is still there.
+- The owners and admins get a [notification](notifications.md). Its button opens the video's page with the Share window,
+  `/videos/<id>?share=1`. The Share button counts the requests for everyone in the team.
 - **Allow** is `addVideoPeople`. It deletes the request and always sends the link, also to someone who had an invite before
   the video was closed. The request stays when a teammate closes the video or turns the link off at
   that moment.

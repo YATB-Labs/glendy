@@ -8,6 +8,7 @@ import type { FontName } from '#/lib/brand-kit'
 import type { Category } from '#/lib/changelog'
 import type { Aspect, CarouselDoc, Op, Slide } from '#/lib/carousel-doc'
 import { POST_SOURCES, type PublishError } from '#/lib/publish'
+import { NOTIFICATION_TYPES } from '#/lib/notifications'
 import { INVITE_STATUSES, ROLES } from '#/lib/team'
 import { SHARE_ACCESS, SHARE_ROLES } from '#/lib/video-share'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
@@ -128,6 +129,7 @@ export const referralSource = lookupTable('referral_source', REFERRAL_SOURCES)
 
 export const brandRole = lookupTable('brand_role', ROLES)
 export const brandInviteStatus = lookupTable('brand_invite_status', INVITE_STATUSES)
+export const notificationType = lookupTable('notification_type', NOTIFICATION_TYPES)
 
 export const PLATFORMS = ['tiktok', 'instagram', 'facebook', 'youtube'] as const
 export const platform = lookupTable('platform', PLATFORMS)
@@ -2192,6 +2194,73 @@ export const videoReplyEmailStop = sqliteTable(
     createdAt: timestamps.createdAt,
   },
   (t) => [primaryKey({ columns: [t.videoId, t.userId] }), index('video_reply_email_stop_user_idx').on(t.userId)],
+)
+
+// What happened in a team that it is told about (src/server/notifications/). The rows of one batch are told in one message.
+export const notificationEvent = sqliteTable(
+  'notification_event',
+  {
+    // Made from what happened, so that a retry adds none.
+    id: text('id').primaryKey(),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: NOTIFICATION_TYPES })
+      .notNull()
+      .references(() => notificationType.code),
+    // What it is about, such as the video. Events of one type about the same thing are told together.
+    subjectId: text('subject_id').notNull(),
+    // What happened to it, such as the comment. The type's `tell` reads both.
+    itemId: text('item_id').notNull(),
+    // Null: waiting for others until due_at.
+    batchId: text('batch_id'),
+    dueAt: ms('due_at').notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    index('notification_event_waiting_idx').on(t.dueAt).where(sql`${t.batchId} IS NULL`),
+    index('notification_event_batch_idx').on(t.batchId),
+    index('notification_event_brand_idx').on(t.brandId),
+    index('notification_event_created_idx').on(t.createdAt),
+  ],
+)
+
+// One batch for one receiver.
+export const notificationDelivery = sqliteTable(
+  'notification_delivery',
+  {
+    batchId: text('batch_id').notNull(),
+    // `email:<user id>`. Not a foreign key: whether they still get it is checked as it is sent.
+    receiver: text('receiver').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    // When to try. Set to the next try before each one, so that no two runs send it, and one that stops halfway is tried
+    // again. Null: sent, or given up.
+    nextAt: ms('next_at'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    primaryKey({ columns: [t.batchId, t.receiver] }),
+    index('notification_delivery_next_idx').on(t.nextAt).where(sql`${t.nextAt} IS NOT NULL`),
+    index('notification_delivery_created_idx').on(t.createdAt),
+  ],
+)
+
+// Whether someone in a team wants a type by email. No row: they do.
+export const notificationEmail = sqliteTable(
+  'notification_email',
+  {
+    brandId: text('brand_id').notNull(),
+    userId: text('user_id').notNull(),
+    type: text('type', { enum: NOTIFICATION_TYPES })
+      .notNull()
+      .references(() => notificationType.code),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.brandId, t.userId, t.type] }),
+    foreignKey({ columns: [t.brandId, t.userId], foreignColumns: [brandMember.brandId, brandMember.userId] }).onDelete('cascade'),
+  ],
 )
 
 // The uploads attached to a review comment or a reply, in order. A link may come before its file is here: the comment

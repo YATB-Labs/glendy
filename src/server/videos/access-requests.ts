@@ -22,13 +22,14 @@ export async function askersAmong(videoId: string, emails: string[]) {
 
 export type AccessRequest = { email: string; name: string; message: string | null; requestedAt: Date }
 
-export async function waitingRequests(videoId: string): Promise<AccessRequest[]> {
+/** `of`: only those of these users. */
+export async function waitingRequests(videoId: string, of?: string[]): Promise<AccessRequest[]> {
   const rows = await db
     .select({ email: sql<string>`lower(${user.email})`, name: user.name, displayName: profile.displayName, message: videoAccessRequest.message, requestedAt: videoAccessRequest.createdAt })
     .from(videoAccessRequest)
     .innerJoin(user, eq(user.id, videoAccessRequest.userId))
     .leftJoin(profile, eq(profile.userId, user.id))
-    .where(waiting(videoId))
+    .where(and(waiting(videoId), of && sql`${user.id} IN (SELECT value FROM json_each(${JSON.stringify(of)}))`))
     .orderBy(asc(videoAccessRequest.createdAt))
   return rows.map((row) => ({ email: row.email, name: personName(row), message: row.message, requestedAt: row.requestedAt }))
 }
