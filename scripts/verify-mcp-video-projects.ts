@@ -777,7 +777,10 @@ try {
     await fromTeamMail.waitForTimeout(1500)
     const shown = [await guestSwitch.isChecked()]
     await heldSave
-    for (let i = 0; i < 15; i++) {
+    // And once more while the page reads it back.
+    await fromTeamMail.locator('aside').getByRole('button', { name: 'Dana' }).click()
+    await fromTeamMail.getByRole('menuitem', { name: 'Notifications' }).click()
+    for (let i = 0; i < 20; i++) {
       shown.push(await guestSwitch.isChecked())
       await fromTeamMail.waitForTimeout(100)
     }
