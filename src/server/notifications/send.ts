@@ -37,7 +37,7 @@ function lanes(count: number) {
 }
 type InTurn = ReturnType<typeof lanes>
 
-type Receiver = { address: string } | { webhook: { id: string; sealedUrl: string } }
+type Receiver = { address: string } | { webhookId: string }
 
 /** Who may hear about a type in this team now and didn't turn it off, and the webhooks it is on for. Whether a person has its flag is asked before each send. */
 async function receiversFor(type: NotificationType, brandId: string): Promise<Map<string, Receiver>> {
@@ -48,14 +48,14 @@ async function receiversFor(type: NotificationType, brandId: string): Promise<Ma
     .leftJoin(notificationEmail, and(eq(notificationEmail.brandId, brandMember.brandId), eq(notificationEmail.userId, brandMember.userId), eq(notificationEmail.type, type)))
     .where(and(eq(brandMember.brandId, brandId), NOTIFICATIONS[type].managersOnly ? ne(brandMember.role, 'member') : undefined))
   const webhooks = db
-    .select({ id: notificationWebhook.id, sealedUrl: notificationWebhook.sealedUrl })
+    .select({ webhookId: notificationWebhook.id })
     .from(notificationWebhook)
     .innerJoin(notificationWebhookType, and(eq(notificationWebhookType.webhookId, notificationWebhook.id), eq(notificationWebhookType.type, type)))
     .where(eq(notificationWebhook.brandId, brandId))
   const [people, places] = await db.batch([members, webhooks])
   return new Map<string, Receiver>([
     ...people.filter(({ enabled }) => enabled !== false).map(({ userId, email }) => [EMAIL + userId, { address: email }] as const),
-    ...places.map((webhook) => [WEBHOOK + webhook.id, { webhook }] as const),
+    ...places.map(({ webhookId }) => [WEBHOOK + webhookId, { webhookId }] as const),
   ])
 }
 
@@ -147,7 +147,7 @@ async function deliver(batchId: string, to: string[], now: number, inTurn: InTur
         if (told && found) {
           if (able[i] === undefined) throw new Error(`No answer about the flag ${flag}`)
           const url = afterLogin(told.path)
-          if ('webhook' in found) await inTurn(() => sendToWebhook(found.webhook, { ...told, id: batchId, type, createdAt, team, url }))
+          if ('webhookId' in found) await inTurn(() => sendToWebhook(found.webhookId, { ...told, id: batchId, type, createdAt, team, url }))
           else if (able[i]) await sendNotificationEmail(found.address, { ...told, team, url, settingsUrl: settingsUrl(brandId) })
         }
       } catch (error) {

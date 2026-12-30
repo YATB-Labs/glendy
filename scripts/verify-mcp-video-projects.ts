@@ -769,7 +769,8 @@ try {
     const states = (answer: Record<string, unknown>) => (answer.emails as { type: string; enabled: boolean }[]).map((email) => `${email.type}: ${email.enabled}`).join()
     expect(states(turnedOff) === 'video_guest_comment: false,video_access_request: true' && states(readBack) === states(turnedOff), 'their agent turns that email off, and reads it back', readBack)
     const settingsAt = /Choose your emails: (\S+)/.exec(teamMail)?.[1] ?? ''
-    await fromTeamMail.goto(settingsAt)
+    await fromTeamMail.goto(settingsAt, { waitUntil: 'networkidle' })
+    await hydrated(fromTeamMail, 'main [role=switch]')
     const guestSwitch = fromTeamMail.getByRole('switch', { name: 'A guest comments on a video' })
     await guestSwitch.waitFor()
     expect(new URL(fromTeamMail.url()).pathname === '/notifications' && !(await guestSwitch.isChecked()) && (await fromTeamMail.getByRole('switch', { name: 'Someone asks to see a video' }).isChecked()), 'the email links to the page with their switches, where the one their agent turned off is off')

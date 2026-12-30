@@ -1,8 +1,9 @@
 // Posts a notification to a webhook of a team: a Slack or Discord channel in that app's format, anything else as JSON. The
 // address is a secret, because whoever has it can post there. It is stored sealed, and no log, error or answer has it.
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
+import type { NotificationType } from '#/lib/notifications'
 import { db } from '#/server/db/client'
-import { notificationWebhook } from '#/server/db/schema'
+import { notificationWebhook, notificationWebhookType } from '#/server/db/schema'
 import { excerpt, oneLine } from '#/server/email'
 import { validateRemoteUrl } from '#/server/remote-file'
 // eslint-disable-next-line no-restricted-imports -- The rule keeps social tokens in one file. This one is where webhook addresses are opened, and nowhere else.
@@ -22,18 +23,22 @@ export type WebhookMessage = Pick<Told, 'headline' | 'entries' | 'action'> & {
   url: string
 }
 
+const isDiscord = (url: URL) => /^((ptb|canary)\.)?discord(app)?\.com$/.test(url.hostname)
+
 /** The address if messages may go there: public HTTPS, and not this deployment. A live check runs its receiver on this machine. */
 export function webhookUrl(address: string) {
   const url = import.meta.env.DEV && /^http:\/\/localhost:\d+\//.test(address) ? new URL(address) : validateRemoteUrl(address)
-  // It is never sent, so with another one it is the same address.
-  if (url) url.hash = ''
+  if (!url) return null
+  // With another one of these it is the same address: a hash is never sent, and `wait` is ours to choose.
+  url.hash = ''
+  if (isDiscord(url)) url.searchParams.delete('wait')
   return url
 }
 
 export const sealAddress = async (webhookId: string, url: URL) => seal(await keyring(), url.href, `${webhookId}:url`)
 
 /** A title or a name, which someone may have made as long as they like: Slack and Discord refuse a message that is too long. More people read a channel than may see addresses in the app, so none is in it. */
-const short = (text: string) => /^.{0,200}/su.exec(text)![0].replace(/\S+/g, (word) => (/\S@\S/.test(word) ? 'Someone' : word))
+const short = (text: string) => /^.{0,200}/su.exec(text)![0].replace(/\S+/g, (word) => (/[\p{L}\p{N}_+-]@\S/u.test(word) ? 'Someone' : word))
 
 const slackEscaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const discordEscaped = (text: string) => text.replace(/[\\`*_~|<>[\]()#:@-]/g, '\\$&')
@@ -43,8 +48,7 @@ function requestFor(url: URL, message: WebhookMessage): { to: URL; body: object 
   const title = short(headline)
   const all = entries.map(({ who, where, words }) => ({ who: `${short(who)}${where ? `, ${where}` : ''}`, words }))
   const isSlack = url.hostname === 'hooks.slack.com'
-  const isDiscord = /^((ptb|canary)\.)?discord(app)?\.com$/.test(url.hostname)
-  if (!isSlack && !isDiscord) {
+  if (!isSlack && !isDiscord(url)) {
     // Field by field: what else there is to tell, such as an address, stays out.
     return { to: url, body: { id, type, createdAt, team, title, text: [title, ...all.map(({ who, words }) => (words ? `${who}:\n${words}` : who))].join('\n\n'), url: message.url } }
   }
@@ -89,22 +93,30 @@ export async function postMessage(address: string, message: WebhookMessage): Pro
   const response = await fetch(to, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => {
     throw new Error('The webhook gave no answer')
   })
-  await response.body?.cancel()
+  // It arrived or was refused by now, also when the time runs out here.
+  await response.body?.cancel().catch(() => {})
   if (response.status >= 500 || [408, 425, 429].includes(response.status)) throw new Error(`The webhook answered ${response.status}`)
   return response.ok
 }
 
-/** Posts to a team's webhook, and keeps whether the last message arrived. */
-export async function sendToWebhook(webhook: { id: string; sealedUrl: string }, message: WebhookMessage) {
+/** Posts to a team's webhook, unless it was deleted or this type turned off while it waited, and keeps whether the last message arrived. */
+export async function sendToWebhook(webhookId: string, message: WebhookMessage & { type: NotificationType }) {
+  const webhook = await db
+    .select({ sealedUrl: notificationWebhook.sealedUrl })
+    .from(notificationWebhook)
+    .innerJoin(notificationWebhookType, and(eq(notificationWebhookType.webhookId, notificationWebhook.id), eq(notificationWebhookType.type, message.type)))
+    .where(eq(notificationWebhook.id, webhookId))
+    .get()
+  if (!webhook) return
   let arrived = false
   try {
-    arrived = await postMessage(await open(await keyring(), webhook.sealedUrl, `${webhook.id}:url`), message)
+    arrived = await postMessage(await open(await keyring(), webhook.sealedUrl, `${webhookId}:url`), message)
   } finally {
     // Not being able to note it doesn't make an arrived message one to send again.
     await db
       .update(notificationWebhook)
       .set({ failedAt: arrived ? null : new Date() })
-      .where(eq(notificationWebhook.id, webhook.id))
+      .where(eq(notificationWebhook.id, webhookId))
       .catch((error: unknown) => console.error('Noting a webhook failed', { error: String(error) }))
   }
 }

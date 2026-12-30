@@ -67,7 +67,7 @@ export async function createNotificationWebhook(actor: BrandActor, { brandId, ur
         .from(notificationWebhook)
         .innerJoin(sql`json_each(${JSON.stringify(chosen)})`, sql`true`)
         .where(and(eq(notificationWebhook.id, id), eq(notificationWebhook.sealedUrl, sealedUrl))),
-    ),
+    ).onConflictDoNothing(),
   ])
   return { ok: true, webhook: (await one(team.id, id, available))! } as const
 }

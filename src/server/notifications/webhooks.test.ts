@@ -93,6 +93,15 @@ describe('connecting a webhook', () => {
     expect(fetched).toHaveBeenCalledTimes(1)
   })
 
+  it('finds a Discord channel again whatever its address says about waiting', async () => {
+    expect(await connect(`${DISCORD}?thread_id=7&wait=true`)).toEqual(await connect(`${DISCORD}?thread_id=7`))
+    expect(fetched.mock.calls.map(([url]) => url.search)).toEqual(['?thread_id=7&wait=true'])
+  })
+
+  it('takes a type that is named twice', async () => {
+    expect((await connect(SLACK, { types: ['video_guest_comment', 'video_guest_comment'] })).types[0].enabled).toBe(true)
+  })
+
   it('keeps the choice of one when two add the same address at once', async () => {
     await Promise.all([connect(SLACK), connect(SLACK, { types: ['video_access_request'] })])
     expect((await webhooks())!.map((webhook) => webhook.types.filter((one) => one.enabled).length)).toEqual([1])
@@ -171,6 +180,14 @@ describe('posting to a webhook', () => {
     expect(JSON.stringify(posts(OTHER))).not.toMatch(/priya@/i)
   })
 
+  it('keeps a title that starts with a handle', async () => {
+    await connect(OTHER)
+    sql(`UPDATE video SET title = '@mkbhd review'`)
+    await says('Hello')
+    await sweep()
+    expect(posts(OTHER)[0].title).toBe('Priya commented on “@mkbhd review”')
+  })
+
   it('gives Slack its format, where a stranger’s words are plain text', async () => {
     await connect(SLACK)
     sql(`UPDATE user SET name = '<!channel>' WHERE id = 'priya'`)
@@ -224,6 +241,15 @@ describe('posting to a webhook', () => {
     expect((await webhooks())![0].failedAt).toBeInstanceOf(Date)
   })
 
+  it('posts once when the time runs out just after it arrived', async () => {
+    await connect(OTHER)
+    await says('Hello')
+    fetched.mockResolvedValueOnce(new Response(new ReadableStream({ start: (controller) => controller.error(new Error('timeout')) })))
+    await sweep()
+    await sweep(30)
+    expect(posts(OTHER)).toHaveLength(1)
+  })
+
   it('posts once when it can’t note that a message arrived', async () => {
     await connect(OTHER)
     await says('Hello')
@@ -261,6 +287,20 @@ describe('posting to a webhook', () => {
     })
     await sweep()
     expect([fetched.mock.calls.length, most]).toEqual([10, 4])
+  })
+
+  it('says nothing to one that is deleted or turned off while it waits its turn', async () => {
+    const ids: string[] = []
+    for (let i = 0; i < 6; i++) ids.push((await connect(`https://hooks.example.com/${i}`)).id)
+    await says('Hello')
+    fetched.mockClear().mockImplementation(async () => {
+      // The first four are on their way.
+      sql(`DELETE FROM notification_webhook WHERE id = '${ids[4]}'; DELETE FROM notification_webhook_type WHERE webhook_id = '${ids[5]}'`)
+      return new Response('ok')
+    })
+    await sweep()
+    await sweep(30)
+    expect(fetched.mock.calls.map(([url]) => url.pathname).sort()).toEqual(['/0', '/1', '/2', '/3'])
   })
 
   it('says nothing old to one that is added again', async () => {
