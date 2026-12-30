@@ -54,7 +54,7 @@ export const startUploadInput = file.extend({ brandId: z.string().min(1), upload
 /** Opens a file's upload under the id the client chose. Opening it again is fine. */
 export async function startUpload(actor: Actor, input: z.input<typeof startUploadInput>) {
   const { uploadId: id, brandId, contentType, sizeBytes, ...rest } = startUploadInput.parse(input)
-  if (!(await requireBrand(actor.userId, brandId))) return NOT_FOUND
+  if (!(await requireBrand(actor, brandId))) return NOT_FOUND
   const kind = kindOf(contentType, sizeBytes)
   const row = { ...brandAssetRow(actor, { id, brandId, contentType, sizeBytes, fileName: baseName(rest.fileName).slice(-255) }, 'uploading'), kind }
   const { uploadId } = await env.MEDIA.createMultipartUpload(row.r2Key, { httpMetadata: { contentType } })
@@ -82,7 +82,7 @@ export async function requestUploads(actor: Actor, brandId: string, files: z.inp
 /** Signs the URL of an unfinished upload again, for the parts that aren't here yet. */
 export async function resumeUpload(actor: Actor, { uploadId, fileName, sizeBytes }: { uploadId: string; fileName: string; sizeBytes: number }) {
   const found = await findUpload(uploadId)
-  if (!found || !(await requireBrand(actor.userId, found.brandId))) return NOT_FOUND
+  if (!found || !(await requireBrand(actor, found.brandId))) return NOT_FOUND
   if (found.status === 'ready') return { ok: false, error: 'already_uploaded' } as const
   if (!found.uploadId) return NOT_FOUND
   if (found.sizeBytes !== sizeBytes) return { ok: false, error: 'other_size', sizeBytes: found.sizeBytes } as const
@@ -94,7 +94,7 @@ export async function resumeUpload(actor: Actor, { uploadId, fileName, sizeBytes
 /** Puts one upload in the library once all its bytes are here, or names the parts that aren't. */
 export async function finishUpload(actor: Actor, uploadId: string) {
   const found = await findUpload(uploadId)
-  if (!found || !(await requireBrand(actor.userId, found.brandId))) return NOT_FOUND
+  if (!found || !(await requireBrand(actor, found.brandId))) return NOT_FOUND
   if (await finish(found)) return { ok: true, uploadId } as const
   const { missingParts } = await sentParts(partsPrefix(stored(found)), partCount(found.sizeBytes))
   return missingParts.length ? ({ ok: false, error: 'not_uploaded', missingParts } as const) : ({ ok: false, error: 'bad_part' } as const)
@@ -120,7 +120,7 @@ export const uploadPartOfInput = uploadPartInput.omit({ mediaId: true }).extend(
 export async function receiveUploadPart(actor: Actor | null, input: z.infer<typeof uploadPartOfInput>, url: string, body: ReadableStream, now?: number): Promise<UploadPartResult> {
   const { uploadId, partNumber, contentLength } = input
   const found = await findUpload(uploadId)
-  if (!found?.uploadId || !((await signedIn(PART_PURPOSE, uploadId, url, now)) || (actor && (await requireBrand(actor.userId, found.brandId))))) return NOT_FOUND
+  if (!found?.uploadId || !((await signedIn(PART_PURPOSE, uploadId, url, now)) || (actor && (await requireBrand(actor, found.brandId))))) return NOT_FOUND
   if (partNumber > partCount(found.sizeBytes) || contentLength !== partSize(found.sizeBytes, partNumber)) return { ok: false, error: 'bad_part' }
   const { etag } = await env.MEDIA.resumeMultipartUpload(found.r2Key, found.uploadId).uploadPart(partNumber, body)
   await saveEtag(partsPrefix(stored(found)), { partNumber, etag })
@@ -173,16 +173,22 @@ export const openUploadInput = z.object({
   fromSheet: z.number().int().min(0).default(0).describe(`For a video: the first storyboard image to show, from 0. One call shows up to ${MAX_SHEETS}.`),
 })
 
+/** A URL that serves an upload to whoever has it, for an hour. */
+export async function signedUploadUrl(brandId: string, id: string) {
+  const { expires, sig } = await signUntil(URL_PURPOSE, id, URL_TTL_S)
+  return { url: `${new URL(uploadPath(brandId, id), env.BETTER_AUTH_URL)}?${new URLSearchParams({ expires: String(expires), sig })}`, expiresAt: new Date(expires * 1000) }
+}
+
 /** An upload of any type for an agent: a URL that serves it for an hour, a picture as an image, and a video's transcript and storyboard. */
 export async function openUpload(actor: Actor, input: z.input<typeof openUploadInput>) {
   const { uploadId, fromSheet } = openUploadInput.parse(input)
   const found = await findUpload(uploadId)
-  if (!found || !(await requireBrand(actor.userId, found.brandId))) return NOT_FOUND
+  if (!found || !(await requireBrand(actor, found.brandId))) return NOT_FOUND
   if (found.status !== 'ready') return { ok: false, error: 'not_ready' } as const
   const { id, brandId, kind, fileName, contentType, sizeBytes, width, height, durationMs, thumbnailR2Key, r2Key } = found
   const isVideo = kind === 'video'
-  const [{ expires, sig }, analysis, transcript, sheetCount, sheets] = await Promise.all([
-    signUntil(URL_PURPOSE, id, URL_TTL_S),
+  const [link, analysis, transcript, sheetCount, sheets] = await Promise.all([
+    signedUploadUrl(brandId, id),
     db.select({ status: brandAssetAnalysis.status, description: brandAssetAnalysis.description }).from(brandAssetAnalysis).where(eq(brandAssetAnalysis.assetId, id)).get(),
     isVideo ? db.select({ language: brandAssetTranscript.language, hasSpeech: brandAssetTranscript.hasSpeech, segments: brandAssetTranscript.segments }).from(brandAssetTranscript).where(eq(brandAssetTranscript.assetId, id)).get() : undefined,
     isVideo ? db.$count(brandAssetStoryboard, eq(brandAssetStoryboard.assetId, id)) : 0,
@@ -223,8 +229,7 @@ export async function openUpload(actor: Actor, input: z.input<typeof openUploadI
         storyboard: { sheetCount, shown: sheets.map(({ sheet, startMs, frameCount }) => ({ sheet, startMs, frameCount })) },
       }),
     },
-    url: `${new URL(uploadPath(brandId, id), env.BETTER_AUTH_URL)}?${new URLSearchParams({ expires: String(expires), sig })}`,
-    expiresAt: new Date(expires * 1000),
+    ...link,
     images: read.flatMap((picture) => (picture.ok ? [picture.image] : [])),
   } as const
 }
@@ -237,7 +242,7 @@ export async function serveUpload(actor: Actor | null, { brandId, assetId }: { b
   const notFound = () => new Response('Not found', { status: 404 })
   const query = new URL(request.url).searchParams
   const [signed, found] = await Promise.all([signedIn(URL_PURPOSE, assetId, request.url, now), findUpload(assetId)])
-  if (found?.brandId !== brandId || found.status !== 'ready' || !(signed || (actor && (await requireBrand(actor.userId, brandId))))) return notFound()
+  if (found?.brandId !== brandId || found.status !== 'ready' || !(signed || (actor && (await requireBrand(actor, brandId))))) return notFound()
   const sheet = query.get('sheet')
   const small = query.get('size') === 'small' && found.thumbnailR2Key
   const key =

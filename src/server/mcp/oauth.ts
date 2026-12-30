@@ -590,7 +590,7 @@ export const setActiveBrandInput = z.object({ brandId: z.string().min(1) })
 
 /** Sets the brand this agent works in when a call names none. Other agents and the web app keep theirs. */
 export async function setActiveBrand(actor: McpActor, { brandId }: z.infer<typeof setActiveBrandInput>) {
-  const row = await requireBrand(actor.userId, brandId)
+  const row = await requireBrand(actor, brandId)
   if (!row) return { ok: false as const, error: 'not_found' as const, brandId }
   await db.update(mcpOauthGrant).set({ activeBrandId: brandId }).where(and(eq(mcpOauthGrant.id, actor.grantId), eq(mcpOauthGrant.userId, actor.userId)))
   return { ok: true as const, brandId, name: row.name, role: row.role }

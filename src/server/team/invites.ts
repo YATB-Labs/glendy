@@ -155,9 +155,9 @@ export async function listInvites(
 export const inviteIdInput = z.object({ inviteId: z.string().min(1) })
 
 /** A pending invite of a brand the actor is in, if their role may change it. */
-async function managedInvite(actor: Actor, inviteId: string) {
+async function managedInvite(actor: BrandActor, inviteId: string) {
   const invite = await db.select().from(brandInvite).where(eq(brandInvite.id, inviteId)).get()
-  const team = invite && (await requireBrand(actor.userId, invite.brandId))
+  const team = invite && (await ownedBrand(actor, invite.brandId))
   if (!team) return { ok: false as const, error: 'not_found' as const }
   if (!mayManage(team.role, invite.role)) return { ok: false as const, error: 'forbidden' as const }
   return { ok: true as const, invite, team }
@@ -165,7 +165,7 @@ async function managedInvite(actor: Actor, inviteId: string) {
 
 /** Emails a new link, good for another 7 days. The old one stops working. */
 export async function resendInvite(
-  actor: Actor,
+  actor: BrandActor,
   input: z.infer<typeof inviteIdInput>,
 ): Promise<{ ok: true; inviteId: string; expiresAt: Date } | { ok: false; error: 'not_found' | 'forbidden' | 'not_pending' | SendError }> {
   const { inviteId } = inviteIdInput.parse(input)
@@ -186,7 +186,7 @@ export async function resendInvite(
 
 /** Withdraws an invite, so that its link stops working. Safe to repeat. */
 export async function revokeInvite(
-  actor: Actor,
+  actor: BrandActor,
   input: z.infer<typeof inviteIdInput>,
 ): Promise<{ ok: true; inviteId: string } | { ok: false; error: 'not_found' | 'forbidden' | 'not_pending' }> {
   const { inviteId } = inviteIdInput.parse(input)
@@ -313,7 +313,7 @@ export async function acceptInvite(
     db.update(brandInvite).set({ status: 'accepted', updatedAt: now }).where(open),
   ])
   const [team, after] = await Promise.all([
-    requireBrand(actor.userId, invite.brandId),
+    requireBrand(actor, invite.brandId),
     db.select({ status: brandInvite.status }).from(brandInvite).where(eq(brandInvite.id, inviteId)).get(),
   ])
   if (after?.status === 'accepted') return team ? { ok: true, brandId: team.id, brandName: team.name, role: team.role } : { ok: false, error: 'used' }

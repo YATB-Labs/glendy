@@ -50,7 +50,7 @@ export const getWalletInput = z.object({ brandId: z.string().min(1), topupId: z.
 export async function getWallet(actor: Actor, input: z.infer<typeof getWalletInput>): Promise<{ ok: true; wallet: WalletView } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, topupId } = getWalletInput.parse(input)
-  const access = await requireManager(actor.userId, brandId)
+  const access = await requireManager(actor, brandId)
   if (!access.ok) return access
   const [balanceMicros, rows, topup] = await Promise.all([
     walletBalanceMicros(brandId),
@@ -90,7 +90,7 @@ export async function startTopup(
 ): Promise<{ ok: true; topupId: string; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' | 'checkout_failed' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, amountCents } = startTopupInput.parse(input)
-  const access = await requireManager(actor.userId, brandId)
+  const access = await requireManager(actor, brandId)
   if (!access.ok) return access
   try {
     const metadata = { kind: TOPUP_KIND, user_id: actor.userId, brand_id: brandId }

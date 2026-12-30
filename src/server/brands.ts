@@ -6,14 +6,22 @@ import { brand, brandMember } from './db/schema'
 import { captureUserEvent } from './posthog'
 import { addStarterStyles } from './styles/starters'
 
-/** The condition that `userId` is in the brand a query reads or joins, with one of `roles` if given. Every query for a brand's rows needs it. */
-export const memberOf = (userId: string, roles?: readonly Role[]) =>
-  exists(
+/** Someone who may be in a brand. An API key acts for its owner, but only in the key's brand: their others are not its. */
+export type Member = string | { userId: string; via?: string; onlyBrandId?: string }
+const userOf = (who: Member) => (typeof who === 'string' ? who : who.userId)
+const keyBrand = (who: Member) => (typeof who !== 'string' && who.via === 'api' ? (who.onlyBrandId ?? '') : undefined)
+
+/** The condition that `who` is in the brand a query reads or joins, with one of `roles` if given. Every query for a brand's rows needs it. */
+export const memberOf = (who: Member, roles?: readonly Role[]) => {
+  const only = keyBrand(who)
+  const isMember = exists(
     db
       .select({ one: sql`1` })
       .from(brandMember)
-      .where(and(eq(brandMember.brandId, brand.id), eq(brandMember.userId, userId), roles && inArray(brandMember.role, [...roles]))),
+      .where(and(eq(brandMember.brandId, brand.id), eq(brandMember.userId, userOf(who)), roles && inArray(brandMember.role, [...roles]))),
   )
+  return only === undefined ? isMember : and(eq(brand.id, only), isMember)
+}
 
 const brandsOf = (userId: string, brandId?: string) =>
   db
@@ -25,11 +33,14 @@ const brandsOf = (userId: string, brandId?: string) =>
     .orderBy(asc(brandMember.createdAt), asc(brand.id))
 
 /** The brand and the user's role in it, if they are in it. Every route or server function that takes a brand id goes through this. */
-export const requireBrand = (userId: string, brandId: string) => brandsOf(userId, brandId).get()
+export async function requireBrand(who: Member, brandId: string) {
+  const only = keyBrand(who)
+  return only === undefined || only === brandId ? brandsOf(userOf(who), brandId).get() : undefined
+}
 
 /** The brand, for what only its owners and admins may do. */
-export async function requireManager(userId: string, brandId: string) {
-  const row = await requireBrand(userId, brandId)
+export async function requireManager(who: Member, brandId: string) {
+  const row = await requireBrand(who, brandId)
   if (!row) return { ok: false as const, error: 'not_found' as const }
   return canManage(row.role) ? { ok: true as const, brand: row } : { ok: false as const, error: 'forbidden' as const }
 }
@@ -39,15 +50,16 @@ export type BrandActor = { userId: string; activeBrandId?: string | null; onlyBr
 
 /** The brand `brandId` names if the actor is in it. With no id, the one they work in, or else their first. */
 export async function ownedBrand(actor: BrandActor, brandId?: string) {
+  if (brandId && actor.onlyBrandId && brandId !== actor.onlyBrandId) return undefined
   const picked = brandId ?? actor.onlyBrandId
-  if (picked) return requireBrand(actor.userId, picked)
-  const active = actor.activeBrandId ? await requireBrand(actor.userId, actor.activeBrandId) : undefined
+  if (picked) return requireBrand(actor, picked)
+  const active = actor.activeBrandId ? await requireBrand(actor, actor.activeBrandId) : undefined
   return active ?? brandsOf(actor.userId).limit(1).get()
 }
 
-/** Every brand the actor is in, first joined first. `active` is the one used when a call names none. */
+/** Every brand the actor is in, or only the one they are held to, first joined first. `active` is the one used when a call names none. */
 export async function listBrands(actor: BrandActor) {
-  const rows = await brandsOf(actor.userId)
+  const rows = await brandsOf(actor.userId, actor.onlyBrandId)
   const activeId = (rows.find((row) => row.id === actor.activeBrandId) ?? rows[0])?.id
   const brands = rows.map(({ id, name, role, createdAt, updatedAt }) => ({ id, name, role, active: id === activeId, createdAt, updatedAt }))
   return { ok: true as const, brands }
@@ -96,7 +108,7 @@ export async function renameBrand(
     const renamed = await db
       .update(brand)
       .set({ name, updatedAt: new Date() })
-      .where(and(eq(brand.id, row.id), memberOf(actor.userId, MANAGERS)))
+      .where(and(eq(brand.id, row.id), memberOf(actor, MANAGERS)))
       .returning({ id: brand.id })
     if (!renamed.length) return { ok: false, error: 'forbidden' }
   } catch (error) {

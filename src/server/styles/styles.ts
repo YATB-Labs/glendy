@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers'
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_IMAGES, MAX_INSTRUCTIONS, MAX_STYLES, MAX_TITLE, UNTITLED, imageSize, refusal, type StyleError } from '#/lib/styles'
-import { ownedBrand, memberOf } from '#/server/brands'
+import { ownedBrand, memberOf, type Member } from '#/server/brands'
 import { deleteAll } from '#/server/carousel/keys'
 import { db } from '#/server/db/client'
 import { brand, carouselExportImage, carouselStyle, carouselStyleCarousel, carouselStyleImage, carouselStylePost, post, postAsset } from '#/server/db/schema'
@@ -19,12 +19,12 @@ const stylePrefix = (brandId: string, styleId: string) => `brands/${brandId}/sty
 const imageKey = (brandId: string, styleId: string, imageId: string) => `${stylePrefix(brandId, styleId)}${imageId}`
 const CARD_INSTRUCTIONS_CHARS = 300
 
-export function ownedStyle(userId: string, styleId: string) {
+export function ownedStyle(who: Member, styleId: string) {
   return db
     .select({ id: carouselStyle.id, brandId: carouselStyle.brandId, title: carouselStyle.title })
     .from(carouselStyle)
     .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
-    .where(and(eq(carouselStyle.id, styleId), memberOf(userId)))
+    .where(and(eq(carouselStyle.id, styleId), memberOf(who)))
     .get()
 }
 
@@ -198,7 +198,7 @@ export async function restoreStarters(
 export const getStyleInput = z.object({ styleId: z.string().min(1) })
 
 export async function getStyle(actor: Actor, input: z.infer<typeof getStyleInput>): Promise<{ ok: true; style: StyleView } | Fail<'not_found'>> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   const style = owned ? await styleView(owned.id) : null
   return style ? { ok: true, style } : { ok: false, error: 'not_found' }
 }
@@ -252,7 +252,7 @@ export async function updateStyle(
   actor: Actor,
   input: z.infer<typeof updateStyleInput>,
 ): Promise<{ ok: true; style: StyleView } | Fail<'not_found'> | TooLong> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   if (!owned) return { ok: false, error: 'not_found' }
   const over = tooLong(input)
   if (over) return over
@@ -272,7 +272,7 @@ export const deleteStyleInput = z.object({ styleId: z.string().min(1) })
 
 /** Deletes a style and its images. Idempotent: a style that is gone, or was never the actor's, returns ok. */
 export async function deleteStyle(actor: Actor, input: z.infer<typeof deleteStyleInput>): Promise<{ ok: true }> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   if (!owned) return { ok: true }
   await deleteAll(stylePrefix(owned.brandId, owned.id))
   await db.delete(carouselStyle).where(eq(carouselStyle.id, owned.id))
@@ -293,7 +293,7 @@ export async function addStyleImage(
   actor: Actor,
   input: z.infer<typeof addStyleImageInput>,
 ): Promise<{ ok: true; image: StyleImageView; created: boolean } | Fail<'not_found' | 'unsupported_type' | 'too_large' | 'too_many_images'>> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   if (!owned) return { ok: false, error: 'not_found' }
   const existing = await image(input.imageId)
   if (existing) return existing.styleId === owned.id ? { ok: true, image: existing.view, created: false } : { ok: false, error: 'not_found' }
@@ -354,7 +354,7 @@ export const removeStyleImageInput = z.object({ styleId: z.string().min(1), imag
 
 /** Removes a reference slide and closes the gap it leaves in the order. Idempotent. */
 export async function removeStyleImage(actor: Actor, input: z.infer<typeof removeStyleImageInput>): Promise<{ ok: true }> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   if (!owned) return { ok: true }
   const row = await db
     .select({ key: carouselStyleImage.r2Key })
@@ -381,7 +381,7 @@ export async function reorderStyleImages(
   actor: Actor,
   input: z.infer<typeof reorderStyleImagesInput>,
 ): Promise<{ ok: true; images: StyleImageView[] } | Fail<'not_found' | 'invalid_order'>> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   if (!owned) return { ok: false, error: 'not_found' }
   const current = await db.select({ id: carouselStyleImage.id }).from(carouselStyleImage).where(eq(carouselStyleImage.styleId, owned.id))
   const ids = new Set(current.map((r) => r.id))
@@ -404,7 +404,7 @@ export async function styleImageKey(actor: Actor, input: z.infer<typeof styleIma
     .from(carouselStyleImage)
     .innerJoin(carouselStyle, eq(carouselStyle.id, carouselStyleImage.styleId))
     .innerJoin(brand, eq(brand.id, carouselStyle.brandId))
-    .where(and(eq(carouselStyleImage.id, input.imageId), eq(carouselStyle.id, input.styleId), memberOf(actor.userId)))
+    .where(and(eq(carouselStyleImage.id, input.imageId), eq(carouselStyle.id, input.styleId), memberOf(actor)))
     .get()
   return row ? ({ ok: true, ...row } as const) : ({ ok: false, error: 'not_found' } as const)
 }
@@ -460,7 +460,7 @@ export async function styleReferencePage(
   actor: Actor,
   input: z.infer<typeof styleReferencePageInput>,
 ): Promise<{ ok: true; references: { reference: StyleImageReference; image: ModelImage | null }[]; total: number; nextCursor: string | null } | { ok: false; error: 'not_found' | 'bad_cursor' }> {
-  const owned = await ownedStyle(actor.userId, input.styleId)
+  const owned = await ownedStyle(actor, input.styleId)
   const snapshot = owned ? await styleSnapshot(owned.brandId, owned.id) : null
   if (!snapshot) return { ok: false, error: 'not_found' }
   const read = await readPage(snapshot.references, input, async (r) => {

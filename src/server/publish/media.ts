@@ -5,7 +5,7 @@ import { env } from 'cloudflare:workers'
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { MEDIA_CONTENT_TYPES, MEDIA_TYPES, mediaKindOf } from '#/lib/publish'
-import { requireBrand, memberOf } from '#/server/brands'
+import { requireBrand, memberOf, type Member } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, media } from '#/server/db/schema'
 import { attachment } from '#/server/r2-response'
@@ -49,13 +49,13 @@ export const MEDIA_VIEW = {
   height: media.height,
 }
 
-/** The media row, if `userId` owns its brand. */
-export function ownedMedia(userId: string, mediaId: string) {
+/** The media row, if `who` is in its brand. */
+export function ownedMedia(who: Member, mediaId: string) {
   return db
     .select({ ...MEDIA_VIEW, brandId: media.brandId, uploadId: media.uploadId })
     .from(media)
     .innerJoin(brand, eq(brand.id, media.brandId))
-    .where(and(eq(media.id, mediaId), memberOf(userId)))
+    .where(and(eq(media.id, mediaId), memberOf(who)))
     .get()
 }
 
@@ -65,7 +65,7 @@ export async function ownedFiles(actor: Actor, mediaIds: readonly string[]) {
     .select({ ...MEDIA_VIEW, brandId: media.brandId })
     .from(media)
     .innerJoin(brand, eq(brand.id, media.brandId))
-    .where(and(inArray(media.id, [...mediaIds]), memberOf(actor.userId)))
+    .where(and(inArray(media.id, [...mediaIds]), memberOf(actor)))
   const files = mediaIds.flatMap((id) => rows.find((row) => row.id === id) ?? [])
   if (files.length !== mediaIds.length || files.some((file) => file.brandId !== files[0].brandId)) return { ok: false, error: 'not_found' } as const
   if (files.some((file) => file.status !== 'ready')) return { ok: false, error: 'media_not_ready' } as const
@@ -94,7 +94,7 @@ export type StartUploadResult =
 
 /** Opens an upload. The client then sends each part to `uploadPart` and finishes with `completeUpload`. */
 export async function startUpload(actor: Actor, input: z.infer<typeof startUploadInput>): Promise<StartUploadResult> {
-  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, input.brandId))) return { ok: false, error: 'not_found' }
   const id = crypto.randomUUID()
   const upload = await env.MEDIA.createMultipartUpload(mediaKey(input.brandId, id), {
     httpMetadata: { contentType: input.contentType },
@@ -126,7 +126,7 @@ export async function uploadPart(
   input: z.infer<typeof uploadPartInput>,
   body: ReadableStream,
 ): Promise<UploadPartResult> {
-  const row = await ownedMedia(actor.userId, input.mediaId)
+  const row = await ownedMedia(actor, input.mediaId)
   if (!row || row.status !== 'uploading' || !row.uploadId) return { ok: false, error: 'not_found' }
   const { partNumber, contentLength } = input
   if (partNumber > partCount(row.sizeBytes) || contentLength !== partSize(row.sizeBytes, partNumber)) {
@@ -149,7 +149,7 @@ export async function completeUpload(
   actor: Actor,
   input: z.infer<typeof completeUploadInput>,
 ): Promise<CompleteUploadResult> {
-  const row = await ownedMedia(actor.userId, input.mediaId)
+  const row = await ownedMedia(actor, input.mediaId)
   if (!row) return { ok: false, error: 'not_found' }
   if (row.status === 'ready') return { ok: true, media: row }
   // Glendy is downloading it from a URL (./import-video.ts).
@@ -192,7 +192,7 @@ export async function serveSignedMedia(mediaId: string, request: Request, now = 
 /** Serves a ready file to its owner, with Range support so a <video> can seek; `?download=1` sends it as its file name.
  *  A file never changes, so it caches. */
 export async function serveOwnedMedia(actor: Actor | null, mediaId: string, request: Request) {
-  const row = actor && (await ownedMedia(actor.userId, mediaId))
+  const row = actor && (await ownedMedia(actor, mediaId))
   if (row?.status !== 'ready') return notFound()
   const download = new URL(request.url).searchParams.get('download') === '1'
   return mediaResponse(mediaKey(row.brandId, mediaId), request, {
@@ -211,7 +211,7 @@ export type SavePosterResult = { ok: true } | { ok: false; error: 'not_found' | 
 
 /** Saves a video's poster, a JPEG up to POSTER_MAX_BYTES. Saving it again replaces it. */
 export async function savePoster(actor: Actor, mediaId: string, jpeg: ArrayBuffer): Promise<SavePosterResult> {
-  const row = await ownedMedia(actor.userId, mediaId)
+  const row = await ownedMedia(actor, mediaId)
   if (row?.kind !== 'video') return { ok: false, error: 'not_found' }
   if (!isPosterJpeg(jpeg)) return { ok: false, error: 'bad_poster' }
   await env.MEDIA.put(posterKey(row.brandId, mediaId), jpeg, { httpMetadata: { contentType: 'image/jpeg' } })
@@ -220,7 +220,7 @@ export async function savePoster(actor: Actor, mediaId: string, jpeg: ArrayBuffe
 
 /** Serves a video's poster to its owner; a 404 when it has none, and the thumbnail shows a play tile instead. */
 export async function serveOwnedPoster(actor: Actor | null, mediaId: string, request: Request) {
-  const row = actor && (await ownedMedia(actor.userId, mediaId))
+  const row = actor && (await ownedMedia(actor, mediaId))
   if (!row) return notFound()
   return mediaResponse(posterKey(row.brandId, mediaId), request, { 'cache-control': 'private, max-age=3600' })
 }

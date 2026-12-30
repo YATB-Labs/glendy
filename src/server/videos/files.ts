@@ -46,7 +46,7 @@ export async function findFile({ type, fileId }: VideoFileRef) {
 type StoredFile = NonNullable<Awaited<ReturnType<typeof findFile>>>
 
 const mayUse = async (actor: VideoActor, file: StoredFile) =>
-  mayOpen(actor, file.videoId) && Boolean(await requireBrand(actor.userId, file.brandId)) && (await flagEnabledForUser('videoEditing', actor.userId))
+  mayOpen(actor, file.videoId) && Boolean(await requireBrand(actor, file.brandId)) && (await flagEnabledForUser('videoEditing', actor.userId))
 
 /** The file, if the actor is in its brand and the feature is on for them. */
 export async function ownedFile(actor: VideoActor, ref: VideoFileRef) {

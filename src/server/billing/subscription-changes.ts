@@ -15,7 +15,7 @@ type Row = NonNullable<Awaited<ReturnType<typeof currentRow>>>
 /** Saves only what it read after the change: a webhook for an earlier change can otherwise save older items with a later time. */
 async function changeItems(actor: AgentCallsActor, row: Row, change: (sub: StripeSubscription) => Record<string, unknown> | null) {
   // It charges the saved card, so it takes who may open that customer's portal.
-  if (!(await mayOpenCustomer(actor.userId, row.brandId, row.stripeCustomerId))) return { ok: false as const, error: 'payer_only' as const }
+  if (!(await mayOpenCustomer(actor, row.brandId, row.stripeCustomerId))) return { ok: false as const, error: 'payer_only' as const }
   let failure: unknown
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -53,7 +53,7 @@ export const setAutoReplyAddonInput = callPlanBrandInput.extend({ on: z.boolean(
 export async function setAutoReplyAddon(actor: AgentCallsActor, input: z.infer<typeof setAutoReplyAddonInput>) {
   if (!billingEnabled()) return { ok: false as const, error: 'billing_off' as const }
   const { brandId, on } = setAutoReplyAddonInput.parse(input)
-  const access = await requireManager(actor.userId, brandId)
+  const access = await requireManager(actor, brandId)
   if (!access.ok) return access
   if (on && !(await commentAutoReplyEnabledForUser(actor.userId))) return { ok: false as const, error: 'not_found' as const }
   const price = autoReplyAddonPriceId()
@@ -77,7 +77,7 @@ export const raiseCallPlanUnitsInput = callPlanBrandInput.extend({ quantity: z.n
 export async function raiseCallPlanUnits(actor: AgentCallsActor, input: z.infer<typeof raiseCallPlanUnitsInput>) {
   if (!billingEnabled()) return { ok: false as const, error: 'billing_off' as const }
   const { brandId, quantity } = raiseCallPlanUnitsInput.parse(input)
-  const access = await requireManager(actor.userId, brandId)
+  const access = await requireManager(actor, brandId)
   if (!access.ok) return access
   const row = await currentRow(brandId)
   if (!row || !isCallPlanEntitled(row)) return { ok: false as const, error: 'plan_required' as const }

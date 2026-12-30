@@ -134,9 +134,9 @@ import { verifyConnection, type McpActor } from './oauth'
 import { imageContent, isRichResult, withContent, type McpContent } from './protocol'
 import { SLIDE_SIZES_URI } from './slide-sizes-guide'
 import { NOTIFICATION_TOOLS } from './notification-tools'
-import { BILLING_TOOLS, TEAM_TOOLS } from './team-tools'
+import { BILLING_TOOLS, NOT_AN_AGENT, TEAM_TOOLS } from './team-tools'
 import { VIDEO_SHARE_TOOLS } from './video-share-tools'
-import { makeTool, type McpTool, type McpToolAnnotations } from './tool'
+import { makeTool, type McpTool, type McpToolAnnotations, type ToolActor } from './tool'
 
 type CarouselToolName = (typeof CAROUSEL_TOOLS)[number]['name']
 type CarouselToolInput<N extends CarouselToolName> = z.infer<Extract<(typeof CAROUSEL_TOOLS)[number], { name: N }>['input']>
@@ -548,7 +548,7 @@ export const VIDEO_REVIEW_TOOLS: readonly McpTool[] = [
 ]
 
 /** Tools behind a PostHog flag. Without it a tool doesn't exist for the user. */
-const TOOL_FLAGS = new Map<string, PostHogFlag>([
+export const TOOL_FLAGS = new Map<string, PostHogFlag>([
   ...AUTO_REPLY_TOOLS.map((entry) => [entry.tool.name, 'commentAutoReply'] as const),
   // The notifications there are today are all about videos.
   ...[...VIDEO_TOOLS, ...VIDEO_REVIEW_TOOLS, ...VIDEO_SHARE_TOOLS, ...NOTIFICATION_TOOLS].map((entry) => [entry.tool.name, 'videoEditing'] as const),
@@ -556,6 +556,8 @@ const TOOL_FLAGS = new Map<string, PostHogFlag>([
 
 // MCP clients commonly give up on a call after 60 seconds.
 const IMAGE_WAIT_MS = 45_000
+/** The API answers at once, and its client polls. */
+const imageWait = (actor: ToolActor) => ({ waitMs: actor.via === 'api' ? 0 : IMAGE_WAIT_MS })
 
 /** Paid from the brand's wallet, so they exist only while billing is on. */
 const WALLET_TOOLS: readonly McpTool[] = [
@@ -567,7 +569,7 @@ const WALLET_TOOLS: readonly McpTool[] = [
     async (actor, input) => {
       const started = await generateImage(actor, input)
       if (!started.ok) return started
-      const result = await getImageGeneration(actor, started.generation, { waitMs: IMAGE_WAIT_MS })
+      const result = await getImageGeneration(actor, started.generation, imageWait(actor))
       if (!result.ok) return result
       const { generation } = result
       return generation.status === 'failed' ? { ok: false, error: generation.errorCode, ...generation } : { ok: true, ...generation }
@@ -579,12 +581,12 @@ const WALLET_TOOLS: readonly McpTool[] = [
     getImageGenerationInput,
     { annotations: { readOnlyHint: true, openWorldHint: false }, brand: byImageGenerationId },
     async (actor, input) => {
-      const result = await getImageGeneration(actor, input, { waitMs: IMAGE_WAIT_MS })
+      const result = await getImageGeneration(actor, input, imageWait(actor))
       return result.ok ? { ok: true, ...result.generation } : result
     },
   ),
 ]
-const BILLING_TOOL_NAMES = new Set([...WALLET_TOOLS, ...BILLING_TOOLS].map((entry) => entry.tool.name))
+export const BILLING_TOOL_NAMES = new Set([...WALLET_TOOLS, ...BILLING_TOOLS].map((entry) => entry.tool.name))
 
 export const MCP_TOOLS: readonly McpTool[] = [
   makeTool(
@@ -592,7 +594,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     `Checks that you can reach ${siteConfig.name}, and tells the creator's ${siteConfig.name} page that you are connected. Call it when the creator asks you to connect or to check the connection. Changes no content and uses no MCP calls.`,
     z.object({}),
     { annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false }, brand: 'none' },
-    (actor) => verifyConnection(actor),
+    async (actor) => (actor.via === 'mcp' ? verifyConnection(actor) : NOT_AN_AGENT),
   ),
   makeTool(
     'list_brands',
@@ -777,7 +779,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
   }),
 ]
 
-const TOOL_MAP = new Map(MCP_TOOLS.map((entry) => [entry.tool.name, entry]))
+/** Every tool by its name. */
+export const TOOL_MAP = new Map(MCP_TOOLS.map((entry) => [entry.tool.name, entry]))
 
 export type McpToolDescriptor = {
   name: string
@@ -812,9 +815,9 @@ export type McpToolDispatchResult =
   | { kind: 'result'; result: Record<string, unknown>; content?: readonly McpContent[]; isError: boolean }
 
 /**
- * Single execution choke point for every MCP `tools/call`.
+ * Single execution choke point for every MCP `tools/call` and every public API request.
  */
-export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unknown): Promise<McpToolDispatchResult> {
+export async function executeMcpTool(actor: ToolActor, name: string, rawArgs: unknown): Promise<McpToolDispatchResult> {
   const entry = TOOL_MAP.get(name)
   if (!entry) return { kind: 'unknown_tool' }
   // Without its flag a tool doesn't exist: no metering, no parse, the same answer as a made-up name.
@@ -831,19 +834,23 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
   }
   let admitted: AdmittedAgentCall | null = null
   let caller = actor
-  if (billingEnabled()) {
+  if (actor.via === 'api' || billingEnabled()) {
     if (entry.brand !== 'none') {
       const resolved = await entry.brand(actor, parsed.data as never)
       if (resolved.kind === 'error') {
         return { kind: 'result', isError: true, result: resolved.result }
       }
-      if (resolved.kind === 'brand') {
+      // A key reaches one brand. What is in another brand of its owner's looks like what doesn't exist.
+      if (actor.via === 'api' && resolved.kind !== 'brand') {
+        return { kind: 'result', isError: true, result: { ok: false, error: 'not_found' } }
+      }
+      if (resolved.kind === 'brand' && billingEnabled()) {
         // Free calls are the actor's own, whichever of their brands the call is for.
         const admission = await admitAgentCall(actor, resolved.brandId)
         if (!admission.ok) {
           // Only owners and admins can open billing, so a member gets no link.
           const { brandId } = resolved
-          const canUpgrade = (await requireManager(actor.userId, brandId)).ok
+          const canUpgrade = (await requireManager(actor, brandId)).ok
           const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(brandId)}`)
           const price = `$${CALL_PLAN_UNIT_CENTS / 100}/mo`
           const unit = formatCalls(CALLS_PER_PLAN_UNIT)
@@ -873,7 +880,7 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
 
 async function runTool(
   entry: NonNullable<ReturnType<typeof TOOL_MAP.get>>,
-  actor: McpActor,
+  actor: ToolActor,
   name: string,
   data: unknown,
 ): Promise<Extract<McpToolDispatchResult, { kind: 'result' }>> {

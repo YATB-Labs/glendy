@@ -1,8 +1,13 @@
-// What an MCP tool is. The catalog and the one place that runs them is tools.ts.
+// What a tool of the catalog is: an MCP tool, and the operation behind one route of the public API (src/server/api). The
+// catalog and the one place that runs them is tools.ts.
 import type { z } from 'zod'
 import type { CarouselTool } from '#/server/carousel/tools'
+import type { ApiActor } from '#/server/api/keys'
 import type { ToolBrandResolver } from './brand-of'
 import type { McpActor } from './oauth'
+
+/** Who runs a tool: an AI agent over MCP, or an API key. */
+export type ToolActor = McpActor | ApiActor
 
 export type McpToolAnnotations = {
   readOnlyHint?: boolean
@@ -23,7 +28,7 @@ export const makeTool = <I extends z.ZodObject>(
   description: string,
   input: I,
   options: { annotations: McpToolAnnotations; brand: ToolBrandResolver<z.infer<I>> },
-  run: (actor: McpActor, input: z.infer<I>) => Promise<unknown>,
+  run: (actor: ToolActor, input: z.infer<I>) => Promise<unknown>,
 ): McpTool => ({
   tool: { name, description, input, run: run as unknown as CarouselTool['run'] },
   annotations: options.annotations,

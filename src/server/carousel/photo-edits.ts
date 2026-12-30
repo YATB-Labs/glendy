@@ -55,7 +55,7 @@ const ownedEdit = (actor: Actor, editId: string) =>
     .from(photoEdit)
     .innerJoin(carousel, eq(carousel.id, photoEdit.carouselId))
     .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(photoEdit.id, editId), memberOf(actor.userId)))
+    .where(and(eq(photoEdit.id, editId), memberOf(actor)))
     .get()
 
 const workingEdit = (carouselId: string, layerId: string) =>

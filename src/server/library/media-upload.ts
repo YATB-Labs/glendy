@@ -60,7 +60,7 @@ export const requestMediaUploadInput = z.object({
     .array(z.string().trim().min(1).max(2048))
     .max(MAX_VIDEO_URLS)
     .default([])
-    .describe('Public HTTPS links straight to MP4 or MOV files (max 1 GiB each), for Glendy to download. A page that plays a video, such as a YouTube link, is not a file.'),
+    .describe('Public HTTPS links straight to MP4 or MOV files (max 1 GiB each), for Glendy to download. A link to a page that plays the video does not work.'),
 })
 
 export type UploadSlot = { fileName: string; uploadToken: string; uploadUrl: string; method: 'PUT'; headers: Record<string, string>; expiresAt: string }
@@ -172,7 +172,7 @@ async function finalizeOne(actor: Actor, token: string, now: Date, deadline: num
     row.status === 'ready' ? { uploadToken: token, ok: true, uploadId: row.id, brandId: row.brandId } : row.status === 'failed' ? fail(row.errorCode as Rejection) : null
 
   const row = await read()
-  if (!row || !(await requireBrand(actor.userId, row.brandId))) return fail('not_found')
+  if (!row || !(await requireBrand(actor, row.brandId))) return fail('not_found')
   const known = settled(row)
   if (known) return known
 

@@ -130,7 +130,7 @@ function pickPlanRow<R extends Pick<SubscriptionRow, 'status' | 'currentPeriodSt
 export type PlanAdmission =
   | { kind: 'none' }
   | { kind: 'admitted'; used: number; limit: number; periodStartMs: number }
-  | { kind: 'at_limit'; used: number; limit: number; periodStartMs: number }
+  | { kind: 'at_limit'; used: number; limit: number; periodStartMs: number; resetsAt: string | null }
 
 export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promise<PlanAdmission> {
   if (!billingEnabled()) return { kind: 'none' }
@@ -154,7 +154,7 @@ export async function admitPlanCall(brandId: string, nowMs = Date.now()): Promis
     })
     .returning({ callCount: agentCallPeriodUsage.callCount })
   if (counted) return { kind: 'admitted', used: counted.callCount, limit, periodStartMs }
-  return { kind: 'at_limit', used: await periodUsage(brandId, row.currentPeriodStart), limit, periodStartMs }
+  return { kind: 'at_limit', used: await periodUsage(brandId, row.currentPeriodStart), limit, periodStartMs, resetsAt: row.currentPeriodEnd?.toISOString() ?? null }
 }
 
 /** Gives back the slot a failed call took in the plan period it was admitted in. */
@@ -276,7 +276,7 @@ export async function getCallPlan(
 ): Promise<{ ok: true; plan: CallPlanView | null } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId } = callPlanBrandInput.parse(input)
-  const access = await requireManager(actor.userId, brandId)
+  const access = await requireManager(actor, brandId)
   if (!access.ok) return access
   const row = await currentRow(brandId)
   return { ok: true, plan: row ? await toView(row) : null }
@@ -288,7 +288,7 @@ export async function refreshCallPlan(
 ): Promise<{ ok: true; plan: CallPlanView | null } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' | 'refresh_failed' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId } = callPlanBrandInput.parse(input)
-  const access = await requireManager(actor.userId, brandId)
+  const access = await requireManager(actor, brandId)
   if (!access.ok) return access
   try {
     const live = (await brandRows(brandId)).filter((r) => !(TERMINAL_STATUSES as readonly string[]).includes(r.status))
@@ -314,7 +314,7 @@ export async function startCallPlanCheckout(
 ): Promise<{ ok: true; checkoutUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' | 'already_subscribed' | 'plan_unavailable' | 'checkout_failed' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, quantity } = startCallPlanCheckoutInput.parse(input)
-  const access = await requireManager(actor.userId, brandId)
+  const access = await requireManager(actor, brandId)
   if (!access.ok) return access
   const owned = access.brand
   if (await currentRow(owned.id)) return { ok: false, error: 'already_subscribed' }
@@ -404,7 +404,7 @@ export async function recordCheckoutCanceled(
 ): Promise<{ ok: true } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, checkoutId } = recordCheckoutCanceledInput.parse(input)
-  const access = await requireManager(actor.userId, brandId)
+  const access = await requireManager(actor, brandId)
   if (!access.ok) return access
   captureCheckoutCanceled(actor.userId, brandId, checkoutId, 'returned')
   return { ok: true }
@@ -419,11 +419,11 @@ export async function openCallPlanPortal(
 ): Promise<{ ok: true; portalUrl: string } | { ok: false; error: 'billing_off' | 'not_found' | 'forbidden' | 'payer_only' | 'portal_failed' }> {
   if (!billingEnabled()) return { ok: false, error: 'billing_off' }
   const { brandId, flow } = openCallPlanPortalInput.parse(input)
-  const access = await requireManager(actor.userId, brandId)
+  const access = await requireManager(actor, brandId)
   if (!access.ok) return access
   const row = (await currentRow(brandId)) ?? (await brandRows(brandId))[0]
   if (!row) return { ok: false, error: 'not_found' }
-  if (!(await mayOpenCustomer(actor.userId, brandId, row.stripeCustomerId))) return { ok: false, error: 'payer_only' }
+  if (!(await mayOpenCustomer(actor, brandId, row.stripeCustomerId))) return { ok: false, error: 'payer_only' }
   try {
     const returnUrl = billingUrl(brandId, '&portal=returned')
     const updating = flow === 'update' && isCallPlanEntitled(row) && !row.autoReplyAddon

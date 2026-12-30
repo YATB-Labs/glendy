@@ -22,8 +22,9 @@ import { imageSize } from '#/lib/styles'
 import { uploadPath } from '#/lib/uploads'
 import { billingEnabled } from '#/server/billing/flags'
 import { chargedMicros, holdForImage, settleImageHold, walletBalanceMicros, walletUrl } from '#/server/billing/wallet'
-import { memberOf, ownedBrand, requireManager } from '#/server/brands'
+import { memberOf, ownedBrand, requireManager, type BrandActor } from '#/server/brands'
 import { AiFailure, generateImage as askForImage, requestCostMicros } from '#/server/carousel/ai'
+import type { ActorVia } from '#/server/carousel/carousels'
 import { db } from '#/server/db/client'
 import { brand, brandAsset, imageGeneration, walletLedger } from '#/server/db/schema'
 import { MAX_SOURCE_IMAGE_BYTES, readImageForModel } from '#/server/images'
@@ -31,8 +32,9 @@ import { captureServerException } from '#/server/posthog'
 import { startOnce } from '#/server/workflows'
 import { startAnalysis } from './analysis'
 import { brandAssetRow, libraryKey } from './assets'
+import { signedUploadUrl } from './files'
 
-type Actor = { userId: string }
+type Actor = BrandActor & { via?: ActorVia }
 
 /** The flat fields as one model's settings. Fields the model doesn't take are errors, not ignored. */
 const settingsOf = (input: Partial<Record<'model' | 'size' | 'quality' | 'aspectRatio' | 'resolution' | 'outputFormat', string>>) => {
@@ -75,7 +77,7 @@ export type ImageGenerationView = {
   brandId: string
   status: 'generating' | 'ready' | 'failed'
   model: ImageModel
-  /** The library picture and its URL, once `ready`. */
+  /** The library picture and its URL, once `ready`. An API key has no session to open it with, so its URL is signed. */
   uploadId: string | null
   url: string | null
   /** The final charge, once finished: 0 when it failed. */
@@ -93,12 +95,12 @@ const generationRow = (actor: Actor, id: string) =>
     .select(getTableColumns(imageGeneration))
     .from(imageGeneration)
     .innerJoin(brand, eq(brand.id, imageGeneration.brandId))
-    .where(and(eq(imageGeneration.id, id), memberOf(actor.userId)))
+    .where(and(eq(imageGeneration.id, id), memberOf(actor)))
     .get()
 
 /** The wallet's balance, for the brand's owners and admins. */
 async function balanceFor(actor: Actor, brandId: string) {
-  return (await requireManager(actor.userId, brandId)).ok ? usd(await walletBalanceMicros(brandId)) : null
+  return (await requireManager(actor, brandId)).ok ? usd(await walletBalanceMicros(brandId)) : null
 }
 
 async function view(actor: Actor, row: typeof imageGeneration.$inferSelect): Promise<ImageGenerationView> {
@@ -109,7 +111,7 @@ async function view(actor: Actor, row: typeof imageGeneration.$inferSelect): Pro
     status: row.status,
     model: row.settings.model,
     uploadId: ready ? row.assetId : null,
-    url: ready ? new URL(uploadPath(row.brandId, row.assetId), env.BETTER_AUTH_URL).toString() : null,
+    url: !ready ? null : actor.via === 'api' ? (await signedUploadUrl(row.brandId, row.assetId)).url : new URL(uploadPath(row.brandId, row.assetId), env.BETTER_AUTH_URL).toString(),
     costUsd: row.costMicros === null ? null : usd(row.costMicros),
     heldUsd: row.status === 'generating' ? usd(row.holdMicros) : null,
     balanceUsd: await balanceFor(actor, row.brandId),

@@ -56,7 +56,7 @@ export async function getTiktokCreator(
   actor: Actor,
   input: z.infer<typeof getTiktokCreatorInput>,
 ): Promise<TiktokCreatorResult> {
-  if (!(await requireBrand(actor.userId, input.brandId))) return { ok: false, error: 'not_found' }
+  if (!(await requireBrand(actor, input.brandId))) return { ok: false, error: 'not_found' }
   const connection = await db
     .select({ connectionId: socialConnection.id, status: socialConnection.status, scopes: socialConnection.scopes })
     .from(socialConnection)

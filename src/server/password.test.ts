@@ -34,6 +34,7 @@ Object.assign(env, {
 const { auth } = await import('./auth')
 const { authenticateOAuthToken, exchangeOAuthToken, mcpResource, sha256Hex } = await import('./mcp/oauth')
 const { changePassword, passwordStatus, requestPasswordReset, requestPasswordResetInput, resetLinkWorks, resetPassword, resetPasswordInput, setPassword } = await import('./password')
+const { authenticateApiKey, createApiKey } = await import('./api/keys')
 
 const rows = (query: string) => harness.current.sqlite.prepare(query).all() as Record<string, unknown>[]
 const sessionsOf = (userId: string) => rows(`SELECT id FROM session WHERE user_id = '${userId}' ORDER BY id`).map((r) => r.id)
@@ -150,6 +151,19 @@ describe('resetting', () => {
     expect(sessionsOf('gus')).toEqual(['gus-laptop', 'gus-phone'])
     expect(await signIn('dana@x.co', OLD)).toBe(401)
     expect(await signIn('dana@x.co', NEW)).toBe(200)
+  })
+
+  it('revokes that user’s API keys, and no one else’s', async () => {
+    harness.current.sqlite.exec(`INSERT INTO brand (id, owner_user_id, name) VALUES ('b-dana', 'dana', 'Dana'), ('b-gus', 'gus', 'Gus');`)
+    const secretOf = async (userId: string) => {
+      const made = await createApiKey({ userId }, { brandId: `b-${userId}`, name: 'Script', scopes: ['read'] })
+      return made.ok ? made.secret : ''
+    }
+    const [dana, gus] = [await secretOf('dana'), await secretOf('gus')]
+    expect(await authenticateApiKey(dana)).toBeTruthy()
+    await resetPassword({ token: await askForLink(), newPassword: NEW })
+    expect(await authenticateApiKey(dana)).toBeFalsy()
+    expect(await authenticateApiKey(gus)).toBeTruthy()
   })
 
   it('disconnects that user’s AI agents, and ends an approval an agent has not used yet', async () => {

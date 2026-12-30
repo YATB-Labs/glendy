@@ -26,10 +26,10 @@ export type Actor = { userId: string; via?: ActorVia; runId?: string; client?: M
 /** Resolves the live pointer identity for a revision committed by `actor` via `via`. */
 export function liveActorOf(actor: Actor, via: ActorVia): LiveActor {
   if (actor.liveActor) return actor.liveActor
-  if (via === 'mcp') {
+  if (via === 'mcp' || via === 'api') {
     return {
       kind: 'mcp',
-      clientName: actor.client?.name ?? 'MCP',
+      clientName: actor.client?.name ?? via.toUpperCase(),
       ...(actor.client?.version && { clientVersion: actor.client.version }),
       ...(actor.client?.model && { model: actor.client.model }),
     }
@@ -111,7 +111,7 @@ const ownedById = (actor: Actor, carouselId: string) =>
     .select({ ...VIEW, doc: carousel.doc })
     .from(carousel)
     .innerJoin(brand, eq(brand.id, carousel.brandId))
-    .where(and(eq(carousel.id, carouselId), memberOf(actor.userId)))
+    .where(and(eq(carousel.id, carouselId), memberOf(actor)))
     .get()
 
 /** Carousel ids of one conversion that the actor owns, oldest first. */
@@ -121,7 +121,7 @@ const ownedCarouselIdsOfConversion = async (actor: Actor, conversionId: string) 
       .select({ id: carousel.id })
       .from(carousel)
       .innerJoin(brand, eq(brand.id, carousel.brandId))
-      .where(and(eq(carousel.conversionId, conversionId), memberOf(actor.userId)))
+      .where(and(eq(carousel.conversionId, conversionId), memberOf(actor)))
       .orderBy(carousel.createdAt, carousel.id)
   ).map((row) => row.id)
 
@@ -132,7 +132,7 @@ const conversionOwned = async (actor: Actor, conversionId: string) =>
         .select({ id: videoConversion.id })
         .from(videoConversion)
         .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-        .where(and(eq(videoConversion.id, conversionId), memberOf(actor.userId)))
+        .where(and(eq(videoConversion.id, conversionId), memberOf(actor)))
         .get()
     ) ?? (await ownedCarouselIdsOfConversion(actor, conversionId)).length,
   )
@@ -252,7 +252,7 @@ export async function listCarousels(
         .select({ brandId: videoConversion.brandId })
         .from(videoConversion)
         .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-        .where(and(eq(videoConversion.id, conversionId), memberOf(actor.userId)))
+        .where(and(eq(videoConversion.id, conversionId), memberOf(actor)))
         .get()
     : await ownedBrand(actor, brandId).then((b) => b && { brandId: b.id })
   if (!scope) return { ok: false, error: 'not_found' }

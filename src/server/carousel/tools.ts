@@ -304,7 +304,7 @@ async function getTranscript(actor: Actor, videoId: string) {
     .from(postAsset)
     .innerJoin(videoConversion, eq(videoConversion.postId, postAsset.postId))
     .innerJoin(brand, eq(brand.id, videoConversion.brandId))
-    .where(and(eq(postAsset.id, videoId), eq(postAsset.role, 'video'), memberOf(actor.userId)))
+    .where(and(eq(postAsset.id, videoId), eq(postAsset.role, 'video'), memberOf(actor)))
     .get()
   if (!mine) return { ok: false, error: 'not_found' } as const
   const row = await db.select({ language: videoTranscript.language, hasSpeech: videoTranscript.hasSpeech, segments: videoTranscript.segments }).from(videoTranscript).where(eq(videoTranscript.assetId, videoId)).get()

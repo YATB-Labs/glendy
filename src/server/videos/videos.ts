@@ -28,7 +28,7 @@ export async function ownedVideo(actor: VideoActor, videoId: string) {
     .select(getTableColumns(video))
     .from(video)
     .innerJoin(brand, eq(brand.id, video.brandId))
-    .where(and(eq(video.id, videoId), memberOf(actor.userId)))
+    .where(and(eq(video.id, videoId), memberOf(actor)))
     .get()
 }
 

@@ -111,7 +111,7 @@ export type FinalizeVideoResult =
  * pruneVideoUploads removes it.
  */
 export async function finalizeVideoUpload(actor: Actor, mediaId: string, deadline: number): Promise<FinalizeVideoResult> {
-  const row = await ownedMedia(actor.userId, mediaId)
+  const row = await ownedMedia(actor, mediaId)
   if (row?.kind !== 'video') return { ok: false, error: 'not_found' }
   const { brandId } = row
   let { sizeBytes, contentType } = row

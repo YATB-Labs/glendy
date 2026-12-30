@@ -42,7 +42,7 @@ const messageRow = (actor: Actor, at: Date) => {
 type MessageRow = typeof carouselCommentMessage.$inferSelect
 
 const authorOf = (row: MessageRow, name: string): SlideCommentMessage['author'] =>
-  row.actorVia === 'web' ? { kind: 'user', name } : row.actorVia === 'mcp' ? { kind: 'mcp', clientName: row.clientName ?? 'MCP' } : { kind: 'glendy' }
+  row.actorVia === 'web' ? { kind: 'user', name } : row.actorVia === 'mcp' || row.actorVia === 'api' ? { kind: 'mcp', clientName: row.clientName ?? row.actorVia.toUpperCase() } : { kind: 'glendy' }
 
 export const listSlideCommentsInput = z.object({
   carouselId,

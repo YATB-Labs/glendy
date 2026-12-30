@@ -86,7 +86,7 @@ type FunnelEvent =
 /** How work the user started turned out, sent by the write that ended it, so a repeated step adds none. Fixed values only, as above. */
 type OutcomeEvent =
   // One attempt at one account. `failed` includes a post the platform never confirmed. No `source`: a job from before it was stored.
-  | { event: 'post_publish_finished'; properties: { platform: Platform; status: 'published' | 'failed'; scheduled: boolean; source?: 'mcp' | 'web' } }
+  | { event: 'post_publish_finished'; properties: { platform: Platform; status: 'published' | 'failed'; scheduled: boolean; source?: 'mcp' | 'api' | 'web' } }
   // `token_revoked`: the platform rejected the token, so the account needs reconnecting.
   | { event: 'social_account_disconnected'; properties: { platform: Platform; reason: 'user_requested' | 'token_revoked' } }
   // One public reply or private message. `failed` includes one that may have gone out.

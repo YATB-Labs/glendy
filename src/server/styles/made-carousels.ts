@@ -71,7 +71,7 @@ export async function saveCarouselToStyles(
       }
       style = made.style
     } else {
-      const owned = await ownedStyle(actor.userId, target.styleId)
+      const owned = await ownedStyle(actor, target.styleId)
       if (owned?.brandId !== row.brandId) {
         results.push({ styleId: target.styleId, title: '', error: 'not_found' })
         continue
@@ -91,7 +91,7 @@ export async function saveCarouselToStyles(
   }
 
   for (const styleId of input.remove.filter((id) => !input.add.some((t) => t.styleId === id))) {
-    const owned = await ownedStyle(actor.userId, styleId)
+    const owned = await ownedStyle(actor, styleId)
     if (!owned) {
       results.push({ styleId, title: '', error: 'not_found' })
       continue
@@ -135,7 +135,7 @@ export const removeMadeCarouselInput = z.object({ styleId: z.string().min(1), ca
 
 /** Takes a carousel out of a style. The carousel and its export stay. Idempotent. */
 export async function removeMadeCarousel(actor: Actor, input: z.infer<typeof removeMadeCarouselInput>): Promise<{ ok: true }> {
-  const style = await ownedStyle(actor.userId, input.styleId)
+  const style = await ownedStyle(actor, input.styleId)
   const row = await owned(actor, input.carouselId)
   if (style && row) await removeLink(style.id, row.id)
   return { ok: true }

@@ -11,6 +11,7 @@ import { POST_SOURCES, type PublishError } from '#/lib/publish'
 import { NOTIFICATION_TYPES } from '#/lib/notifications'
 import { INVITE_STATUSES, ROLES } from '#/lib/team'
 import { SHARE_ACCESS, SHARE_ROLES } from '#/lib/video-share'
+import type { ApiScope } from '#/lib/api-keys'
 import { WAITLIST_SOURCES } from '#/lib/waitlist'
 import { SUBSCRIPTION_STATUSES, TOPUP_STATUSES } from '#/lib/billing'
 import type { ImageError, ImageSettings } from '#/lib/image-models'
@@ -192,7 +193,7 @@ export const CAROUSEL_STATUSES = ['generating', 'draft', 'failed'] as const
 export const carouselStatus = lookupTable('carousel_status', CAROUSEL_STATUSES)
 
 // Who wrote a carousel revision. `system` writes the generated draft; `mcp` writes external agent calls.
-export const ACTOR_VIAS = ['web', 'system', 'mcp'] as const
+export const ACTOR_VIAS = ['web', 'system', 'mcp', 'api'] as const
 export const actorVia = lookupTable('actor_via', ACTOR_VIAS)
 
 // Where a slide photo came from. `upload` and `generated` come later.
@@ -2284,4 +2285,68 @@ export const videoCommentAttachment = sqliteTable(
     position: integer('position').notNull(),
   },
   (t) => [primaryKey({ columns: [t.commentId, t.assetId] }), index('video_comment_attachment_asset_idx').on(t.assetId)],
+)
+
+// A key for the public REST API: one person's access to one brand. It goes with their membership. Only the hash of its
+// secret is kept; `prefix` is the start of it, to tell keys apart in the list.
+export const apiKey = sqliteTable(
+  'api_key',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    brandId: text('brand_id').notNull(),
+    name: text('name').notNull(),
+    prefix: text('prefix').notNull(),
+    keyHash: text('key_hash').notNull().unique(),
+    scopes: text('scopes', { mode: 'json' }).$type<ApiScope[]>().notNull(),
+    // The rate limit's current window and the requests counted in it.
+    windowStart: integer('window_start').notNull().default(0),
+    windowCount: integer('window_count').notNull().default(0),
+    lastUsedAt: ms('last_used_at'),
+    revokedAt: ms('revoked_at'),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({ columns: [t.brandId, t.userId], foreignColumns: [brandMember.brandId, brandMember.userId] }).onDelete('cascade'),
+    index('api_key_user_idx').on(t.userId, t.createdAt),
+  ],
+)
+
+// The audit trail of API keys: made, revoked, and every request that could change something. `action` is `key_created`,
+// `key_revoked` or the operation called. It outlives the key, so `key_id` references nothing.
+export const apiKeyEvent = sqliteTable(
+  'api_key_event',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    keyId: text('key_id').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    brandId: text('brand_id')
+      .notNull()
+      .references(() => brand.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    status: integer('status'),
+    requestId: text('request_id'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('api_key_event_key_idx').on(t.keyId, t.createdAt), index('api_key_event_created_idx').on(t.createdAt)],
+)
+
+// What an API request with an Idempotency-Key answered, to answer its retries the same. A row without a `status` is a
+// request still running. Both the client's key and the request are kept only as hashes.
+export const apiIdempotency = sqliteTable(
+  'api_idempotency',
+  {
+    apiKeyId: text('api_key_id')
+      .notNull()
+      .references(() => apiKey.id, { onDelete: 'cascade' }),
+    keyHash: text('key_hash').notNull(),
+    requestHash: text('request_hash').notNull(),
+    status: integer('status'),
+    body: text('body'),
+    location: text('location'),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.apiKeyId, t.keyHash] }), index('api_idempotency_created_idx').on(t.createdAt)],
 )
