@@ -6,6 +6,7 @@ A returning user signs in with a password or an emailed code. Guards send each k
 
 - Password and email-code login are open to existing users. Sign-up is available under `vite dev` only. Both switches live in `src/lib/feature-flags.ts`.
 - A signed-out viewer goes to `/login`, a viewer mid-onboarding goes to `/onboarding`, and an onboarded viewer goes to `/posts`.
+- A signed-out viewer who opens `/mcp`, as an email links to it, comes back to `/mcp` after logging in (`safeNextPath`). Every other app page leads to `/posts`.
 - Abuse controls: Turnstile is enforced, disabled Better Auth endpoints return 404, a cross-site server function call gets 403, and the code-send limiter returns 429.
 
 ## How to get to it (user POV)

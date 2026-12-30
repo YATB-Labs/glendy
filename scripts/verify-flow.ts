@@ -2510,6 +2510,18 @@ async function main() {
       ok('password login sends a finished user straight to /posts')
       await logOutFromMenu(page, BASE)
 
+      expectEqual('signed out, a link to /mcp asks for the login', await landedOn(page, '/mcp?utm_source=email'), '/login')
+      await hydrated(page, 'button')
+      await page.getByLabel('Email').fill(user.email)
+      await page.getByLabel('Password').fill(user.password)
+      await submitWhenTurnstileReady(page, 'Log in')
+      await page.waitForURL(`${BASE}/mcp?utm_source=email`)
+      await page.getByRole('heading', { name: 'Connect an agent' }).waitFor()
+      await shots(page, 'login-return-mcp')
+      ok('logging in then opens /mcp, not /posts')
+      expectEqual('signed in, /login with that return path opens /mcp', await landedOn(page, '/login?next=%2Fmcp'), '/mcp')
+      await logOutFromMenu(page, BASE)
+
       section('Signing up again cannot replace an existing password')
       await page.goto(`${BASE}/signup`)
       await page.getByLabel('Email').fill(user.email)
