@@ -1,0 +1,167 @@
+// The page behind a video's link, for people outside the team (docs/design/video-sharing.md). Outside _guest and _app,
+// because it takes signed-in and signed-out visitors. src/server.ts keeps its address, which holds the secret, private.
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
+import { useState, type ReactNode } from 'react'
+import { z } from 'zod'
+import { CodeForm, GoogleButton, SendCodeForm, SwitchAccount } from '#/components/auth-forms'
+import { GlendyMark } from '#/components/glendy-mark'
+import { AuthCard, Button, buttonClass, GlendyLogo, Picker } from '#/components/ui'
+import { VideoPlayer } from '#/components/video-player'
+import { useI18n } from '#/i18n/react'
+import type { PlainKey } from '#/i18n/translate'
+import { authClient, authErrorMessage } from '#/lib/auth-client'
+import { FEATURE_FLAGS } from '#/lib/feature-flags'
+import { throughLink, watchPath } from '#/lib/video-share'
+import { videoFilePath, videoPosterPath } from '#/lib/videos'
+import { fetchSharedVideo } from '#/server/videos/functions'
+import type { SharedVideo } from '#/server/videos/share'
+
+export const Route = createFileRoute('/watch')({
+  validateSearch: z.object({ link: z.string().max(100).catch(''), v: z.number().int().positive().optional().catch(undefined) }),
+  loaderDeps: ({ search: { link } }) => ({ link }),
+  loader: ({ deps }) => fetchSharedVideo({ data: deps }),
+  gcTime: 0,
+  // Another version is in the data already.
+  staleTime: Infinity,
+  head: ({ loaderData, match: { context: { i18n: { t } } } }) => ({
+    meta: [{ title: loaderData?.opened.ok ? loaderData.opened.video.title : t('videos.sharedHead') }, { name: 'robots', content: 'noindex, nofollow' }],
+  }),
+  component: WatchPage,
+})
+
+function WatchPage() {
+  const { opened, email } = Route.useLoaderData()
+  if (opened.ok) return <Watch video={opened.video} />
+  return <main className="wrap-anywhere">{opened.error === 'no_access' ? <NoAccess email={email} /> : opened.error === 'link_off' ? <LinkOff email={email} /> : <Closed title="videos.linkGoneTitle" />}</main>
+}
+
+const GUEST_PAGE = { off: 'videos.guestPageOff', team: 'videos.guestPageTeamOnly', guests: 'videos.guestPage' } as const
+
+function Watch({ video }: { video: SharedVideo }) {
+  const { t } = useI18n()
+  const { link, v } = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const { title, brandName, team, drafts, allowDownload } = video
+  const shown = drafts.find((draft) => draft.versionNumber === v) ?? drafts.at(0)
+  const file = shown && throughLink(videoFilePath({ type: 'draft', fileId: shown.id }), link)
+
+  return (
+    <>
+      {team && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-brand-50 px-4 py-2 text-sm text-brand-700">
+          <p className="wrap-anywhere">{t(GUEST_PAGE[team.linkOff ? 'off' : team.access === 'team' ? 'team' : 'guests'], { team: brandName })}</p>
+          {team.videoId && <Link to="/videos/$videoId" params={{ videoId: team.videoId }} search={{ v: shown?.versionNumber }} className={buttonClass('primary', 'sm')}>{t('videos.openInApp')}</Link>}
+        </div>
+      )}
+      <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-20">
+        <GlendyLogo />
+        <h1 dir="auto" className="mt-6 text-2xl font-semibold tracking-tight break-words">{title}</h1>
+        <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-zinc-600">
+          <span className="wrap-anywhere">{t('videos.sharedBy', { name: brandName })}</span>
+          {drafts.length === 1 && <span>{t('videos.versionLabel', { number: drafts[0].versionNumber })}</span>}
+        </p>
+        {shown && (drafts.length > 1 || allowDownload) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {drafts.length > 1 && (
+              <Picker
+                label={t('videos.versions')}
+                hideLabel
+                compact
+                value={String(shown.versionNumber)}
+                options={drafts.map(({ versionNumber }) => ({ value: String(versionNumber), label: t('videos.versionLabel', { number: versionNumber }) }))}
+                onChange={(value) => void navigate({ search: { link, v: value === String(drafts[0].versionNumber) ? undefined : Number(value) }, replace: true, resetScroll: false })}
+              />
+            )}
+            {allowDownload && <a href={`${file}&download=1`} download className={buttonClass('secondary', 'sm')}>{t('videos.download')}</a>}
+          </div>
+        )}
+        <div className="mt-4">
+          {shown && file ? (
+            <VideoPlayer
+              key={shown.id}
+              src={file}
+              poster={shown.hasPoster ? throughLink(videoPosterPath(shown.id), link) : undefined}
+              label={t('videos.player', { title, number: shown.versionNumber })}
+              durationMs={shown.durationMs}
+              className="aspect-video rounded-3xl"
+            />
+          ) : (
+            <p className="flex aspect-video items-center justify-center rounded-3xl bg-zinc-100 px-6 text-center text-sm text-zinc-600">{t('videos.noSharedVersion')}</p>
+          )}
+        </div>
+      </main>
+    </>
+  )
+}
+
+function Closed({ title, children }: { title: PlainKey; children?: ReactNode }) {
+  const { t } = useI18n()
+  return (
+    <AuthCard title={t(title)} subtitle={t('videos.askForNewLink')}>
+      <GlendyMark size={96} mood="curious" className="mx-auto" />
+      {children}
+    </AuthCard>
+  )
+}
+
+/** The team still gets in, so someone who is in it can say so. */
+function LinkOff({ email }: { email: string | null }) {
+  const { t } = useI18n()
+  const [signingIn, setSigningIn] = useState(false)
+  if (!email && signingIn) return <SignIn title="auth.loginTitle" />
+  return (
+    <Closed title="videos.linkOffTitle">
+      {email ? (
+        <>
+          <SwitchAccount />
+          <p className="text-center text-sm text-zinc-500">{t('team.signedInAs', { email })}</p>
+        </>
+      ) : (
+        <Button type="button" variant="secondary" onClick={() => setSigningIn(true)}>{t('auth.loginTitle')}</Button>
+      )}
+    </Closed>
+  )
+}
+
+function NoAccess({ email }: { email: string | null }) {
+  const { t } = useI18n()
+  if (!email) return <SignIn title="videos.needAccessTitle" subtitle={t('videos.needAccessBody')} />
+  return (
+    <AuthCard title={t('videos.needAccessTitle')} subtitle={t('videos.notSharedBody', { email })}>
+      <GlendyMark size={96} mood="curious" className="mx-auto" />
+      <SwitchAccount />
+    </AuthCard>
+  )
+}
+
+/** The code signs in, and makes the account if there is none. The page then asks again what the link shows. */
+function SignIn({ title, subtitle }: { title: PlainKey; subtitle?: string }) {
+  const { t } = useI18n()
+  const router = useRouter()
+  const { link, v } = Route.useSearch()
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  if (sentTo) {
+    return (
+      <AuthCard title={t('auth.checkEmailTitle')}>
+        <CodeForm
+          email={sentTo}
+          submitLabel={t('common.continue')}
+          onBack={() => setSentTo(null)}
+          onSubmit={async (otp) => {
+            const { error } = await authClient.signIn.emailOtp({ email: sentTo, otp })
+            if (error) return authErrorMessage(t, error)
+            await router.invalidate()
+            return null
+          }}
+        />
+      </AuthCard>
+    )
+  }
+  return (
+    <AuthCard title={t(title)} subtitle={subtitle}>
+      <GoogleButton next={v ? `${watchPath(link)}&v=${v}` : watchPath(link)} />
+      <SendCodeForm submitLabel={t('auth.emailCode')} onSent={setSentTo} />
+      {!FEATURE_FLAGS.signUp && <p className="text-center text-sm text-zinc-500">{t('auth.signupsClosed')}</p>}
+    </AuthCard>
+  )
+}

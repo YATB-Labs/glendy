@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers'
 import { and, asc, desc, eq, isNotNull, notExists, notInArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_INVITE_EMAILS } from '#/lib/team'
-import { guestRole, SHARE_ACCESS, SHARE_ROLES, watchPath, type ShareRole } from '#/lib/video-share'
+import { guestRole, linkOff, SHARE_ACCESS, SHARE_ROLES, watchPath, type ShareAccess, type ShareRole } from '#/lib/video-share'
 import { requireBrand } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, user, video, videoDraft, videoShare, videoSharePerson } from '#/server/db/schema'
@@ -159,13 +159,13 @@ const sharedDrafts = (videoId: string, showEarlierVersions: boolean) =>
     .orderBy(desc(videoDraft.versionNumber))
     .limit(showEarlierVersions ? -1 : 1)
 
-export const shareLinkInput = z.object({ link: z.string().min(1).max(100) })
+export const shareLinkInput = z.object({ link: z.string().max(100) })
 
 export type SharedVideo = {
   title: string
   brandName: string
-  /** `team` sees the same as a guest, and may change what that is. */
-  as: 'team' | 'guest'
+  /** Only for a member of the team, who sees what a guest sees: who else can open the link, and the video's id if they can open it in the app. */
+  team: { access: ShareAccess; linkOff: boolean; videoId: string | null } | null
   role: ShareRole
   allowDownload: boolean
   drafts: Awaited<ReturnType<typeof sharedDrafts>>
@@ -175,8 +175,14 @@ export type SharedVideo = {
 export async function openSharedVideo(viewer: Viewer, { link }: z.infer<typeof shareLinkInput>): Promise<{ ok: true; video: SharedVideo } | { ok: false; error: 'not_found' | 'link_off' | 'no_access' }> {
   const found = await sharedVideo(viewer, link)
   if (!found.ok) return found
-  const { title, brandName, as, role, share } = found
-  return { ok: true, video: { title, brandName, as, role, allowDownload: share.allowDownload, drafts: await sharedDrafts(found.id, share.showEarlierVersions) } }
+  const { title, brandName, role, share } = found
+  const [drafts, inApp] = await Promise.all([
+    sharedDrafts(found.id, share.showEarlierVersions),
+    // The feature may be on for the team through someone else.
+    found.as === 'team' && viewer ? ownedVideo(viewer, found.id) : undefined,
+  ])
+  const team = found.as === 'team' ? { access: share.access, linkOff: linkOff(share), videoId: inApp?.id ?? null } : null
+  return { ok: true, video: { title, brandName, role, team, allowDownload: share.allowDownload, drafts } }
 }
 
 /** Serves a cut, or its poster, that a link shows this viewer. */

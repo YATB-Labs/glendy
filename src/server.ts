@@ -56,9 +56,9 @@ export default {
       const shared = sharedRequest(request)
       const response = await (shared ? ctx.exports.SharedPage.fetch(shared) : handler.fetch(request))
       const oauthAuthorize = url.pathname === '/oauth/authorize'
-      // Its address holds the invite's secret.
-      const invite = url.pathname === '/invite'
-      const unframed = oauthAuthorize || invite || url.pathname === '/reset-password' || url.pathname === '/account'
+      // Their address holds a secret: the invite's, or a shared video's link.
+      const secret = url.pathname === '/invite' || url.pathname === '/watch'
+      const unframed = oauthAuthorize || secret || url.pathname === '/reset-password' || url.pathname === '/account'
       const production = isProductionHost(url)
       if (unframed || production) {
         const headers = new Headers(response.headers)
@@ -66,7 +66,7 @@ export default {
           headers.set('x-frame-options', 'DENY')
           headers.set('content-security-policy', "frame-ancestors 'none'")
         }
-        if (invite) {
+        if (secret) {
           headers.set('referrer-policy', 'no-referrer')
           headers.set('cache-control', 'no-store')
         }

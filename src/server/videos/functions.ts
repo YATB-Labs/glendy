@@ -1,8 +1,9 @@
 // Server functions for video projects: thin adapters over the operations in this folder.
 import { createServerFn } from '@tanstack/react-start'
-import { getRequestHeader } from '@tanstack/react-start/server'
+import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import { ON_DISK_HEADER, REVIEW_KEY_HEADER } from '#/lib/videos'
-import { webActor } from '#/server/session'
+import { verifiedUser, webActor } from '#/server/session'
+import { getPublicConfig } from '#/server/viewer'
 import {
   createVideoComment,
   createVideoCommentInput,
@@ -27,6 +28,7 @@ import {
   startDraftUploadInput,
 } from './files'
 import { getVideoReview, reviewKeyActor } from './review'
+import { openSharedVideo, shareLinkInput } from './share'
 import { getVideo, listVideos, listVideosInput, updateVideo, updateVideoInput, videoIdInput } from './videos'
 
 const keyHolder = () => reviewKeyActor(getRequestHeader(REVIEW_KEY_HEADER))
@@ -92,3 +94,13 @@ export const setVideoCommentResolvedFn = createServerFn({ method: 'POST' })
 export const deleteVideoCommentFn = createServerFn({ method: 'POST' })
   .validator(deleteVideoCommentInput)
   .handler(async ({ data }) => deleteVideoComment(await reviewer(), data))
+
+/** The page behind a video's link, for anyone: what the link shows them, and who they are signed in as. */
+export const fetchSharedVideo = createServerFn({ method: 'GET' })
+  .validator(shareLinkInput)
+  .handler(async ({ data }) => {
+    setResponseHeader('cache-control', 'no-store')
+    const user = await verifiedUser({ fresh: true })
+    const [opened, publicConfig] = await Promise.all([openSharedVideo(user && { userId: user.id }, data), getPublicConfig()])
+    return { ...publicConfig, opened, email: user?.email ?? null }
+  })

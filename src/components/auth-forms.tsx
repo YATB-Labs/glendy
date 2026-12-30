@@ -1,18 +1,20 @@
-import { useMatch, useNavigate } from '@tanstack/react-router'
+import { useMatch, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useI18n } from '#/i18n/react'
 import { authClient, authErrorMessage } from '#/lib/auth-client'
 import { isServerRedirectPath, safeNextPath } from '#/lib/oauth-redirect'
+import { resetPostHogIdentity } from '#/lib/posthog'
 import { useTurnstile } from './turnstile'
 import { Button, Divider, Field, FormError } from './ui'
 
-/** For the pages with these forms: those under _guest, an invite's, the reset request and the account settings. */
+/** For the pages with these forms: those under _guest, an invite's, a shared video's, the reset request and the account settings. */
 export function usePublicConfig() {
   const guest = useMatch({ from: '/_guest', shouldThrow: false })?.loaderData
   const invite = useMatch({ from: '/invite', shouldThrow: false })?.loaderData
+  const watch = useMatch({ from: '/watch', shouldThrow: false })?.loaderData
   const forgot = useMatch({ from: '/forgot-password', shouldThrow: false })?.loaderData
   const account = useMatch({ from: '/_app/account', shouldThrow: false })?.loaderData
-  const config = guest ?? invite ?? forgot ?? account
+  const config = guest ?? invite ?? watch ?? forgot ?? account
   if (!config) throw new Error('No public config on this page')
   return config
 }
@@ -164,4 +166,19 @@ export function CodeForm({
       )}
     </form>
   )
+}
+
+/** Signs out and loads the page again, for a page that another account can open. */
+export function SwitchAccount() {
+  const { t } = useI18n()
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+
+  async function signOut() {
+    setPending(true)
+    await authClient.signOut({ fetchOptions: { onSuccess: resetPostHogIdentity } })
+    await router.invalidate()
+  }
+
+  return <Button type="button" disabled={pending} onClick={() => void signOut()}>{t('team.switchAccount')}</Button>
 }
