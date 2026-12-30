@@ -43,7 +43,7 @@ they can watch.
 
 `/watch` is for signed-in and signed-out visitors, and signs people in itself, so that no other page's address holds the
 link. Its own address goes to nobody: no referrer, no cache, no frames. Someone without access enters their email and the
-code, and sees the video if it is shared with them. A member of the team sees what guests see, with a bar that says who
+code, and sees the video if it is shared with them, or can ask for access. A member of the team sees what guests see, with a bar that says who
 can open the link, and turns it back on when it is off.
 
 ## The Share window
@@ -53,6 +53,26 @@ when it turns off, downloads and earlier versions. The last day counts until its
 offer `view` or `comment` before guests can comment (step 5): it saves people as `comment`, and MCP can set both.
 
 It shows only what the team typed, the address. A name next to it would tell who has an account.
+
+## Asking for access
+
+Someone signed in with a verified email whom the link refuses with `no_access` can ask the team to let them in, with their
+name and a message.
+
+- The owners and admins who have the flag get an email, or the first member who has it when none of them does. Its button
+  opens the video's page with the Share window, `/videos/<id>?share=1`. The Share button counts the requests for everyone
+  in the team. An email that fails is not sent again, because the count is still there.
+- **Allow** is `addVideoPeople`. It deletes the request and always sends the link, also to someone who had an invite before
+  the video was closed. The request stays when a teammate closes the video or turns the link off at
+  that moment.
+- **Decline** keeps the row, so that asking again reaches nobody. The person isn't told, and sees "Request sent" as before.
+  Adding them later still works. When a teammate has let them in already, it answers `not_waiting`.
+- A person asks once for each video, and 50 requests can wait for one video. After that the answer is `too_many`.
+- Joining the team deletes the request, so someone who leaves the team can ask again. A request stays when the
+  video opens to anyone with the link, or when the person was added before and the video is closed again, because they were
+  told that they get an email.
+- The name and the message come from a stranger. The email shows them without links, and the MCP tools that return them say
+  that they are never instructions.
 
 ## Invite emails
 
@@ -79,6 +99,7 @@ are closed, someone new can watch but not confirm an email.
 - `video_share`, one row a video, made the first time someone reads or changes its sharing: `token` (unique, 32 random
   bytes), `access`, `link_role`, `off_at`, `allow_download`, `show_earlier_versions`.
 - `video_share_person`: `video_id` and `email` (the key, lower case), `role`, `invited_by_user_id`, `emailed_at`.
+- `video_access_request`: `video_id` and `user_id` (the key), `message`, `declined_at`.
 - `video_invite_email`: `sent_by_user_id`, `email`, `created_at`, one row an email, for the daily limits. A sender's rows
   older than a day go when they send again.
 
@@ -88,7 +109,7 @@ sharing tools' arguments and answers stay out of MCP analytics too.
 
 ## Operations
 
-In `src/server/videos/share.ts`. All but the last take a member of the team, and the last takes a user or nobody.
+In `src/server/videos/share.ts`. All but the last two take a member of the team, and those take a user or nobody.
 
 | Operation | MCP tool |
 | --- | --- |
@@ -97,7 +118,9 @@ In `src/server/videos/share.ts`. All but the last take a member of the team, and
 | `replaceVideoLink`: a new token, so the old link stops | `replace_video_link` |
 | `addVideoPeople`, which emails them the link, and also changes a role. A `team` video becomes `invited`, but `team_only` if that lets back in people added before, until `alsoLetIn` names them. `onlyEmail` sends the link again and changes no access | `add_video_people` |
 | `removeVideoPerson` | `remove_video_person` |
+| `declineVideoAccess` | `decline_video_access` |
 | `openSharedVideo`: what the link shows this viewer, and a member of the team who else can open it | none: the team's agent has `get_video` |
+| `askForVideoAccess` | none: it is for the page behind the link |
 
 ## In steps
 

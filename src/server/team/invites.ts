@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { INVITE_TTL_MS, invitePath, MAX_INVITE_EMAILS, mayManage, grantable, canManage, ROLES, type Role } from '#/lib/team'
 import { ownedBrand, requireBrand, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { brand, brandInvite, brandMember, profile, user } from '#/server/db/schema'
+import { brand, brandInvite, brandMember, profile, user, video, videoAccessRequest } from '#/server/db/schema'
 import { sendInviteEmail } from '#/server/email'
 import { randomSecret, sha256Hex } from '#/server/mcp/oauth'
 import { personName, stillHas, teamInput } from './members'
@@ -306,6 +306,10 @@ export async function acceptInvite(
           .where(open),
       )
       .onConflictDoUpdate({ target: profile.userId, set: { onboardingCompletedAt: sql`coalesce(${profile.onboardingCompletedAt}, excluded.onboarding_completed_at)` } }),
+    // They can open every video of the team now. If they leave it, they can ask again.
+    db
+      .delete(videoAccessRequest)
+      .where(and(eq(videoAccessRequest.userId, actor.userId), inArray(videoAccessRequest.videoId, db.select({ id: video.id }).from(video).innerJoin(brandInvite, eq(brandInvite.brandId, video.brandId)).where(open)))),
     db.update(brandInvite).set({ status: 'accepted', updatedAt: now }).where(open),
   ])
   const [team, after] = await Promise.all([

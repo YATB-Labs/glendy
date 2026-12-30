@@ -2,6 +2,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import { ON_DISK_HEADER, REVIEW_KEY_HEADER } from '#/lib/videos'
+import { z } from 'zod'
 import { verifiedUser, webActor } from '#/server/session'
 import { getPublicConfig } from '#/server/viewer'
 import {
@@ -31,6 +32,10 @@ import { getVideoReview, reviewKeyActor } from './review'
 import {
   addVideoPeople,
   addVideoPeopleInput,
+  askForVideoAccess,
+  askForVideoAccessInput,
+  declineVideoAccess,
+  declineVideoAccessInput,
   getVideoSharing,
   openSharedVideo,
   removeVideoPerson,
@@ -126,6 +131,18 @@ export const addVideoPeopleFn = createServerFn({ method: 'POST' })
 export const removeVideoPersonFn = createServerFn({ method: 'POST' })
   .validator(removeVideoPersonInput)
   .handler(async ({ data }) => removeVideoPerson(await webActor(), data))
+
+export const declineVideoAccessFn = createServerFn({ method: 'POST' })
+  .validator(declineVideoAccessInput)
+  .handler(async ({ data }) => declineVideoAccess(await webActor(), data))
+
+/** For someone who opened a link that isn't shared with them. `email` is who the page says they are: they may have switched accounts in another tab. */
+export const askForVideoAccessFn = createServerFn({ method: 'POST' })
+  .validator(askForVideoAccessInput.extend({ email: z.string() }))
+  .handler(async ({ data: { email, ...request } }) => {
+    const user = await verifiedUser({ fresh: true })
+    return askForVideoAccess(user && user.email === email ? { userId: user.id } : null, request)
+  })
 
 /** The page behind a video's link, for anyone: what the link shows them, and who they are signed in as. */
 export const fetchSharedVideo = createServerFn({ method: 'GET' })
