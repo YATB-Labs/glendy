@@ -4,11 +4,15 @@ import type { MEDIA_KINDS, PUBLISH_STATUSES } from '#/server/db/schema'
 export type MediaKind = (typeof MEDIA_KINDS)[number]
 export type PublishStatus = (typeof PUBLISH_STATUSES)[number]
 
-/** What a file may be. Images are converted to JPEG in the browser, because Instagram takes only JPEG. */
+/** What a file may be. Images are converted to JPEG in the browser, because Instagram takes only JPEG. A video is as big
+ *  as R2 stores in 25 MiB parts (PART_BYTES, at most 10,000): what a platform takes is in publish-rules.ts. */
 export const MEDIA_TYPES = {
-  video: { contentTypes: ['video/mp4', 'video/quicktime'], maxBytes: 1024 ** 3 },
+  video: { contentTypes: ['video/mp4', 'video/quicktime'], maxBytes: 25 * 1024 ** 2 * 10_000 },
   image: { contentTypes: ['image/jpeg'], maxBytes: 8 * 1024 ** 2 },
 } as const satisfies Record<MediaKind, { contentTypes: readonly string[]; maxBytes: number }>
+
+/** An agent's video is smaller, because the ffmpeg container reads its length from a full copy on its small disk. */
+export const AGENT_VIDEO_MAX_BYTES = 1024 ** 3
 
 export const MEDIA_CONTENT_TYPES = [...MEDIA_TYPES.video.contentTypes, ...MEDIA_TYPES.image.contentTypes] as const
 export type MediaContentType = (typeof MEDIA_CONTENT_TYPES)[number]
@@ -23,6 +27,8 @@ export const PUBLISH_ERRORS = [
   'unsupported_media',
   'too_many_files',
   'caption_too_long',
+  // YouTube takes no < or > in a description.
+  'angle_brackets',
   'invalid_settings',
   // TikTok: creator_info says the creator can't post now (daily cap, ban, or the app's active-user cap).
   'cannot_post_now',
@@ -39,7 +45,11 @@ export const PUBLISH_ERRORS = [
   'video_too_short',
   'file_too_large',
   'bad_aspect_ratio',
+  // A YouTube Short is square or vertical.
+  'not_vertical',
   'missing_scope',
+  // Google wants a person to approve each YouTube upload, so an agent can't post there.
+  'creator_must_post',
   'needs_reauth',
   'rate_limited',
   'platform_unavailable',

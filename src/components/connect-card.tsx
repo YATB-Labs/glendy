@@ -142,8 +142,7 @@ export const MISSING_FEATURE = {
   tiktok: 'accounts.postingOffTiktok',
   instagram: 'accounts.postingOffInstagram',
   facebook: 'accounts.postingOffFacebook',
-  // Viewing is all glendy asks YouTube for.
-  youtube: 'accounts.viewOffYoutube',
+  youtube: 'accounts.postingOffYoutube',
 } as const satisfies Record<Platform, PlainKey>
 
 export type ConnectionRow = Awaited<ReturnType<typeof listLiveConnections>>[number]

@@ -3,11 +3,13 @@
 // the fake TikTok and Meta servers and seeing the post in the calendar. The brand has the fake Instagram accounts, the
 // fake Facebook Page and the fake TikTok accounts connected, and no post yet.
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
 import { FAKE_META_POSTS } from './fake-meta.ts'
 import { FAKE_TIKTOK_POSTS, fakeTiktokPostId } from './fake-tiktok.ts'
+import { FAKE_YOUTUBE_PORT, type FakeYoutubeVideo } from './fake-youtube.ts'
 import { d1Rows, expectEqual, hydrated, ok, pickOption, r2Object, until } from './verify-harness.ts'
 import { unmirrored } from './verify-mirror.ts'
 
@@ -85,6 +87,70 @@ function composer(page: Page) {
       await until('the composer to close', async () => ((await dialog.count()) === 0 ? true : null))
     },
   }
+}
+
+/** Posts a video to @danakim as a Short, the only account picked: what YouTube can't take, its settings, the cover, and
+ *  the file sent in parts. `video` is a vertical MP4 over 8 MiB, `wide` a landscape one. */
+export async function verifyYoutubeShort({ page, base, thisBrand, video, wide }: { page: Page; base: string; thisBrand: string; video: Buffer; wide: Buffer }) {
+  const c = composer(page)
+  const { dialog, chip } = c
+  const danakim = /YouTube @danakim/
+  await page.goto(`${base}/calendar`)
+  await hydrated(page, 'main button')
+  await c.open()
+  await c.add([{ name: 'wide.mp4', mimeType: 'video/mp4', buffer: wide }], 'Photos or videos')
+  await chip(danakim).waitFor()
+  expectEqual('a landscape video greys YouTube out and says why', `${await c.state(danakim)} | ${await c.reason('@danakim')}`, "false/off can't post this | @danakim · YouTube Shorts are vertical or square. Pick a video that is.")
+  await shots(page, 'youtube-short-landscape')
+  await dialog.getByRole('button', { name: 'Remove file 1' }).click()
+  await c.add([{ name: 'short.mp4', mimeType: 'video/mp4', buffer: video }], 'Photos or videos')
+  for (const other of await dialog.getByRole('group', { name: 'Accounts' }).getByRole('button', { pressed: true }).all()) {
+    if (!danakim.test((await other.textContent()) ?? '')) await other.click()
+  }
+  expectEqual('a vertical video is a Short', await c.state(danakim), 'true/on Short')
+  const post = dialog.getByRole('button', { name: 'Post to YouTube' })
+  expectEqual('Post waits for the YouTube settings', await post.isDisabled(), true)
+
+  await dialog.getByRole('button', { name: /finish its YouTube settings/ }).click()
+  const form = dialog.getByRole('region', { name: 'YouTube settings' })
+  expectEqual(
+    'the title starts empty, visibility is Public, and made for kids has no answer',
+    JSON.stringify([await form.getByLabel('Title').inputValue(), await form.getByRole('combobox', { name: /^Visibility/ }).textContent(), await form.getByRole('combobox', { name: /made for kids/ }).textContent()]),
+    JSON.stringify(['', 'Public', 'Choose an answer']),
+  )
+  await form.getByLabel('Title').fill('Three > two')
+  await form.getByRole('alert').waitFor()
+  await form.getByLabel('Title').fill('My first Short')
+  await pickOption(form, 'Visibility', 'Unlisted')
+  await pickOption(form, 'Is this video made for kids?', "No, it's not made for kids")
+  await dialog.getByLabel('Caption for @danakim').fill('I <3 this')
+  expectEqual('YouTube takes no angle bracket in the description', await post.isDisabled(), true)
+  await dialog.getByLabel('Caption for @danakim').fill('Made with Glendy')
+  await dialog.getByRole('button', { name: 'Choose cover' }).click()
+  await until('the filmstrip cut from the video', async () => ((await dialog.locator('[style*="data:image/jpeg"]').count()) > 3 ? true : null), 15_000)
+  await dialog.getByRole('slider', { name: 'Cover frame' }).press('ArrowRight')
+  await dialog.getByText('Previewing 0:01').waitFor()
+  await dialog.getByRole('button', { name: 'Use this frame' }).click()
+  expectEqual(
+    "the creator certifies the video beside Post, with links to YouTube's rules",
+    JSON.stringify(await dialog.getByRole('link', { name: /Community Guidelines|Terms of Service/ }).allTextContents()),
+    JSON.stringify(['Community Guidelines', 'Terms of Service']),
+  )
+  await until('Post to be ready', async () => ((await post.isEnabled()) ? true : null), 5000)
+  await shots(page, 'youtube-short-settings')
+  await post.click()
+  await dialog.getByRole('heading', { name: /post is live$/ }).waitFor({ timeout: 120_000 })
+  await shots(page, 'youtube-short-posted')
+
+  const sent = ((await (await fetch(`http://localhost:${FAKE_YOUTUBE_PORT}/__fake/videos`)).json()) as FakeYoutubeVideo[]).at(-1)!
+  expectEqual(
+    'YouTube received the settings, the whole file in 8 MiB parts, and the frame as its thumbnail',
+    JSON.stringify([sent.title, sent.description, sent.privacyStatus, sent.madeForKids, sent.parts, sent.sha256, Number(sent.thumbnailBytes) > 1000]),
+    JSON.stringify(['My first Short', 'Made with Glendy', 'unlisted', false, Math.ceil(video.length / (8 * 1024 ** 2)), createHash('sha256').update(video).digest('hex'), true]),
+  )
+  const [job] = d1Rows(`select status, permalink from publish_job where platform = 'youtube' and brand_id in (${thisBrand}) order by rowid desc limit 1`)
+  expectEqual('the job ends published with a link to the Short', JSON.stringify(job), JSON.stringify({ status: 'published', permalink: `https://www.youtube.com/shorts/${sent.id}` }))
+  await dialog.getByRole('link', { name: 'See it in your calendar' }).click()
 }
 
 export async function verifyComposer({ page, base, thisBrand, png, video, longVideo }: Args) {

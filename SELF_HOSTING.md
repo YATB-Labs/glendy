@@ -162,17 +162,19 @@ Without them, the Google button is hidden.
 
 ### YouTube
 
-Creators connect a YouTube channel to see its videos and their views, likes, comments and shares on Posts. It uses the client from [Google sign-in](#google-sign-in), in the same Google Cloud project.
+Creators connect a YouTube channel to see its videos and their views, likes, comments and shares on Posts, and to post Shorts from the calendar. It uses the client from [Google sign-in](#google-sign-in), in the same Google Cloud project.
 
 1. Under **APIs & Services**, enable **YouTube Data API v3** and **YouTube Analytics API**.
 2. Add the redirect URI `<origin>/api/auth/youtube/callback` to the client.
-3. Under **Data Access**, add the scopes `https://www.googleapis.com/auth/youtube.readonly` and `https://www.googleapis.com/auth/yt-analytics.readonly`. Both are sensitive scopes.
+3. Under **Data Access**, add the scopes `https://www.googleapis.com/auth/youtube.readonly`, `https://www.googleapis.com/auth/youtube.upload` and `https://www.googleapis.com/auth/yt-analytics.readonly`. All three are sensitive scopes.
 4. Under **Branding**, link your `<origin>/privacy` and `<origin>/terms`. Then submit the app for verification. Until Google verifies it, people see an "unverified app" warning, and only 100 of them can connect. In Testing mode, a connection also stops working after 7 days.
 5. Set `YOUTUBE_CONNECT_ENABLED=true` in `.env.production.local` and deploy. This offers YouTube to every user. To choose users instead, leave it out and create the PostHog flag `youtube-connect`, released by the person property `email` or `glendy_user_id`. Any earlier, and Google refuses the connection.
 
-All channels share the project's quota of 10,000 units a day. A sync costs 2 units for each 50 videos and 2 more, runs three times a day, and stops at a channel's newest 500 videos. Asking for more quota starts an audit by YouTube.
+All channels share the project's quota of 10,000 units a day. A sync costs 2 units for each 50 videos and 2 more, runs three times a day, and stops at a channel's newest 500 videos. Uploads have a separate quota, by default 100 a day for the whole project. Asking for more quota starts an audit by YouTube.
 
 YouTube's policies set how Glendy keeps this data. Disconnecting a channel deletes its data, and the job at midnight UTC deletes a video or channel before it goes 30 days without a refresh. A YouTube video can't be converted to a carousel, because YouTube forbids downloading it.
+
+Google's rules for apps with an MCP server want a person to approve each upload. So a Short goes out only when the creator posts or schedules it in the app: an agent gets `creator_must_post`.
 
 ### TikTok
 

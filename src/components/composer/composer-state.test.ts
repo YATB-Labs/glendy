@@ -116,6 +116,20 @@ describe('the composer', () => {
     expect(choicesFor(targets, photos, mediaFacts(photos)).map((c) => [c.cover, c.trial])).toEqual(targets.map(() => [null, null]))
   })
 
+  it('sends YouTube its settings and the cover as a JPEG, once the form is complete and the caption fits', () => {
+    const youtube = [target('yt', 'youtube')]
+    const settings = { title: 'A Short', privacyStatus: 'public', madeForKids: false }
+    const state = run({ type: 'add', items: [video('v')] }, { type: 'cover', cover: { kind: 'frame', ms: 1200 } })
+    const choice = (s: ComposerState) => choicesFor(youtube, s, mediaFacts(s))
+    expect(choice(state)[0]).toMatchObject({ format: 'short', needs: 'settings' })
+    const ready = composerReducer(state, { type: 'settings', accountId: 'yt', settings })
+    expect(choice(composerReducer(ready, { type: 'caption', caption: 'I <3 this' }))[0].needs).toBe('angle_brackets')
+    expect(choice(ready)[0].needs).toBeNull()
+    expect(postTargets(choice(ready), { yt: 'j1' }, { 1200: 'm-jpeg' })[0].settings).toEqual({ ...settings, cover: { kind: 'image', mediaId: 'm-jpeg' } })
+    // Without a JPEG the Short keeps YouTube's own thumbnail.
+    expect(postTargets(choice(ready), { yt: 'j1' })[0].settings).toEqual(settings)
+  })
+
   it('crops carousel photos to the shape, and a lone photo only when Instagram would refuse it', () => {
     const tall = photo('t', 1080, 1920)
     const facts = (s: ComposerState) => mediaFacts(s).map((f) => `${f.width}x${f.height}`)

@@ -5,7 +5,8 @@ import { ExpectedError } from '#/server/expected-error'
 import { neededScopes } from '#/server/social/features'
 import { tiktokRefresh } from '#/server/social/tiktok'
 import { getAccessToken } from '#/server/social/tokens'
-import { PlatformError, type Platform, type SocialAccountId } from '#/server/social/types'
+import { PlatformError, type Platform, type SocialAccountId, type TokenSet } from '#/server/social/types'
+import { youtubeRefresh } from '#/server/social/youtube'
 import type { MediaView } from './media'
 
 export type JobForRun = {
@@ -33,8 +34,9 @@ export type PublishContext = {
   job: JobForRun
   /** Runs `fn` as a step with a fresh access token. A transient error is retried, unless `once` is set:
    *  for a call that creates the post, where a retry could post twice and an unclear error leaves the job
-   *  unconfirmed. */
-  do: <T extends Json>(name: string, fn: (token: string) => Promise<T>, options?: { once?: boolean }) => Promise<T>
+   *  unconfirmed. `mayPost` is for such a call that can tell on a retry whether the first one went through: an
+   *  unclear error leaves the job unconfirmed too, but only once the retries run out. */
+  do: <T extends Json>(name: string, fn: (token: string) => Promise<T>, options?: { once?: boolean; mayPost?: boolean }) => Promise<T>
   /** Records progress the publish page shows, and the platform's id for the attempt as soon as it exists. */
   progress: (status: 'uploading' | 'processing', remoteId?: string) => Promise<void>
   /** Calls `check` until it returns a value, with a pause between calls. Gives up as `timed_out`, unconfirmed. */
@@ -52,6 +54,8 @@ export type Publisher = {
   scopeRequested?: () => boolean
   /** The platform is still reviewing Glendy's app, so nothing may post to it yet. */
   inReview?: () => boolean
+  /** A person must approve each post in the web app, so an agent can't post to it. */
+  creatorOnly?: boolean
   /** Checks a request with the platform before the job exists, so the creator hears about a problem at once. What the
    *  platform takes of the files is checked before, by whatAccountGets (src/lib/publish-rules.ts). */
   check?: (token: string, request: { media: MediaView[]; caption: string; settings: unknown }) => Promise<PublishError | null>
@@ -89,9 +93,12 @@ export function errorFor(error: unknown): PublishError {
   }
 }
 
-/** A working access token for the account. Meta tokens never expire, so only TikTok refreshes. */
-const refresh = (platform: Platform, tokens: Parameters<typeof tiktokRefresh>[0]) =>
-  platform === 'tiktok' ? tiktokRefresh(tokens) : Promise.reject(new PlatformError('auth_invalid', { code: 'no_refresh' }))
+/** A working access token for the account. Meta tokens never expire, so its platforms never refresh. */
+const refresh = async (platform: Platform, tokens: TokenSet) => {
+  if (platform === 'tiktok') return tiktokRefresh(tokens)
+  if (platform === 'youtube') return youtubeRefresh(tokens)
+  throw new PlatformError('auth_invalid', { code: 'no_refresh' })
+}
 
 /** `scope`: what the call needs; only a connection whose grant holds it is used (see getAccessToken). */
 export const publishToken = (accountId: SocialAccountId, scope?: string) =>
