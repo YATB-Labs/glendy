@@ -1,13 +1,15 @@
 // Drives the two emails about MCP calls that came back, on the real local Worker and D1, over a fake Loops and a fake Stripe:
 // 1. Free: the weekday cron sends Loops one `free_calls_reset` for who used free calls last week, and a second run none.
-//    Who opted out, used none, or has every brand on a plan is left out.
+//    Who opted out, isn't in Loops, used none, or has every brand on a plan is left out.
 // 2. Monthly plan: a signed `invoice.paid` for a renewal emails the owner once. The new period alone, a failed payment, a plan
 //    change and a second delivery send nothing.
-// Usage: npm run verify:allowance-resets
+// Usage: npm run verify:allowance-resets. VERIFY_SHOTS=<dir> saves the email and the privacy policy's line about Loops.
 import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { chromium } from 'playwright-core'
 import { mcpWeekWindow, WEEK_MS } from '../src/lib/billing.ts'
 import { FAKE_LOOPS_KEY, startFakeLoops } from './fake-loops.ts'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
@@ -50,7 +52,7 @@ let log = ''
 const server = spawn('npx', ['vite', 'dev', '--config', 'scripts/vite-fake-stripe.config.ts', '--port', new URL(BASE).port, '--strictPort'], {
   stdio: ['ignore', 'pipe', 'pipe'],
   detached: true,
-  env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', GLENDY_DISABLE_CONTAINERS: '1', BILLING_ENABLED: 'true', FAKE_STRIPE_URL: urlOf(stripe) },
+  env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', GLENDY_DISABLE_CONTAINERS: '1', BILLING_ENABLED: 'true', FAKE_STRIPE_URL: urlOf(stripe) } as unknown as NodeJS.ProcessEnv,
 })
 for (const stream of [server.stdout, server.stderr]) stream.on('data', (chunk: Buffer) => (log += chunk.toString()))
 
@@ -69,18 +71,18 @@ async function stripeSends(type: string, object: object) {
   // The email goes out after the response.
   await sleep(500)
 }
-const invoice = (billing_reason: string) => ({ id: `in_${billing_reason}`, billing_reason, subscription: subscription.id })
+const invoice = (billing_reason: string) => ({ id: `in_${billing_reason}`, created: nowS, billing_reason, subscription: subscription.id })
 
 try {
   await until('the local Worker', async () => (await fetch(BASE).catch(() => null))?.ok || null, 90_000)
 
-  const people = ['free', 'opted-out', 'idle', 'paid']
+  const people = ['free', 'opted-out', 'not-in-loops', 'idle', 'paid']
   for (const id of people) {
     d1Rows(`insert into user (id, name, email, email_verified) values ('${id}', '${id}', '${id}@example.com', 1)`)
     d1Rows(`insert into profile (user_id, display_name, use_case, product_updates) values ('${id}', '${id}', 'creator', ${id === 'opted-out' ? 0 : 1})`)
     d1Rows(`insert into brand (id, owner_user_id, name) values ('${id}-brand', '${id}', '${id} Studio')`)
     if (id !== 'idle') d1Rows(`insert into agent_call_free_weekly_usage (user_id, week_start_ms, call_count) values ('${id}', ${thisWeek - WEEK_MS}, 100)`)
-    loops.contacts.set(id, { userId: id, subscribed: true })
+    if (id !== 'not-in-loops') loops.contacts.set(id, { userId: id, subscribed: true })
   }
   await stripeSends('customer.subscription.created', subscription)
   expectEqual('the plan is saved from Stripe', d1Rows('select status from agent_call_subscription')[0].status, 'active')
@@ -118,6 +120,16 @@ try {
   expectEqual('a second delivery sends nothing more', emails(), 1)
   expectEqual('the weekday cron adds nothing for the plan', await weekdayCron(), told)
   expectEqual('and there is one claim for each email', claims().length, 2)
+  if (process.env.VERIFY_SHOTS) {
+    const browser = await chromium.launch({ channel: 'chrome', headless: true })
+    const page = await browser.newPage({ viewport: { width: 900, height: 300 }, deviceScaleFactor: 2 })
+    const [, html] = [...log.matchAll(/has its full monthly MCP calls again[\s\S]*?HTML: (\S+)/g)].at(-1)!
+    await page.setContent(readFileSync(html, 'utf8'))
+    await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/plan-renewed-email.png` })
+    await page.goto(`${BASE}/privacy`)
+    await page.locator('li', { hasText: 'sends our product updates' }).screenshot({ path: `${process.env.VERIFY_SHOTS}/privacy-loops.png` })
+    await browser.close()
+  }
   console.log(`\n${checksPassed()} checks passed`)
 } catch (error) {
   console.error(log.slice(-3000))

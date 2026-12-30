@@ -127,10 +127,11 @@ describe('reportFreeCallsReset', () => {
          VALUES (?, ?, 'u1', 'cus_1', ?, ?, ?, 0)`,
       )
       .run(`sub_${brandId}`, brandId, status, LAST_WEEK, MONDAY.getTime() + 20 * DAY_MS)
-  /** Loops, recording each event it gets as [name, user]. */
-  function loops(status = 200) {
+  /** Loops, with everyone subscribed but `contacts`, recording each event it gets as [name, user]. */
+  function loops({ status = 200, contacts = {} }: { status?: number; contacts?: Record<string, object[]> } = {}) {
     const events: [string, string][] = []
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (init!.method === 'GET') return Response.json(contacts[new URL(String(url)).searchParams.get('userId')!] ?? [{ subscribed: true }])
       const { eventName, userId, ...rest } = JSON.parse(init!.body as string) as Record<string, string>
       expect(rest).toEqual({})
       events.push([eventName, userId])
@@ -171,6 +172,18 @@ describe('reportFreeCallsReset', () => {
     expect(events).toEqual([])
   })
 
+  it('skips who is not in Loops or unsubscribed there, and tells them once they are', async () => {
+    used('u1', LAST_WEEK, 3)
+    used('u2', LAST_WEEK, 3)
+    const contacts: Record<string, object[]> = { u1: [], u2: [{ subscribed: false }] }
+    const events = loops({ contacts })
+    await reportFreeCallsReset(MONDAY)
+    expect(events).toEqual([])
+    contacts.u1 = [{ subscribed: true }]
+    await reportFreeCallsReset(TUESDAY)
+    expect(events).toEqual([['free_calls_reset', 'u1']])
+  })
+
   it('leaves out who moved to a plan with every brand, and tells who has a brand without one', async () => {
     used('u1', LAST_WEEK, 3)
     plan('b1')
@@ -186,7 +199,7 @@ describe('reportFreeCallsReset', () => {
   it('tries everyone when Loops fails, fails the run, and does not send again', async () => {
     used('u1', LAST_WEEK, 3)
     used('u2', LAST_WEEK, 3)
-    const events = loops(500)
+    const events = loops({ status: 500 })
     await expect(reportFreeCallsReset(MONDAY)).rejects.toThrow('Loops event free_calls_reset failed for 2 of 2')
     await reportFreeCallsReset(TUESDAY)
     expect(events).toHaveLength(2)
@@ -206,6 +219,14 @@ describe('reportFreeCallsReset', () => {
 })
 
 describe('pruneOldFreeCallUsage', () => {
+  it('deletes the claims of the same weeks, and no other billing event', async () => {
+    const claim = (day: string) => `loops:free_calls_reset:${Date.parse(day)}:u1`
+    const keys = [claim('2026-11-16'), claim('2026-11-23'), 'checkout_completed:cs_1', 'slack:ended:sub_1']
+    for (const key of keys) sqlite.prepare('INSERT INTO billing_analytics_event (event_key) VALUES (?)').run(key)
+    await pruneOldFreeCallUsage(MONDAY_START)
+    expect(sqlite.prepare('SELECT event_key FROM billing_analytics_event ORDER BY event_key').all()).toEqual(keys.slice(1).sort().map((event_key) => ({ event_key })))
+  })
+
   it('deletes weeks older than four weeks and keeps the rest', async () => {
     const weeksAgo = (n: number) => new Date(MONDAY_START.getTime() - n * 7 * 86_400_000)
     for (const n of [0, 4, 5]) await admitFreeCall('u1', weeksAgo(n))

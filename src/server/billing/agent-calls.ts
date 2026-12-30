@@ -7,7 +7,7 @@ import { CALLS_PER_PLAN_UNIT, FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } fr
 import { listBrands, ownedBrand, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { agentCallFreeWeeklyAlert, agentCallFreeWeeklyUsage, billingAnalyticsEvent, brandMember, profile } from '#/server/db/schema'
-import { loopsReady, sendLoopsEvents } from '#/server/loops'
+import { inLoopsAudience, loopsReady, sendLoopsEvents } from '#/server/loops'
 import { captureBillingEvent } from './analytics'
 import { admitPlanCall, planBrandIds, refundPlanCall, sendCallLimitAlert, sendFreeWeeklyLimitAlert } from './call-plan'
 import { billingEnabled } from './flags'
@@ -117,20 +117,23 @@ export async function pruneOldFreeCallUsage(now = new Date()) {
   await Promise.all([
     db.delete(agentCallFreeWeeklyUsage).where(lt(agentCallFreeWeeklyUsage.weekStartMs, cutoff)),
     db.delete(agentCallFreeWeeklyAlert).where(lt(agentCallFreeWeeklyAlert.weekStartMs, cutoff)),
+    db.delete(billingAnalyticsEvent).where(and(gte(billingAnalyticsEvent.eventKey, RESET_CLAIM), lt(billingAnalyticsEvent.eventKey, `${RESET_CLAIM}${cutoff}`))),
   ])
 }
 
+const RESET_CLAIM = 'loops:free_calls_reset:'
+
 /**
  * Tells Loops, once per person and week, whose free calls came back on Monday, which starts a workflow there: people who
- * used some last week, want product updates and are in a brand without a plan. Those who already spent this week's are left
- * out. The weekday cron runs it, so the days after Monday reach whoever a stopped run did not.
+ * used some last week, want product updates, are in Loops, and are in a brand without a plan. Those who already spent this
+ * week's are left out. The weekday cron runs it, so the days after Monday reach whoever a stopped run did not.
  */
 export async function reportFreeCallsReset(now: Date) {
   if (!billingEnabled() || !loopsReady()) return
   const { startMs } = mcpWeekWindow(now)
   const lastWeek = agentCallFreeWeeklyUsage
   const thisWeek = alias(agentCallFreeWeeklyUsage, 'this_week')
-  const keyPrefix = `loops:free_calls_reset:${startMs}:`
+  const keyPrefix = `${RESET_CLAIM}${startMs}:`
   const [members, planned] = await Promise.all([
     db
       .select({ userId: lastWeek.userId, brandId: brandMember.brandId })
@@ -149,6 +152,7 @@ export async function reportFreeCallsReset(now: Date) {
   const people = new Set(members.filter(({ brandId }) => !planned.has(brandId)).map(({ userId }) => userId))
   // Claimed before the send, so no run sends it twice. A failed send keeps its claim: a second email is worse than none.
   await sendLoopsEvents('free_calls_reset', [...people], async (userId) => {
+    if (!(await inLoopsAudience(userId))) return false
     const claimed = await db.insert(billingAnalyticsEvent).values({ eventKey: keyPrefix + userId }).onConflictDoNothing().returning()
     return claimed.length > 0
   })

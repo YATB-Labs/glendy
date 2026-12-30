@@ -829,7 +829,7 @@ describe('Limit reached alert', () => {
 describe('Plan renewed email', () => {
   const RENEWED_S = PERIOD_START_S + 3600
   const renewal = (event: Record<string, unknown> = {}, invoice: Record<string, unknown> = {}) =>
-    webhook({ id: 'evt_renewal', type: 'invoice.paid', created: RENEWED_S, data: { object: { id: 'in_renewal', billing_reason: 'subscription_cycle', subscription: 'sub_unl_1', ...invoice } }, ...event })
+    webhook({ id: 'evt_renewal', type: 'invoice.paid', data: { object: { id: 'in_renewal', created: RENEWED_S, billing_reason: 'subscription_cycle', subscription: 'sub_unl_1', ...invoice } }, ...event })
   const settled = () => new Promise((r) => setTimeout(r, 20))
   let send: ReturnType<typeof vi.fn>
   let subs: Record<string, Record<string, unknown>>
@@ -859,7 +859,7 @@ describe('Plan renewed email', () => {
 
     const next = PERIOD_START_S + 30 * 86_400
     subs.sub_unl_1 = makeSub({ current_period_start: next })
-    await renewal({ created: next + 3600 })
+    await renewal({}, { created: next + 3600 })
     await settled()
     expect(send).toHaveBeenCalledTimes(4)
   })
@@ -869,7 +869,7 @@ describe('Plan renewed email', () => {
     ['a plan change', {}, { billing_reason: 'subscription_update' }],
     ['a failed renewal', { type: 'invoice.payment_failed' }, {}],
     ['the new period alone, before its payment', { type: 'customer.subscription.updated', data: { object: makeSub() } }, {}],
-    ['an old renewal delivered again in the next period', { created: PERIOD_START_S - 1 }, {}],
+    ['the last period’s renewal, paid late or delivered again', {}, { created: PERIOD_START_S - 1 }],
   ])('is not sent for %s', async (_, event, invoice) => {
     expect((await renewal(event, invoice)).status).toBe(200)
     await settled()

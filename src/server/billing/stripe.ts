@@ -137,6 +137,7 @@ export const autoReplyAddonItem = (sub: Pick<StripeSubscription, 'items'>) => it
 
 export type StripeInvoice = {
   id: string
+  created?: number
   attempt_count?: number
   next_payment_attempt?: number | null
   billing_reason?: string | null

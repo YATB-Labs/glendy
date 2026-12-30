@@ -54,6 +54,12 @@ export function syncProductUpdates(choice: ProductUpdatesChoice) {
   )
 }
 
+/** Whether Loops has this person and may email them. It doesn't have everyone who wants updates: sign-ups from before `saveLoopsContact` were not added. */
+export async function inLoopsAudience(userId: string) {
+  const [contact] = (await loops('GET', `/contacts/find?userId=${encodeURIComponent(userId)}`)) as { subscribed?: boolean }[]
+  return contact?.subscribed === true
+}
+
 const DAY_MS = 86_400_000
 
 /** Sends `eventName` for each person whom `claim` lets through, and throws at the end if any failed. */

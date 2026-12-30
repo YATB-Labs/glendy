@@ -24,7 +24,7 @@ export const CRON_JOBS: Record<string, ((now: Date) => Promise<unknown>)[]> = {
   // Midnight UTC: the public metrics, over the day that just ended, and the YouTube data glendy may no longer keep.
   '0 0 * * *': [refreshOpenMetrics, pruneYoutubeData],
   // 15 UTC on weekdays: 10 AM EST (11 AM EDT). Loops emails these people at once, so this is when the email arrives.
-  // One after the other, because Loops takes 10 requests a second.
+  // One after the other, because Loops takes 10 requests a second. If both fail, only the second is reported.
   '0 15 * * mon-fri': [(now) => reportUnconnected(now).finally(() => reportFreeCallsReset(now))],
 }
 

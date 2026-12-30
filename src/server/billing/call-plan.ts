@@ -251,12 +251,13 @@ async function emailManagers(brandId: string, send: (to: string, brandName: stri
  * payment or a plan change refill nothing.
  */
 async function sendPlanRenewedEmails(event: VerifiedStripeEvent, saved: SubscriptionRow): Promise<void> {
-  if (event.type !== 'invoice.paid' || (event.data.object as unknown as StripeInvoice).billing_reason !== 'subscription_cycle') return
+  const invoice = event.data.object as unknown as StripeInvoice
+  if (event.type !== 'invoice.paid' || invoice.billing_reason !== 'subscription_cycle') return
   if (!env.EMAIL || !env.EMAIL_FROM || !saved.currentPeriodStart || !isCallPlanEntitled(saved)) return
   const { brandId, quantity } = saved
   const periodStartMs = saved.currentPeriodStart.getTime()
-  // Stripe can deliver an event again after the next period began, whose own invoice may not be paid.
-  if (!event.created || event.created * 1000 < periodStartMs) return
+  // An older period's invoice, paid late or delivered again: this period's own may not be paid.
+  if (!invoice.created || invoice.created * 1000 < periodStartMs) return
   try {
     // Claimed before the send, so no delivery sends it twice. A failed send keeps its claim: a second email is worse than none.
     const claimed = await db.insert(billingAnalyticsEvent).values({ eventKey: `email:plan_renewed:${brandId}:${periodStartMs}` }).onConflictDoNothing().returning()
