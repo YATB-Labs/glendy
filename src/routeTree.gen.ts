@@ -45,6 +45,7 @@ import { Route as BillingUpgradeRouteImport } from './routes/billing_.upgrade'
 import { Route as BlogMediaSplatRouteImport } from './routes/blog-media.$'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
+import { Route as ChangelogDraftMediaSplatRouteImport } from './routes/changelog-draft-media.$'
 import { Route as ChangelogRssDotxmlRouteImport } from './routes/changelog_.rss[.]xml'
 import { Route as DevMascotRouteImport } from './routes/dev.mascot'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
@@ -294,6 +295,12 @@ const BlogSlugRoute = BlogSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => BlogRoute,
 } as any)
+const ChangelogDraftMediaSplatRoute =
+  ChangelogDraftMediaSplatRouteImport.update({
+    id: '/changelog-draft-media/$',
+    path: '/changelog-draft-media/$',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ChangelogRssDotxmlRoute = ChangelogRssDotxmlRouteImport.update({
   id: '/changelog_/rss.xml',
   path: '/changelog/rss.xml',
@@ -690,6 +697,7 @@ export interface FileRoutesByFullPath {
   '/billing/upgrade': typeof BillingUpgradeRoute
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/changelog-draft-media/$': typeof ChangelogDraftMediaSplatRoute
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -792,6 +800,7 @@ export interface FileRoutesByTo {
   '/billing/upgrade': typeof BillingUpgradeRoute
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/changelog-draft-media/$': typeof ChangelogDraftMediaSplatRoute
   '/changelog/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -899,6 +908,7 @@ export interface FileRoutesById {
   '/billing_/upgrade': typeof BillingUpgradeRoute
   '/blog-media/$': typeof BlogMediaSplatRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/changelog-draft-media/$': typeof ChangelogDraftMediaSplatRoute
   '/changelog_/rss.xml': typeof ChangelogRssDotxmlRoute
   '/dev/mascot': typeof DevMascotRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -1005,6 +1015,7 @@ export interface FileRouteTypes {
     | '/billing/upgrade'
     | '/blog-media/$'
     | '/blog/$slug'
+    | '/changelog-draft-media/$'
     | '/changelog/rss.xml'
     | '/dev/mascot'
     | '/oauth/authorize'
@@ -1107,6 +1118,7 @@ export interface FileRouteTypes {
     | '/billing/upgrade'
     | '/blog-media/$'
     | '/blog/$slug'
+    | '/changelog-draft-media/$'
     | '/changelog/rss.xml'
     | '/dev/mascot'
     | '/oauth/authorize'
@@ -1213,6 +1225,7 @@ export interface FileRouteTypes {
     | '/billing_/upgrade'
     | '/blog-media/$'
     | '/blog/$slug'
+    | '/changelog-draft-media/$'
     | '/changelog_/rss.xml'
     | '/dev/mascot'
     | '/oauth/authorize'
@@ -1307,6 +1320,7 @@ export interface RootRouteChildren {
   ApiOpenRoute: typeof ApiOpenRoute
   BillingUpgradeRoute: typeof BillingUpgradeRoute
   BlogMediaSplatRoute: typeof BlogMediaSplatRoute
+  ChangelogDraftMediaSplatRoute: typeof ChangelogDraftMediaSplatRoute
   ChangelogRssDotxmlRoute: typeof ChangelogRssDotxmlRoute
   DevMascotRoute: typeof DevMascotRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
@@ -1603,6 +1617,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/blog/$slug'
       preLoaderRoute: typeof BlogSlugRouteImport
       parentRoute: typeof BlogRoute
+    }
+    '/changelog-draft-media/$': {
+      id: '/changelog-draft-media/$'
+      path: '/changelog-draft-media/$'
+      fullPath: '/changelog-draft-media/$'
+      preLoaderRoute: typeof ChangelogDraftMediaSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/changelog_/rss.xml': {
       id: '/changelog_/rss.xml'
@@ -2304,6 +2325,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOpenRoute: ApiOpenRoute,
   BillingUpgradeRoute: BillingUpgradeRoute,
   BlogMediaSplatRoute: BlogMediaSplatRoute,
+  ChangelogDraftMediaSplatRoute: ChangelogDraftMediaSplatRoute,
   ChangelogRssDotxmlRoute: ChangelogRssDotxmlRoute,
   DevMascotRoute: DevMascotRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,

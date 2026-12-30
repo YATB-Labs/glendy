@@ -54,6 +54,8 @@ export default defineConfig(({ command }) => ({
         const { CLOUDFLARE_ACCOUNT_ID } = deployEnv()
         if (CLOUDFLARE_ACCOUNT_ID) vars.AI_GATEWAY_ACCOUNT_ID = CLOUDFLARE_ACCOUNT_ID
         if (process.env.BILLING_ENABLED) vars.BILLING_ENABLED = process.env.BILLING_ENABLED
+        // Changelog verify on hosts without Docker: skip the media ffmpeg image.
+        if (process.env.GLENDY_DISABLE_CONTAINERS === '1') worker.dev.enable_containers = false
         return {
           secrets: { required: OPTIONAL_SECRETS },
           ...(Object.keys(vars).length ? { vars } : {}),

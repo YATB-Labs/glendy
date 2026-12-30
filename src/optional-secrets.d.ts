@@ -20,6 +20,7 @@ declare namespace Cloudflare {
     SLACK_BILLING_ALERTS_CHANNEL_ID?: string
     LOOPS_API_KEY?: string
     VIDEO_EDITING_ENABLED?: string
+    INTERNAL_ADMIN_EMAILS?: string
     TOKEN_ENCRYPTION_KEY_PREVIOUS?: string
   }
 }

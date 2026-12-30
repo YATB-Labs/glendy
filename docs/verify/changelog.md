@@ -8,6 +8,7 @@
 - Publishing a slug again updates its entry.
 - `/changelog/rss.xml` is `application/rss+xml`, passes `xmllint`, has one item per entry, newest first, each linking to `https://glendy.ai/changelog#<slug>`.
 - `/sitemap.xml` lists `/changelog`. Signed out, `/changelog` renders with its canonical link and `og:url`.
+- A `--draft` entry is omitted from signed-out `/changelog`, `/es/changelog`, RSS and What's new. `/changelog-draft-media/` is 404 with `private, no-store` when signed out. A signed-in customer does not see it. An internal admin listed in `INTERNAL_ADMIN_EMAILS` sees it labeled Draft on `/changelog`, with its images. `--release` then makes it public.
 - Publishing puts an entry's image in R2, and `/site/changelog/` serves it.
 - An image in an entry loads with its alt text on `/changelog` and in the drawer, fits a phone's screen, and has an absolute URL in the feed.
 - A link in an entry is an `<a>` on `/changelog`, `/es/changelog` and `/ar/changelog`, in the drawer and in the feed. Only one to another site opens a new tab. A `javascript:` URL stays text.

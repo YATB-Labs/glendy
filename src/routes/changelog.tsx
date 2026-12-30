@@ -8,12 +8,13 @@ import { useI18n } from '#/i18n/react'
 import { wordsIn } from '#/i18n/resolve'
 import { CATEGORIES, formatReleaseDate, LAUNCH_VERSION, type Category } from '#/lib/changelog'
 import { languageHead, listLanguages } from '#/lib/seo'
-import { fetchReleases } from '#/server/changelog-functions'
+import { fetchChangelogPage } from '#/server/changelog-functions'
 
 const FEED = '/changelog/rss.xml'
 
 export const Route = createFileRoute('/changelog')({
-  loader: ({ context: { i18n } }) => fetchReleases({ data: { lang: i18n.lang } }),
+  loader: ({ context: { i18n } }) => fetchChangelogPage({ data: { lang: i18n.lang } }),
+  headers: ({ loaderData }) => ({ 'Cache-Control': loaderData?.some((r) => r.draft) ? 'private, no-store' : 'private, no-cache' }),
   head: ({ loaderData = [], match: { context: { i18n: { t, lang } } } }) => {
     const page = languageHead('/changelog', lang, listLanguages(loaderData))
     const title = t('changelogPage.heading')
@@ -95,7 +96,10 @@ function Changelog() {
                 </ul>
               </div>
               <article className="min-w-0">
-                <h2 {...wordsIn(release.lang, lang)} className="font-display text-[28px] leading-tight font-bold tracking-[-0.4px] text-zinc-950">{release.title}</h2>
+                <h2 {...wordsIn(release.lang, lang)} className="font-display text-[28px] leading-tight font-bold tracking-[-0.4px] text-zinc-950">
+                  {release.title}
+                  {release.draft ? <span className="ms-2 align-middle rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 text-xs font-semibold tracking-normal text-brand-700">{t('changelogPage.draft')}</span> : null}
+                </h2>
                 <p {...wordsIn(release.lang, lang)} className="mt-2 text-base leading-[1.6] text-zinc-600">{release.summary}</p>
                 <ReleaseBody release={release} className="mt-4 text-[15px] leading-[1.7]" />
                 <div className="mt-6 empty:hidden">

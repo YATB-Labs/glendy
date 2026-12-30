@@ -34,6 +34,11 @@ const FIXTURES = [
 const ENTRIES = FIXTURES.length
 const IMAGE_ALT = 'The social card'
 const IMAGE = '/site/changelog/v0-6/card.png'
+const DRAFT_SLUG = 'verify-secret-draft'
+const DRAFT_TITLE = 'secret draft title'
+const DRAFT_ALT = 'Draft screenshot'
+const DRAFT_PUBLIC = '/site/changelog/v9-9/card.png'
+const DRAFT_MEDIA = '/changelog-draft-media/v9-9/card.png'
 const LINKS = '- our [**numbers**](https://glendy.ai/open), a [guide](https://example.com/guide) and [not a link](javascript:alert(1)).\n'
 const drafts = mkdtempSync(join(tmpdir(), 'glendy-changelog-'))
 mkdirSync(join(drafts, 'v0-6'))
@@ -47,6 +52,16 @@ const publish = (summary: string, fixtures = FIXTURES) => {
     return file
   })
   execFileSync('npm', ['run', '-s', 'changelog:publish', '--', ...files, '--persist-to', STATE], { stdio: 'inherit' })
+}
+const saveDraft = () => {
+  mkdirSync(join(drafts, 'v9-9'))
+  copyFileSync('public/og-image.png', join(drafts, 'v9-9/card.png'))
+  const file = join(drafts, `2026-12-29-${DRAFT_SLUG}.md`)
+  writeFileSync(
+    file,
+    `---\ntitle: ${DRAFT_TITLE}\ndate: 2026-12-29\nversion: v9.9\ncategory: [Editor]\nsummary: not public yet.\nshortVideoUrl:\nlongVideoUrl:\nprNumbers: []\ninApp: true\n---\n![${DRAFT_ALT}](${DRAFT_PUBLIC} =1200x630)\n`,
+  )
+  execFileSync('npm', ['run', '-s', 'changelog:publish', '--', file, '--draft', '--persist-to', STATE], { stdio: 'inherit' })
 }
 let failed = 0
 const check = (ok: boolean, msg: string) => {
@@ -96,15 +111,15 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 let log = ''
 let server: ReturnType<typeof spawn> | undefined
 try {
-  installFakeDevVarsForVerify(BASE)
+  installFakeDevVarsForVerify(BASE, { INTERNAL_ADMIN_EMAILS: 'changelog-staff@example.com' })
   server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
-    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', VERIFY_STATE: STATE },
+    env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', GLENDY_DISABLE_CONTAINERS: '1', VERIFY_STATE: STATE },
   })
   server.stdout!.on('data', (d: Buffer) => (log += d.toString()))
   server.stderr!.on('data', (d: Buffer) => (log += d.toString()))
-  await until('the local Worker', () => fetch(`${BASE}/changelog`).then((r) => (r.ok ? true : null), () => null), 90_000)
+  await until('the local Worker', () => fetch(`${BASE}/changelog`).then((r) => (r.ok ? true : null), () => null), 180_000)
 
   check((await (await fetch(`${BASE}/changelog`)).text()).includes('No releases yet.'), 'before the first entry, /changelog says there are no releases yet')
 
@@ -119,6 +134,7 @@ try {
 
   publish('first draft.')
   publish('republished.', FIXTURES.slice(0, 1))
+  saveDraft()
 
   // What a feed reader, a crawler and a signed-out visitor fetch.
   const rss = await fetch(`${BASE}/changelog/rss.xml`)
@@ -134,7 +150,7 @@ try {
   })()
   check(lint === 'ok', `the feed is well-formed XML (xmllint: ${lint})`)
   const links = [...feed.matchAll(/<item><title>[^<]*<\/title><link>([^<]+)<\/link>/g)].map((m) => m[1])
-  check(links.length === ENTRIES, `the feed has an item per entry (${links.length} of ${ENTRIES})`)
+  check(links.length === ENTRIES && !feed.includes(DRAFT_TITLE), `the feed has an item per published entry (${links.length} of ${ENTRIES}) and omits drafts`)
   check(links[0] === 'https://glendy.ai/changelog#verify-videos' && links.every((l) => l.startsWith('https://glendy.ai/changelog#')), 'items link to https://glendy.ai/changelog#<slug>, newest first')
   check(feed.includes(`<img src="https://glendy.ai${IMAGE}" alt="${IMAGE_ALT}"`), 'the feed gives an image its absolute URL')
   check(feed.includes('<a href="https://glendy.ai/open"><strong>numbers</strong></a>, a <a href="https://example.com/guide">guide</a> and [not a link](javascript:alert(1)).'), 'the feed links what the page links, and keeps an unsafe URL as text')
@@ -143,6 +159,10 @@ try {
   check((await (await fetch(`${BASE}/sitemap.xml`)).text()).includes('<loc>https://glendy.ai/changelog</loc>'), 'sitemap.xml lists /changelog')
   const html = await (await fetch(`${BASE}/changelog`)).text()
   check(html.includes('<link rel="canonical" href="https://glendy.ai/changelog"/>') && html.includes('<meta property="og:url" content="https://glendy.ai/changelog"/>'), 'signed out, /changelog renders with its canonical and og:url')
+  check(!html.includes(DRAFT_TITLE), 'signed out, /changelog omits drafts')
+  check(!(await (await fetch(`${BASE}/es/changelog`)).text()).includes(DRAFT_TITLE), 'signed out, /es/changelog omits drafts')
+  const draftImg = await fetch(BASE + DRAFT_MEDIA)
+  check(draftImg.status === 404 && draftImg.headers.get('cache-control') === 'private, no-store', 'a direct draft image request is denied')
 
   const viewport = { width: 1280, height: 800 }
   const context = await browser.newContext({ viewport, storageState, ...(OUT ? { recordVideo: { dir: `${OUT}/raw`, size: viewport } } : {}) })
@@ -157,6 +177,7 @@ try {
   check((await withVideos.locator('iframe[loading=lazy][src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ"]').count()) === 1, 'Long-form is the default, a lazy YouTube embed')
   check((await noVideos.locator('iframe, video, [role=group]').count()) === 0, 'an entry with no videos has no tabs and no player')
   check((await withVideos.innerText()).includes('republished.') && (await noVideos.innerText()).includes("it's a bullet; with code and bold."), 'publishing a slug again updates its entry, and the text survives the SQL')
+  check((await page.getByText(DRAFT_TITLE).count()) === 0, 'a signed-in customer does not see drafts on /changelog')
   await withVideos.scrollIntoViewIfNeeded()
   await linger(page)
   await shot(withVideos, 'video-long')
@@ -477,6 +498,33 @@ try {
   check(errors.length === 0, `no page errors in any language${errors.length ? `: ${errors.join('; ')}` : ''}`)
   await languages.close()
 
+  const staffCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  const staff = await staffCtx.newPage()
+  await signUpAndOnboard(staff, BASE, () => log, 'Changelog Staff', undefined, 'changelog-staff@example.com')
+  await staff.goto(`${BASE}/changelog`)
+  await hydrated(staff, 'button[aria-pressed]')
+  const draftEntry = staff.locator(`li#${DRAFT_SLUG}`)
+  await draftEntry.waitFor()
+  check((await draftEntry.getByText('Draft', { exact: true }).count()) === 1, 'an internal admin sees a labeled draft on /changelog')
+  check(await imageLoads(draftEntry.getByRole('img', { name: DRAFT_ALT })), 'the admin draft loads its private image')
+  const staffImage = await staff.request.get(BASE + DRAFT_MEDIA)
+  check(staffImage.ok() && (staffImage.headers()['cache-control'] ?? '').includes('private'), 'the admin can fetch the draft image')
+  await shot(staff, 'draft-admin')
+  await staffCtx.close()
+  execFileSync('npm', ['run', '-s', 'changelog:publish', '--', '--release', DRAFT_SLUG, '--persist-to', STATE], { stdio: 'inherit' })
+  const after = await (await fetch(`${BASE}/changelog`)).text()
+  const afterFeed = await (await fetch(`${BASE}/changelog/rss.xml`)).text()
+  check(after.includes(DRAFT_TITLE), 'publishing the stored draft makes it public on /changelog')
+  check(afterFeed.includes(DRAFT_TITLE), 'the feed includes the entry after it is published')
+  check((await fetch(BASE + DRAFT_PUBLIC)).ok, 'the published image is at /site/changelog/')
+  check((await fetch(BASE + DRAFT_MEDIA)).status === 404, 'the draft image URL stays denied for anonymous visitors')
+  const publicPage = await browser.newPage()
+  await publicPage.goto(`${BASE}/changelog`)
+  await hydrated(publicPage, 'button[aria-pressed]')
+  check((await publicPage.locator(`li#${DRAFT_SLUG}`).getByText('Draft', { exact: true }).count()) === 0, 'the published entry is not labeled Draft')
+  await shot(publicPage, 'draft-public')
+  await publicPage.close()
+
   if (OUT) {
     const encode = (raw: string, name: string, filter: string) => {
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${OUT}/${name}.mp4`])
@@ -493,6 +541,9 @@ try {
     }
     for (const dir of ['raw', 'raw-languages', 'raw-versions', 'raw-phone']) rmSync(`${OUT}/${dir}`, { recursive: true, force: true })
   }
+} catch (e) {
+  console.error(log.slice(-12_000))
+  throw e
 } finally {
   await browser.close()
   try {

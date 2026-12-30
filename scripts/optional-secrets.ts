@@ -22,6 +22,8 @@ export const OPTIONAL_SECRETS = [
   'LOOPS_API_KEY',
   // Not a secret: the override that turns video projects on for everyone (src/lib/feature-flags.ts).
   'VIDEO_EDITING_ENABLED',
+  // Comma-separated Glendy staff emails who may see unpublished changelog drafts. Empty means nobody.
+  'INTERNAL_ADMIN_EMAILS',
   // Set only during a key rotation.
   'TOKEN_ENCRYPTION_KEY_PREVIOUS',
 ]

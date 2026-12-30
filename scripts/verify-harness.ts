@@ -229,8 +229,7 @@ export async function finishWelcomeStory(page: Page, base: string) {
 }
 
 /** Signs up a new user called `name` and finishes onboarding with an agent and no social account connected, ending on /mcp. `atWelcome` runs on the welcome story's first screen. */
-export async function signUpAndOnboard(page: Page, base: string, log: () => string, name: string, atWelcome?: () => Promise<void>) {
-  const email = `${name.toLowerCase().replaceAll(' ', '-')}+${Date.now()}@example.com`
+export async function signUpAndOnboard(page: Page, base: string, log: () => string, name: string, atWelcome?: () => Promise<void>, email = `${name.toLowerCase().replaceAll(' ', '-')}+${Date.now()}@example.com`) {
   await page.goto(`${base}/signup`)
   await hydrated(page, 'input[name=email]')
   await page.getByLabel('Email').fill(email)

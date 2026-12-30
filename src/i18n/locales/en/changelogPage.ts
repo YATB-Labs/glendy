@@ -10,6 +10,7 @@ export default {
   subscribe: 'Subscribe',
   filter: 'Filter by category',
   empty: 'No releases yet.',
+  draft: 'Draft',
   categories: 'Categories',
   shippedIn: 'Shipped in {prs}',
 

@@ -16,6 +16,8 @@ paths:
   - 'src/routes/site*.ts'
   - 'scripts/publish-changelog.ts'
   - 'scripts/verify-changelog.ts'
+  - 'src/routes/changelog-draft-media.$.ts'
+  - 'src/server/internal-admin.ts'
 run:
   - npm run verify:changelog
 ---

@@ -253,6 +253,12 @@ Before you charge users, run `npm run verify:billing-wallet-real` (`docs/verify/
 - **Cloudflare Web Analytics:** set `VITE_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN` in `.env.production.local`. The README's [Cloudflare Web Analytics](README.md#cloudflare-web-analytics) section says where to find it.
 - **Slack:** the secret `SLACK_BOT_TOKEN` with `SLACK_ALERTS_CHANNEL_ID` posts usage alerts, and with `SLACK_BILLING_ALERTS_CHANNEL_ID` posts billing events. Each channel is optional. They matter only with billing on.
 
+### Changelog drafts
+
+Unpublished changelog entries are visible only to this deployment's operators, not to brand owners. Set the optional secret `INTERNAL_ADMIN_EMAILS` to a comma-separated list of their account emails (`npx wrangler secret put INTERNAL_ADMIN_EMAILS`). Leave it empty so nobody can preview drafts. Do not put personal addresses in this repository. Locally the same name goes in `.dev.vars`.
+
+Staff open `/changelog` while signed in to those accounts. Draft images are at `/changelog-draft-media/`, never under `/site/`. See [Changelog](README.md#changelog) for `--draft`, `--release`, and the D1/R2 writes.
+
 ### Product update emails
 
 Set the secret `LOOPS_API_KEY` to an API key from [Loops](https://loops.so) (**Settings → API**). The first onboarding step then shows a checked box that offers tips and product updates by email, and adds each person who keeps it checked to your Loops audience, with their email address, name and account ID. Someone who unchecks it is not added. Without the key, the box is hidden and nothing is sent.
