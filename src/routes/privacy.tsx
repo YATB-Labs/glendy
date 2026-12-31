@@ -11,7 +11,7 @@ const { name, appName, company, host } = siteConfig
 
 function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 30, 2026">
+    <LegalPage title="Privacy Policy" updated="December 31, 2026">
       <Section id="introduction" title="Introduction">
         <p>
           In this Privacy Policy, "we", "us" and "our" refer to {company}, the company that runs {appName} ("{name}"),
@@ -196,8 +196,9 @@ function PrivacyPolicy() {
           </li>
           <li>
             <strong>Loops</strong> sends our product updates and tips. We give it your email address, name, account ID and
-            sign-up date, and tell it if you haven't connected an AI agent, or when your free weekly calls are available again,
-            so that it can email you about it. It records whether you open these emails and click their links. See{' '}
+            sign-up date, and tell it if you haven't connected an AI agent, or when your free weekly calls are available again
+            and for which of your brands, so that it can email you about it. It records whether you open these emails and
+            click their links. See{' '}
             <a href="https://loops.so/privacy">Loops' privacy policy</a>.
           </li>
           <li>

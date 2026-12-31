@@ -127,14 +127,14 @@ describe('reportFreeCallsReset', () => {
          VALUES (?, ?, 'u1', 'cus_1', ?, ?, ?, 0)`,
       )
       .run(`sub_${brandId}`, brandId, status, LAST_WEEK, MONDAY.getTime() + 20 * DAY_MS)
-  /** Loops, with everyone subscribed but `contacts`, recording each event it gets as [name, user]. */
+  /** Loops, with everyone subscribed but `contacts`, recording each event it gets as [name, user, brands]. */
   function loops({ status = 200, contacts = {} }: { status?: number; contacts?: Record<string, object[]> } = {}) {
-    const events: [string, string][] = []
+    const events: [string, string, string][] = []
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       if (init!.method === 'GET') return Response.json(contacts[new URL(String(url)).searchParams.get('userId')!] ?? [{ subscribed: true }])
-      const { eventName, userId, ...rest } = JSON.parse(init!.body as string) as Record<string, string>
+      const { eventName, userId, eventProperties, ...rest } = JSON.parse(init!.body as string)
       expect(rest).toEqual({})
-      events.push([eventName, userId])
+      events.push([eventName, userId, eventProperties.brandNames])
       return Response.json({}, { status })
     })
     return events
@@ -154,7 +154,7 @@ describe('reportFreeCallsReset', () => {
     const events = loops()
     await Promise.all([reportFreeCallsReset(MONDAY), reportFreeCallsReset(MONDAY)])
     await reportFreeCallsReset(TUESDAY)
-    expect(events).toEqual([['free_calls_reset', 'u1']])
+    expect(events).toEqual([['free_calls_reset', 'u1', 'Studio One, Studio Two']])
     used('u1', THIS_WEEK, 1)
     await reportFreeCallsReset(new Date(MONDAY.getTime() + 7 * DAY_MS))
     expect(events).toHaveLength(2)
@@ -181,10 +181,10 @@ describe('reportFreeCallsReset', () => {
     expect(events).toEqual([])
     contacts.u1 = [{ subscribed: true }]
     await reportFreeCallsReset(TUESDAY)
-    expect(events).toEqual([['free_calls_reset', 'u1']])
+    expect(events).toEqual([['free_calls_reset', 'u1', 'Studio One, Studio Two']])
   })
 
-  it('leaves out who moved to a plan with every brand, and tells who has a brand without one', async () => {
+  it('leaves out who moved to a plan with every brand, and names only the brand without one', async () => {
     used('u1', LAST_WEEK, 3)
     plan('b1')
     plan('b2')
@@ -193,7 +193,7 @@ describe('reportFreeCallsReset', () => {
     expect(events).toEqual([])
     sqlite.exec(`UPDATE agent_call_subscription SET status = 'past_due' WHERE brand_id = 'b2'`)
     await reportFreeCallsReset(MONDAY)
-    expect(events).toEqual([['free_calls_reset', 'u1']])
+    expect(events).toEqual([['free_calls_reset', 'u1', 'Studio Two']])
   })
 
   it('tries everyone when Loops fails, fails the run, and does not send again', async () => {
