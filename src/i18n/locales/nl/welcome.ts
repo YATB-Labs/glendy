@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Welkom',
-  skip: 'Overslaan',
   screenOf: 'Scherm {screen} van {total}',
   getStarted: 'Aan de slag',
   toolsHeadline: 'Geef je AI-agents de tools om prachtige carrousels te maken',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Of begin een carrousel vanaf nul',
   scratchShows: `Op de pagina Carrousels opent Vanaf nul beginnen een venster. Er wordt een stijl gekozen, een onderwerp getypt en ${siteConfig.name} maakt slide voor slide een concept van de carrousel.`,
   lookHeadline: 'Bewaar je look één keer, gebruik hem overal',
+  lookStyleShows: 'Een slide verandert als er een carrouselstijl wordt gekozen. In Uploads staan foto’s en video’s om opnieuw te gebruiken.',
   calendarHeadline: 'Plaats nu of plan in voor later',
   calendarShows: 'Een carrousel wordt voor drie accounts ingepland op donderdag om 09:00 en verschijnt in de contentkalender.',
   setupHeadline: 'Klaar in vier snelle stappen',

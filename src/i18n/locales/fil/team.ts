@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Nasagot na o binawi na ang invite na iyon. I-reload ang page.',
   errorRateLimited: 'Masyadong maraming invite. Maghintay ng isang minuto at subukan ulit.',
   errorSend: 'Hindi naipadala ang email sa {email}. Ipadala ito ulit.',
+
+  rename: 'Palitan ang pangalan ng team',
+  name: 'Pangalan ng team',
+  save: 'I-save',
+  errorNameTaken: 'Ginagamit na ang pangalang {name}. Pumili ng iba.',
+
   switch: 'Team: {team}. Magpalit ng team',
   switchWithInvites: 'Team: {team}. Magpalit ng team o sumagot sa invite',
   waiting: 'Mga invite para sa iyo',

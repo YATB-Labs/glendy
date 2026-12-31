@@ -56,6 +56,10 @@ const hardcodedCopy = [
     selector: ":matches(NewExpression[callee.object.name='Intl'], CallExpression[callee.property.name=/^toLocale/]) > Literal:first-child[value=/^en/]",
     message: 'Format with the locale from useI18n(), so dates and numbers match the language of the page.',
   },
+  {
+    selector: "NewExpression[callee.object.name='Intl'][callee.property.name='ListFormat']",
+    message: 'Join names with list() from useI18n(), which keeps them in order in right-to-left languages (AGENTS.md, Languages).',
+  },
 ]
 
 export default tseslint.config(

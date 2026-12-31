@@ -11,6 +11,7 @@ export default {
   subscribe: 'Abonează-te',
   filter: 'Filtrează după categorie',
   empty: 'Încă nu există lansări.',
+  draft: 'Schiță',
   categories: 'Categorii',
   shippedIn: 'Lansat în {prs}',
   videoFormat: 'Format video',

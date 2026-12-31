@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Aquesta invitació ja s’ha respost o retirat. Torna a carregar la pàgina.',
   errorRateLimited: 'Massa invitacions. Espera un minut i torna-ho a provar.',
   errorSend: 'El correu a {email} no s’ha enviat. Torna’l a enviar.',
+
+  rename: 'Canvia el nom de l’equip',
+  name: 'Nom de l’equip',
+  save: 'Desa',
+  errorNameTaken: 'El nom {name} ja es fa servir. Tria’n un altre.',
+
   switch: 'Equip: {team}. Canvia d’equip',
   switchWithInvites: 'Equip: {team}. Canvia d’equip o respon a una invitació',
   waiting: 'Invitacions per a tu',

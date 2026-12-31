@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Táto pozvánka už bola prijatá, odmietnutá alebo odvolaná. Načítajte stránku znova.',
   errorRateLimited: 'Príliš veľa pozvánok. Počkajte minútu a skúste to znova.',
   errorSend: 'E-mail na {email} sa nepodarilo odoslať. Odošlite ho znova.',
+
+  rename: 'Premenovať tím',
+  name: 'Názov tímu',
+  save: 'Uložiť',
+  errorNameTaken: 'Názov {name} sa už používa. Zvoľte iný.',
+
   switch: 'Tím: {team}. Prepnúť tím',
   switchWithInvites: 'Tím: {team}. Prepnúť tím alebo odpovedať na pozvánku',
   waiting: 'Pozvánky pre vás',

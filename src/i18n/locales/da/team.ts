@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Den invitation er allerede besvaret eller trukket tilbage. Genindlæs siden.',
   errorRateLimited: 'For mange invitationer. Vent et minut, og prøv igen.',
   errorSend: 'Mailen til {email} blev ikke sendt. Send den igen.',
+
+  rename: 'Omdøb team',
+  name: 'Teamnavn',
+  save: 'Gem',
+  errorNameTaken: 'Navnet {name} er allerede i brug. Vælg et andet.',
+
   switch: 'Team: {team}. Skift team',
   switchWithInvites: 'Team: {team}. Skift team, eller besvar en invitation',
   waiting: 'Invitationer til dig',

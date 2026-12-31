@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Thay đổi quyền',
   sheetChooseAccess: 'Kết nối lại: chọn quyền',
   sheetConfirm: `Ngắt kết nối {account}? ${siteConfig.name} sẽ ngừng đồng bộ tài khoản này và các bài đăng của tài khoản sẽ không còn trên trang Bài đăng. Chúng vẫn được cất giữ phòng khi bạn kết nối lại.`,
-  sheetConfirmYoutube: `Ngắt kết nối {account}? ${siteConfig.name} sẽ ngừng đồng bộ tài khoản này và xóa các video cùng số liệu phân tích đã nhập.`,
+  sheetConfirmForget: `Ngắt kết nối {account}? ${siteConfig.name} sẽ ngừng đồng bộ tài khoản này, hủy các bài đăng đã lên lịch và xóa bài đăng, video đã nhập cùng số liệu phân tích của tài khoản tại đây. Các video trên YouTube vẫn còn.`,
   sheetKeep: 'Giữ lại',
   disconnect: 'Ngắt kết nối',
   disconnecting: 'Đang ngắt kết nối…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Hồ sơ, bài đăng và số liệu phân tích của bạn.',
   featurePublish: 'Đăng bài',
   featurePublishDetail: 'Đăng các video và ảnh bạn tải lên đây.',
+  featurePublishShortsDetail: 'Đăng các video Shorts bạn tải lên đây.',
   featureReplies: 'Quản lý bình luận',
   featureRepliesDetail: 'Tự động đáp lại bình luận bằng một câu trả lời và một tin nhắn riêng.',
   pickerTitle: `${siteConfig.name} được làm những gì?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Quyền đăng bài đang tắt: TikTok không cho phép. Hãy kết nối lại và để bật quyền đăng bài để đăng từ ${siteConfig.name}.`,
   postingOffInstagram: `Quyền đăng bài đang tắt: Instagram không cho phép. Hãy kết nối lại và cho phép đăng bài để đăng từ ${siteConfig.name}.`,
   postingOffFacebook: `Quyền đăng bài đang tắt: Facebook không cho phép. Hãy kết nối lại và cho phép đăng bài để đăng từ ${siteConfig.name}.`,
+  postingOffYoutube: `Quyền đăng bài đang tắt: YouTube không cho phép. Hãy kết nối lại và cho phép đăng bài từ ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

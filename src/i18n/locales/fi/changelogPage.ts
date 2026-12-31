@@ -11,6 +11,7 @@ export default {
   subscribe: 'Tilaa',
   filter: 'Suodata kategorian mukaan',
   empty: 'Ei vielä versioita.',
+  draft: 'Luonnos',
   categories: 'Kategoriat',
   shippedIn: 'Julkaistu: {prs}',
   videoFormat: 'Videon muoto',

@@ -65,6 +65,12 @@ export default {
   errorAnswered: '這則邀請已經回覆或撤回。請重新載入頁面。',
   errorRateLimited: '邀請次數過多。請稍候一分鐘，然後再試一次。',
   errorSend: '寄給 {email} 的電子郵件未能寄出，請重新傳送。',
+
+  rename: '重新命名團隊',
+  name: '團隊名稱',
+  save: '儲存',
+  errorNameTaken: '名稱 {name} 已有人使用，請換一個名稱。',
+
   switch: '團隊：{team}。切換團隊',
   switchWithInvites: '團隊：{team}。切換團隊或回覆邀請',
   waiting: '你收到的邀請',

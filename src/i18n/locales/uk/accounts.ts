@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Змінити доступ',
   sheetChooseAccess: 'Підключити знову: вибрати доступ',
   sheetConfirm: `Відключити {account}? ${siteConfig.name} припинить синхронізацію, а дописи цього акаунта зникнуть зі сторінки «Дописи». Ми збережемо їх на випадок, якщо ви підключите його знову.`,
-  sheetConfirmYoutube: `Відключити канал {account}? ${siteConfig.name} припинить його синхронізувати й видалить імпортовані відео та аналітику.`,
+  sheetConfirmForget: `Відключити канал {account}? ${siteConfig.name} припинить його синхронізувати, скасує заплановані дописи й видалить звідси його дописи, імпортовані відео та аналітику. Відео на YouTube залишаться.`,
   sheetKeep: 'Залишити',
   disconnect: 'Відключити',
   disconnecting: 'Відключення…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Ваш профіль, дописи й аналітика.',
   featurePublish: 'Публікація дописів',
   featurePublishDetail: 'Публікувати відео та фото, які ви сюди завантажуєте.',
+  featurePublishShortsDetail: 'Публікувати відео Shorts, які ви сюди завантажуєте.',
   featureReplies: 'Керування коментарями',
   featureRepliesDetail: 'Автоматично відповідати на коментарі публічно та приватним повідомленням.',
   pickerTitle: `Що дозволити ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Публікацію вимкнено: TikTok не надав дозволу. Підключіть акаунт знову та залиште публікацію ввімкненою, щоб публікувати через ${siteConfig.name}.`,
   postingOffInstagram: `Публікацію вимкнено: Instagram не надав дозволу. Підключіть акаунт знову та дозвольте публікацію, щоб публікувати через ${siteConfig.name}.`,
   postingOffFacebook: `Публікацію вимкнено: Facebook не надав дозволу. Підключіть акаунт знову та дозвольте публікацію, щоб публікувати через ${siteConfig.name}.`,
+  postingOffYoutube: `Публікацію вимкнено: YouTube не надав дозволу. Підключіть акаунт знову та дозвольте публікацію, щоб публікувати через ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

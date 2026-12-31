@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'تغيير الصلاحيات',
   sheetChooseAccess: 'إعادة الربط: اختيار الصلاحيات',
   sheetConfirm: `هل تريد إلغاء ربط {account}؟ سيتوقف ${siteConfig.name} عن مزامنته وستختفي منشوراته من صفحة المنشورات. وستبقى محفوظة إذا أعدت ربطه يومًا ما.`,
-  sheetConfirmYoutube: `هل تريد إلغاء ربط {account}؟ سيتوقف ${siteConfig.name} عن مزامنته وسيحذف الفيديوهات والتحليلات التي استوردها.`,
+  sheetConfirmForget: `هل تريد إلغاء ربط {account}؟ سيتوقف ${siteConfig.name} عن مزامنته، وسيلغي منشوراته المجدولة، وسيحذف من هنا منشوراته والفيديوهات المستوردة منه وتحليلاته. وستبقى الفيديوهات على YouTube.`,
   sheetKeep: 'الإبقاء عليه',
   disconnect: 'إلغاء الربط',
   disconnecting: 'جارٍ إلغاء الربط…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'ملفك الشخصي ومنشوراتك وتحليلاتك.',
   featurePublish: 'نشر المنشورات',
   featurePublishDetail: 'نشر الفيديوهات والصور التي ترفعها هنا.',
+  featurePublishShortsDetail: 'نشر فيديوهات Shorts التي ترفعها هنا.',
   featureReplies: 'إدارة التعليقات',
   featureRepliesDetail: 'الرد تلقائيًا على التعليقات برد ورسالة خاصة.',
   pickerTitle: `ما الذي يمكن لتطبيق ${siteConfig.name} فعله؟`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `النشر متوقف: لم يسمح به TikTok. أعد الربط واترك النشر مفعّلًا للنشر من ${siteConfig.name}.`,
   postingOffInstagram: `النشر متوقف: لم يسمح به Instagram. أعد الربط واسمح بالنشر لتتمكن من النشر من ${siteConfig.name}.`,
   postingOffFacebook: `النشر متوقف: لم يسمح به Facebook. أعد الربط واسمح بالنشر لتتمكن من النشر من ${siteConfig.name}.`,
+  postingOffYoutube: `النشر متوقف: لم يسمح به YouTube. أعد الربط واسمح بالنشر لتتمكن من النشر من ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'שינוי הרשאות',
   sheetChooseAccess: 'חיבור מחדש: בחירת הרשאות',
   sheetConfirm: `לנתק את {account}? ${siteConfig.name} יפסיק לסנכרן את החשבון, והפוסטים שלו יוסרו מדף הפוסטים שלכם. הם נשמרים בצד למקרה שתחברו אותו שוב.`,
-  sheetConfirmYoutube: `לנתק את {account}? ${siteConfig.name} יפסיק לסנכרן את הערוץ וימחק את הסרטונים ואת נתוני האנליטיקה שייבא ממנו.`,
+  sheetConfirmForget: `לנתק את {account}? ${siteConfig.name} יפסיק לסנכרן את הערוץ, יבטל את הפוסטים המתוזמנים שלו וימחק מכאן את הפוסטים שלו, את הסרטונים המיובאים ואת נתוני האנליטיקה. הסרטונים ב-YouTube יישארו.`,
   sheetKeep: 'להשאיר',
   disconnect: 'ניתוק',
   disconnecting: 'בניתוק…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'הפרופיל, הפוסטים ונתוני האנליטיקה שלכם.',
   featurePublish: 'פרסום פוסטים',
   featurePublishDetail: 'פרסום הסרטונים והתמונות שאתם מעלים כאן.',
+  featurePublishShortsDetail: 'פרסום סרטוני ה-Shorts שאתם מעלים כאן.',
   featureReplies: 'ניהול תגובות',
   featureRepliesDetail: 'מענה אוטומטי לתגובות, עם תשובה והודעה פרטית.',
   pickerTitle: `מה מותר ל-${siteConfig.name} לעשות?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `הפרסום כבוי: TikTok לא אישרה אותו. חברו מחדש והשאירו את הפרסום פעיל כדי לפרסם מ-${siteConfig.name}.`,
   postingOffInstagram: `הפרסום כבוי: Instagram לא אישרה אותו. חברו מחדש ואשרו את הפרסום כדי לפרסם מ-${siteConfig.name}.`,
   postingOffFacebook: `הפרסום כבוי: Facebook לא אישרה אותו. חברו מחדש ואשרו את הפרסום כדי לפרסם מ-${siteConfig.name}.`,
+  postingOffYoutube: `הפרסום כבוי: YouTube לא אישרה אותו. חברו מחדש ואשרו את הפרסום כדי לפרסם מ-${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

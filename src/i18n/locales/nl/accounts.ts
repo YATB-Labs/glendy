@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Toegang wijzigen',
   sheetChooseAccess: 'Opnieuw verbinden: toegang kiezen',
   sheetConfirm: `{account} ontkoppelen? ${siteConfig.name} stopt met synchroniseren en de posts van dit account verdwijnen van je pagina Posts. We bewaren ze voor het geval je ooit opnieuw verbindt.`,
-  sheetConfirmYoutube: `{account} ontkoppelen? ${siteConfig.name} stopt met synchroniseren en verwijdert de geïmporteerde video’s en statistieken.`,
+  sheetConfirmForget: `{account} ontkoppelen? ${siteConfig.name} stopt met synchroniseren, annuleert de ingeplande posts en verwijdert de posts, geïmporteerde video’s en statistieken van dit account hier. Video’s op YouTube blijven staan.`,
   sheetKeep: 'Behouden',
   disconnect: 'Ontkoppelen',
   disconnecting: 'Ontkoppelen…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Je profiel, posts en statistieken.',
   featurePublish: 'Posts plaatsen',
   featurePublishDetail: 'De video’s en foto’s plaatsen die je hier uploadt.',
+  featurePublishShortsDetail: 'De Shorts plaatsen die je hier uploadt.',
   featureReplies: 'Reacties beheren',
   featureRepliesDetail: 'Reacties automatisch beantwoorden met een antwoord en een privébericht.',
   pickerTitle: `Wat mag ${siteConfig.name} doen?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Plaatsen staat uit: TikTok heeft het niet toegestaan. Verbind opnieuw en laat plaatsen aanstaan om vanuit ${siteConfig.name} te publiceren.`,
   postingOffInstagram: `Plaatsen staat uit: Instagram heeft het niet toegestaan. Verbind opnieuw en sta publiceren toe om vanuit ${siteConfig.name} te plaatsen.`,
   postingOffFacebook: `Plaatsen staat uit: Facebook heeft het niet toegestaan. Verbind opnieuw en sta publiceren toe om vanuit ${siteConfig.name} te plaatsen.`,
+  postingOffYoutube: `Plaatsen staat uit: YouTube heeft het niet toegestaan. Verbind opnieuw en sta publiceren toe om vanuit ${siteConfig.name} te plaatsen.`,
 } as const satisfies Translation<typeof en>

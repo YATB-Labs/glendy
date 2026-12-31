@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Mwaliko huo tayari umejibiwa au umebatilishwa. Pakia ukurasa upya.',
   errorRateLimited: 'Mialiko ni mingi mno. Subiri dakika moja kisha ujaribu tena.',
   errorSend: 'Barua pepe kwa {email} haikutumwa. Itume tena.',
+
+  rename: 'Badilisha jina la timu',
+  name: 'Jina la timu',
+  save: 'Hifadhi',
+  errorNameTaken: 'Jina {name} tayari linatumika. Chagua jingine.',
+
   switch: 'Timu: {team}. Nenda kwenye timu nyingine',
   switchWithInvites: 'Timu: {team}. Nenda kwenye timu nyingine au ujibu mwaliko',
   waiting: 'Mialiko uliyopokea',

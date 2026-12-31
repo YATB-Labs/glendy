@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Bun venit',
-  skip: 'Omite',
   screenOf: 'Ecranul {screen} din {total}',
   getStarted: 'Începe',
   toolsHeadline: 'Dă-le agenților tăi AI instrumentele cu care să creeze carusele frumoase',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Sau începe un carusel de la zero',
   scratchShows: `Pe pagina Carusele, Creează de la zero deschide o fereastră. Se alege un stil, se scrie un subiect, iar ${siteConfig.name} schițează caruselul slide cu slide.`,
   lookHeadline: 'Salvează-ți stilul o dată, folosește-l peste tot',
+  lookStyleShows: 'Un slide se schimbă când se alege un stil de carusel. În Încărcări se păstrează fotografii și videoclipuri de refolosit.',
   calendarHeadline: 'Postează acum sau programează pentru mai târziu',
   calendarShows: 'Un carusel e programat pe trei conturi pentru joi la 9:00 și apare în calendarul de conținut.',
   setupHeadline: 'Patru pași rapizi și ești gata',

@@ -11,6 +11,7 @@ export default {
   subscribe: 'Jisajili',
   filter: 'Chuja kwa aina',
   empty: 'Bado hakuna matoleo.',
+  draft: 'Rasimu',
   categories: 'Aina',
   shippedIn: 'Imetolewa katika {prs}',
   videoFormat: 'Muundo wa video',

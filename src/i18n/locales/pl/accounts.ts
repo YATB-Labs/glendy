@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Zmień dostęp',
   sheetChooseAccess: 'Połącz ponownie: wybierz dostęp',
   sheetConfirm: `Odłączyć konto {account}? ${siteConfig.name} przestanie je synchronizować, a jego posty znikną ze strony Posty. Zachowamy je na wypadek ponownego połączenia.`,
-  sheetConfirmYoutube: `Odłączyć {account}? ${siteConfig.name} przestanie synchronizować ten kanał i usunie zaimportowane filmy i statystyki.`,
+  sheetConfirmForget: `Odłączyć {account}? ${siteConfig.name} przestanie synchronizować ten kanał, anuluje jego zaplanowane posty i usunie stąd jego posty, zaimportowane filmy i statystyki. Filmy na YouTube zostaną.`,
   sheetKeep: 'Zostaw',
   disconnect: 'Odłącz',
   disconnecting: 'Odłączanie…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Twój profil, posty i statystyki.',
   featurePublish: 'Publikowanie postów',
   featurePublishDetail: 'Publikowanie filmów i zdjęć, które tu prześlesz.',
+  featurePublishShortsDetail: 'Publikowanie filmów Shorts, które tu prześlesz.',
   featureReplies: 'Zarządzanie komentarzami',
   featureRepliesDetail: 'Automatyczne reagowanie na komentarze: odpowiedź i wiadomość prywatna.',
   pickerTitle: `Co może robić ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Publikowanie jest wyłączone: TikTok nie wyraził zgody. Połącz ponownie i zostaw publikowanie włączone, aby dodawać posty z ${siteConfig.name}.`,
   postingOffInstagram: `Publikowanie jest wyłączone: Instagram nie wyraził zgody. Połącz ponownie i zezwól na publikowanie, aby dodawać posty z ${siteConfig.name}.`,
   postingOffFacebook: `Publikowanie jest wyłączone: Facebook nie wyraził zgody. Połącz ponownie i zezwól na publikowanie, aby dodawać posty z ${siteConfig.name}.`,
+  postingOffYoutube: `Publikowanie jest wyłączone: YouTube nie wyraził zgody. Połącz ponownie i zezwól na publikowanie, aby dodawać posty z ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

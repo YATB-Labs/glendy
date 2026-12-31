@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Benvinguda',
-  skip: 'Omet',
   screenOf: 'Pantalla {screen} de {total}',
   getStarted: 'Comença',
   toolsHeadline: 'Dona als teus agents d’IA les eines per crear carrusels preciosos',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'O comença un carrusel des de zero',
   scratchShows: `A la pàgina Carrusels, el botó Crea des de zero obre un diàleg. Es tria un estil, s’escriu un tema i ${siteConfig.name} fa l’esborrany del carrusel diapositiva a diapositiva.`,
   lookHeadline: 'Desa el teu estil un cop i fes-lo servir a tot arreu',
+  lookStyleShows: 'Una diapositiva canvia quan es tria un estil de carrusel. A Fitxers pujats es guarden fotos i vídeos per reutilitzar-los.',
   calendarHeadline: 'Publica ara o programa-ho per a més tard',
   calendarShows: 'Es programa un carrusel en tres comptes per a dijous a les 9:00 i apareix al calendari de contingut.',
   setupHeadline: 'Quatre passos ràpids per configurar-ho',

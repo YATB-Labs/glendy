@@ -11,6 +11,7 @@ export default {
   subscribe: 'Mag-subscribe',
   filter: 'I-filter ayon sa kategorya',
   empty: 'Wala pang release.',
+  draft: 'Draft',
   categories: 'Mga kategorya',
   shippedIn: 'Inilabas sa {prs}',
   videoFormat: 'Format ng video',

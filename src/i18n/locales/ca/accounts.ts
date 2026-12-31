@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Canvia l’accés',
   sheetChooseAccess: 'Reconnecta: tria l’accés',
   sheetConfirm: `Vols desconnectar {account}? ${siteConfig.name} deixarà de sincronitzar el compte i les seves publicacions desapareixeran de la pàgina Publicacions. Te les guardem per si mai el tornes a connectar.`,
-  sheetConfirmYoutube: `Vols desconnectar {account}? ${siteConfig.name} deixarà de sincronitzar el compte i suprimirà els vídeos i les estadístiques que n’havia importat.`,
+  sheetConfirmForget: `Vols desconnectar {account}? ${siteConfig.name} deixarà de sincronitzar el compte, en cancel·larà les publicacions programades i suprimirà d’aquí les publicacions, els vídeos importats i les estadístiques. Els vídeos de YouTube es conserven.`,
   sheetKeep: 'Conserva’l',
   disconnect: 'Desconnecta',
   disconnecting: 'S’està desconnectant…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'El teu perfil, les publicacions i les estadístiques.',
   featurePublish: 'Publicar contingut',
   featurePublishDetail: 'Publicar els vídeos i les fotos que pugis aquí.',
+  featurePublishShortsDetail: 'Publicar els Shorts que pugis aquí.',
   featureReplies: 'Gestionar comentaris',
   featureRepliesDetail: 'Respondre automàticament als comentaris amb una resposta i un missatge privat.',
   pickerTitle: `Què pot fer ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `No es pot publicar: TikTok no ho ha permès. Reconnecta el compte i deixa activat el permís per publicar des de ${siteConfig.name}.`,
   postingOffInstagram: `No es pot publicar: Instagram no ho ha permès. Reconnecta el compte i dona-hi permís per publicar des de ${siteConfig.name}.`,
   postingOffFacebook: `No es pot publicar: Facebook no ho ha permès. Reconnecta el compte i dona-hi permís per publicar des de ${siteConfig.name}.`,
+  postingOffYoutube: `No es pot publicar: YouTube no ho ha permès. Reconnecta el compte i dona-hi permís per publicar des de ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

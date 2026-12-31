@@ -11,6 +11,7 @@ export default {
   subscribe: 'Subskrybuj',
   filter: 'Filtruj według kategorii',
   empty: 'Nie ma jeszcze żadnych wersji.',
+  draft: 'Szkic',
   categories: 'Kategorie',
   shippedIn: 'Wydano w {prs}',
   videoFormat: 'Format filmu',

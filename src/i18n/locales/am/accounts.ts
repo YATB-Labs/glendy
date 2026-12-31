@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'መዳረሻ ቀይር',
   sheetChooseAccess: 'እንደገና አገናኝ፦ መዳረሻ ምረጥ',
   sheetConfirm: `የ{account} ግንኙነት ይቋረጥ? ${siteConfig.name} ማመሳሰሉን ያቆማል፣ ልጥፎቹም ከ“ልጥፎች” ገጽዎ ይወጣሉ። እንደገና ካገናኙት ተቀምጠው ያገኟቸዋል።`,
-  sheetConfirmYoutube: `የ{account} ግንኙነት ይቋረጥ? ${siteConfig.name} ማመሳሰሉን ያቆማል፣ ያስገባቸውን ቪዲዮዎች እና ትንታኔዎችም ይሰርዛል።`,
+  sheetConfirmForget: `የ{account} ግንኙነት ይቋረጥ? ${siteConfig.name} ማመሳሰሉን ያቆማል፣ መርሐግብር የተያዘላቸውን ልጥፎቹን ይሰርዛል፣ እንዲሁም ልጥፎቹን፣ ያስገባቸውን ቪዲዮዎች እና ትንታኔዎቹን ከዚህ ያጠፋል። በYouTube ላይ ያሉት ቪዲዮዎች ይቆያሉ።`,
   sheetKeep: 'ይቆይ',
   disconnect: 'ግንኙነት አቋርጥ',
   disconnecting: 'በማቋረጥ ላይ…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'መገለጫዎ፣ ልጥፎችዎ እና ትንታኔዎችዎ።',
   featurePublish: 'ልጥፎችን ማተም',
   featurePublishDetail: 'እዚህ የሚሰቅሏቸውን ቪዲዮዎች እና ፎቶዎች መለጠፍ።',
+  featurePublishShortsDetail: 'እዚህ የሚሰቅሏቸውን Shorts መለጠፍ።',
   featureReplies: 'አስተያየቶችን ማስተዳደር',
   featureRepliesDetail: 'ለአስተያየቶች በምላሽ እና በግል መልዕክት በራስ-ሰር መመለስ።',
   pickerTitle: `${siteConfig.name} ምን ማድረግ ይችላል?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `መለጠፍ ጠፍቷል፦ TikTok አልፈቀደውም። ከ${siteConfig.name} ለማተም እንደገና ያገናኙና መለጠፍን እንደበራ ይተዉት።`,
   postingOffInstagram: `መለጠፍ ጠፍቷል፦ Instagram አልፈቀደውም። ከ${siteConfig.name} ለመለጠፍ እንደገና ያገናኙና ማተምን ይፍቀዱ።`,
   postingOffFacebook: `መለጠፍ ጠፍቷል፦ Facebook አልፈቀደውም። ከ${siteConfig.name} ለመለጠፍ እንደገና ያገናኙና ማተምን ይፍቀዱ።`,
+  postingOffYoutube: `መለጠፍ ጠፍቷል፦ YouTube አልፈቀደውም። ከ${siteConfig.name} ለመለጠፍ እንደገና ያገናኙና ማተምን ይፍቀዱ።`,
 } as const satisfies Translation<typeof en>

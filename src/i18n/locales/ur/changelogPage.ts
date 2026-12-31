@@ -11,6 +11,7 @@ export default {
   subscribe: 'سبسکرائب کریں',
   filter: 'زمرے کے لحاظ سے فلٹر کریں',
   empty: 'ابھی کوئی ریلیز نہیں۔',
+  draft: 'ڈرافٹ',
   categories: 'زمرے',
   shippedIn: '{prs} میں جاری ہوا',
   videoFormat: 'ویڈیو فارمیٹ',

@@ -11,6 +11,7 @@ export default {
   subscribe: 'ਸਬਸਕ੍ਰਾਈਬ ਕਰੋ',
   filter: 'ਸ਼੍ਰੇਣੀ ਮੁਤਾਬਕ ਫਿਲਟਰ ਕਰੋ',
   empty: 'ਹਾਲੇ ਕੋਈ ਰਿਲੀਜ਼ ਨਹੀਂ।',
+  draft: 'ਡਰਾਫਟ',
   categories: 'ਸ਼੍ਰੇਣੀਆਂ',
   shippedIn: '{prs} ਵਿੱਚ ਜਾਰੀ ਹੋਇਆ',
   videoFormat: 'ਵੀਡੀਓ ਫਾਰਮੈਟ',

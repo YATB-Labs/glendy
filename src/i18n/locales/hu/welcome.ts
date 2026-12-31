@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Üdvözlünk',
-  skip: 'Kihagyás',
   screenOf: '{screen}/{total}. képernyő',
   getStarted: 'Kezdjük',
   toolsHeadline: 'Adj az AI-ügynökeidnek eszközöket a gyönyörű karusszelekhez',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Vagy kezdj egy karusszelt nulláról',
   scratchShows: `A Karusszelek oldalon a Létrehozás nulláról gomb párbeszédablakot nyit. Kiválasztanak egy stílust, beírnak egy témát, és a ${siteConfig.name} diáról diára megírja a karusszel piszkozatát.`,
   lookHeadline: 'Mentsd el egyszer a stílusodat, és használd mindenhol',
+  lookStyleShows: 'Egy dia megváltozik, amikor kiválasztanak egy karusszelstílust. A Feltöltések újra felhasználható fotókat és videókat tartalmaz.',
   calendarHeadline: 'Tedd közzé most, vagy ütemezd későbbre',
   calendarShows: 'Egy karusszelt csütörtök 9:00-ra ütemeznek három fiókba, és megjelenik a tartalomnaptárban.',
   setupHeadline: 'Négy gyors lépés a beállításig',

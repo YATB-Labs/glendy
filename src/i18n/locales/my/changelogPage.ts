@@ -11,6 +11,7 @@ export default {
   subscribe: 'စာရင်းသွင်းရန်',
   filter: 'အမျိုးအစားအလိုက် စစ်ထုတ်ရန်',
   empty: 'ထုတ်ပြန်မှု မရှိသေးပါ။',
+  draft: 'မူကြမ်း',
   categories: 'အမျိုးအစားများ',
   shippedIn: '{prs} မှာ ထည့်သွင်းခဲ့ပါတယ်',
   videoFormat: 'ဗီဒီယိုပုံစံ',

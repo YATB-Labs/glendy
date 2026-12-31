@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Questo invito ha già ricevuto risposta o è stato revocato. Ricarica la pagina.',
   errorRateLimited: 'Troppi inviti. Attendi un minuto e riprova.',
   errorSend: 'L’email a {email} non è partita. Inviala di nuovo.',
+
+  rename: 'Rinomina team',
+  name: 'Nome del team',
+  save: 'Salva',
+  errorNameTaken: 'Il nome {name} è già in uso. Scegline un altro.',
+
   switch: 'Team: {team}. Cambia team',
   switchWithInvites: 'Team: {team}. Cambia team o rispondi a un invito',
   waiting: 'Inviti per te',

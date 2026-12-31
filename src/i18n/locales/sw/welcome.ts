@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Karibu',
-  skip: 'Ruka',
   screenOf: 'Skrini ya {screen} kati ya {total}',
   getStarted: 'Anza sasa',
   toolsHeadline: 'Wape mawakala wako wa AI zana za kutengeneza karuseli maridadi',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Au anza karuseli kuanzia mwanzo',
   scratchShows: `Kwenye ukurasa wa Karuseli, Unda kuanzia mwanzo hufungua dirisha. Mtindo unachaguliwa, mada inaandikwa, na ${siteConfig.name} inaandika rasimu ya karuseli slaidi baada ya slaidi.`,
   lookHeadline: 'Hifadhi mwonekano wako mara moja, utumie kila mahali',
+  lookStyleShows: 'Slaidi inabadilika mtindo wa karuseli unapochaguliwa. Vipakiwa huhifadhi picha na video za kutumia tena.',
   calendarHeadline: 'Chapisha sasa, au ratibu kwa ajili ya baadaye',
   calendarShows: 'Karuseli inaratibiwa kwenye akaunti tatu kwa Alhamisi saa 9:00 AM na kuonekana kwenye kalenda ya maudhui.',
   setupHeadline: 'Hatua nne fupi za kuanza',

@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Willkommen',
-  skip: 'Überspringen',
   screenOf: 'Ansicht {screen} von {total}',
   getStarted: 'Loslegen',
   toolsHeadline: 'Gib deinen KI-Agenten die Tools für schöne Karussells',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Oder beginne ein Karussell ganz neu',
   scratchShows: `Auf der Seite „Karussells“ öffnet „Neu erstellen“ einen Dialog. Ein Stil wird ausgewählt, ein Thema eingegeben und ${siteConfig.name} entwirft das Karussell Slide für Slide.`,
   lookHeadline: 'Deinen Look einmal speichern, überall verwenden',
+  lookStyleShows: 'Ein Slide ändert sich, wenn ein Karussell-Stil ausgewählt wird. Unter „Uploads“ liegen Fotos und Videos zum Wiederverwenden.',
   calendarHeadline: 'Poste sofort oder plane es für später',
   calendarShows: 'Ein Karussell wird für Donnerstag um 9:00 Uhr auf drei Konten geplant und erscheint im Content-Kalender.',
   setupHeadline: 'In vier kurzen Schritten eingerichtet',

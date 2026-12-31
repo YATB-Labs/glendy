@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Modifică accesul',
   sheetChooseAccess: 'Reconectează: alege accesul',
   sheetConfirm: `Deconectezi contul {account}? ${siteConfig.name} nu îl mai sincronizează, iar postările lui dispar din pagina Postări. Le păstrăm, în caz că îl reconectezi vreodată.`,
-  sheetConfirmYoutube: `Deconectezi canalul {account}? ${siteConfig.name} nu îl mai sincronizează și șterge videoclipurile și statisticile importate.`,
+  sheetConfirmForget: `Deconectezi contul {account}? ${siteConfig.name} nu îl mai sincronizează, îi anulează postările programate și îi șterge de aici postările, videoclipurile importate și statisticile. Videoclipurile de pe YouTube rămân.`,
   sheetKeep: 'Păstrează-l',
   disconnect: 'Deconectează',
   disconnecting: 'Se deconectează…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Profilul, postările și statisticile tale.',
   featurePublish: 'Publicarea postărilor',
   featurePublishDetail: 'Postează videoclipurile și fotografiile pe care le încarci aici.',
+  featurePublishShortsDetail: 'Postează Shorts-urile pe care le încarci aici.',
   featureReplies: 'Gestionarea comentariilor',
   featureRepliesDetail: 'Răspunde automat la comentarii, cu un răspuns și un mesaj privat.',
   pickerTitle: `Ce poate face ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Postarea e dezactivată: TikTok nu a permis-o. Reconectează contul și las-o activată ca să publici din ${siteConfig.name}.`,
   postingOffInstagram: `Postarea e dezactivată: Instagram nu a permis-o. Reconectează contul și permite publicarea ca să postezi din ${siteConfig.name}.`,
   postingOffFacebook: `Postarea e dezactivată: Facebook nu a permis-o. Reconectează contul și permite publicarea ca să postezi din ${siteConfig.name}.`,
+  postingOffYoutube: `Postarea e dezactivată: YouTube nu a permis-o. Reconectează contul și permite publicarea ca să postezi din ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

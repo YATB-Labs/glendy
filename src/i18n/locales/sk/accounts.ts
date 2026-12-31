@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Zmeniť prístup',
   sheetChooseAccess: 'Znova pripojiť: vybrať prístup',
   sheetConfirm: `Odpojiť účet {account}? ${siteConfig.name} ho prestane synchronizovať a jeho príspevky zmiznú zo stránky Príspevky. Zostanú odložené pre prípad, že ho znova pripojíte.`,
-  sheetConfirmYoutube: `Odpojiť {account}? ${siteConfig.name} prestane kanál synchronizovať a odstráni importované videá a štatistiky.`,
+  sheetConfirmForget: `Odpojiť {account}? ${siteConfig.name} prestane kanál synchronizovať, zruší jeho naplánované príspevky a odstráni odtiaľto jeho príspevky, importované videá a štatistiky. Videá na YouTube zostanú.`,
   sheetKeep: 'Ponechať',
   disconnect: 'Odpojiť',
   disconnecting: 'Odpája sa…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Váš profil, príspevky a štatistiky.',
   featurePublish: 'Zverejňovanie príspevkov',
   featurePublishDetail: 'Zverejňovanie videí a fotiek, ktoré sem nahráte.',
+  featurePublishShortsDetail: 'Zverejňovanie Shorts, ktoré sem nahráte.',
   featureReplies: 'Správa komentárov',
   featureRepliesDetail: 'Automatické odpovede na komentáre: odpoveď pod komentárom a súkromná správa.',
   pickerTitle: `Čo môže ${siteConfig.name} robiť?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Zverejňovanie je vypnuté: TikTok ho nepovolil. Ak chcete zverejňovať cez ${siteConfig.name}, účet znova pripojte a nechajte zverejňovanie zapnuté.`,
   postingOffInstagram: `Zverejňovanie je vypnuté: Instagram ho nepovolil. Ak chcete zverejňovať cez ${siteConfig.name}, účet znova pripojte a povoľte zverejňovanie.`,
   postingOffFacebook: `Zverejňovanie je vypnuté: Facebook ho nepovolil. Ak chcete zverejňovať cez ${siteConfig.name}, účet znova pripojte a povoľte zverejňovanie.`,
+  postingOffYoutube: `Zverejňovanie je vypnuté: YouTube ho nepovolil. Ak chcete zverejňovať cez ${siteConfig.name}, účet znova pripojte a povoľte zverejňovanie.`,
 } as const satisfies Translation<typeof en>

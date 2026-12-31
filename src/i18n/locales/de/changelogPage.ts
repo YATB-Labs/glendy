@@ -11,6 +11,7 @@ export default {
   subscribe: 'Abonnieren',
   filter: 'Nach Kategorie filtern',
   empty: 'Noch keine Neuerungen.',
+  draft: 'Entwurf',
   categories: 'Kategorien',
   shippedIn: 'Veröffentlicht in {prs}',
   videoFormat: 'Videoformat',

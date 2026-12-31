@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Esse convite já foi respondido ou revogado. Recarregue a página.',
   errorRateLimited: 'Muitos convites. Aguarde um minuto e tente de novo.',
   errorSend: 'O e-mail para {email} não foi enviado. Envie de novo.',
+
+  rename: 'Renomear equipe',
+  name: 'Nome da equipe',
+  save: 'Salvar',
+  errorNameTaken: 'O nome {name} já está em uso. Escolha outro.',
+
   switch: 'Equipe: {team}. Trocar de equipe',
   switchWithInvites: 'Equipe: {team}. Trocar de equipe ou responder a um convite',
   waiting: 'Convites para você',
