@@ -103,7 +103,7 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
           {account.replies === 'pending' &&
             t(failed ? 'replies.accountUnconfirmedRetry' : 'replies.accountUnconfirmed', { name })}
           {account.replies === 'off' &&
-            t(account.access?.allow === 'local' ? 'replies.accountSwitchedOff' : account.allowFeatures ? 'replies.accountNeedsPermission' : 'replies.accountUnavailable', { name })}
+            t(account.access?.allow === 'local' ? 'replies.accountSwitchedOff' : account.allowFeatures ? 'replies.accountNeedsPermission' : 'replies.accountAccessUnavailable', { name })}
           {account.replies === 'reconnect' && t('replies.accountEnded', { name })}
           {(account.replies === 'off' || account.replies === 'reconnect') &&
             account.rules.length > 0 &&

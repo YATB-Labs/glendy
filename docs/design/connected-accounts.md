@@ -81,7 +81,7 @@ posts, and the Meta app has a configuration only for selections with it (`REQUIR
   with one button that turns it on the same way the switch does (`AllowButton` and `useSwitchFeature` in
   `src/components/access.tsx`): "Turn on …" when the grant covers it, "Allow …" to the platform otherwise, and nothing
   when glendy can't ask for that selection (the copy then points to Accounts).
-  - Posts: an account without View posts shows "glendy can't see these posts yet" with Allow View posts.
+  - Accounts page: an account without View posts shows "glendy can't see these posts yet" with Allow View posts.
   - Publish: the composer greys out an account without posting, keeping its pick, with Reconnect under the chips
     (`returnTo: 'publish'` now comes back to `/calendar`).
   - Auto replies: see `docs/design/auto-replies.md`; replies switched off in glendy turn on again without asking Meta.
@@ -89,7 +89,7 @@ posts, and the Meta app has a configuration only for selections with it (`REQUIR
   (`completeConnect` returns `missing`, picker on only), and the notice says "Instagram didn't give glendy Publish
   posts, so it's off."
 - With the picker off, a feature used later without its grant asks for a reconnect with that feature added: the composer
-  links to a reconnect with the connection's features plus posting, or to Posts (its Accounts sheet) when that selection
+  links to a reconnect with the connection's features plus posting, or to the Accounts page (its Accounts sheet) when that selection
   has no configuration.
 
 ## Disconnect
@@ -103,7 +103,7 @@ posts, and the Meta app has a configuration only for selections with it (`REQUIR
 
 ## No account is required
 
-A brand can disconnect every account, and onboarding's connect step can be skipped. With no accounts, Posts shows an empty state with Connect an account, and Publish, Auto replies and Video to carousel each show their own empty state.
+A brand can disconnect every account, and onboarding's connect step can be skipped. With no accounts, the Accounts page shows an empty state with Connect an account, and Publish, Auto replies and Video to carousel each show their own empty state.
 
 ## Operations (headless)
 

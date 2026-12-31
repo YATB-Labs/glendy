@@ -62,7 +62,7 @@ export const BLOCKED = {
   creator_must_post: 'publishing.errorCreatorMustPost',
 } as const satisfies Record<NonNullable<PublishTarget['blocked']>, PlainKey>
 
-/** Where Reconnect goes: the platform's consent for the features that include posting, or Posts when glendy can't ask
+/** Where Reconnect goes: the platform's consent for the features that include posting, or the Accounts page when glendy can't ask
  *  for exactly that selection, where the person picks under Accounts. */
 export const reconnectHref = (target: Pick<PublishTarget, 'platform' | 'connectionId' | 'reconnectFeatures'>, brandId: string) =>
   target.reconnectFeatures

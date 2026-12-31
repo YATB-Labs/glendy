@@ -30,7 +30,7 @@ export default {
   brandTaken: 'You already have a brand called {name}.',
 
   connectTitle: "Connect {brand}'s accounts",
-  connectOptional: 'Optional. You can also do this later on the Posts page.',
+  connectLater: 'Optional. You can also do this later on the Accounts page.',
   connectHintTiktok: `Until TikTok approves ${siteConfig.name}, it can post only to private accounts.`,
   connectHintInstagram: 'Needs a Creator or Business account.',
   connectHintFacebook: 'For Pages, not personal profiles.',
@@ -49,9 +49,9 @@ export default {
   whyReplies: 'Auto-reply to comments',
   whyRepliesDetail: 'A reply and a private message, on Instagram.',
   whyBeta: 'Beta',
-  whyControl: 'I post only when you press Post, schedule it, or have your AI agent do it. Disconnect anytime on the Posts page.',
-  whyControlReplies:
-    'I post only when you press Post, schedule it, or have your AI agent do it. Auto replies follow only the rules you turn on. Disconnect anytime on the Posts page.',
+  whyInControl: 'I post only when you press Post, schedule it, or have your AI agent do it. Disconnect anytime on the Accounts page.',
+  whyInControlReplies:
+    'I post only when you press Post, schedule it, or have your AI agent do it. Auto replies follow only the rules you turn on. Disconnect anytime on the Accounts page.',
 
   agentTitle: 'Connect your AI agent',
   agentHelp: 'Trouble connecting? Email <link>{email}</link>',

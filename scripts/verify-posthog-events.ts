@@ -94,7 +94,7 @@ try {
     return until(`a $pageview of ${path}`, () => events.slice(before).find((e) => e.event === '$pageview' && e.properties.$current_url === `${BASE}${path}`) ?? null)
   }
   const nav = page.getByRole('navigation', { name: 'App' })
-  for (const [link, path] of [['Posts', '/posts'], ['Content calendar', '/calendar'], ['Carousels', '/carousels']]) {
+  for (const [link, path] of [['Accounts', '/posts'], ['Content calendar', '/calendar'], ['Carousels', '/carousels']]) {
     await nav.getByRole('link', { name: link, exact: true }).click()
     await page.waitForURL((url) => url.pathname === path)
   }

@@ -84,7 +84,7 @@ export default {
   accountUnconfirmed: "Instagram hasn't confirmed comment notifications for {name} yet.",
   accountSwitchedOff: 'Replies are switched off for {name}.',
   accountNeedsPermission: `${siteConfig.name} needs permission to answer comments on {name}.`,
-  accountUnavailable: `Instagram can't give ${siteConfig.name} comment replies with {name}'s current access yet. Change its switches on Posts, under Accounts.`,
+  accountAccessUnavailable: `Instagram can't give ${siteConfig.name} comment replies with {name}'s current access yet. Change its switches on the Accounts page.`,
   accountEnded: 'Instagram access ended. Reconnect {name} and its replies pick up where they left off.',
   accountRulesWait: { one: 'Its rule waits until replies are on.', other: 'Its {count} rules wait until replies are on.' },
   trying: 'Trying…',

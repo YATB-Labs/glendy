@@ -350,7 +350,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   const phone = await aside.evaluate((el) => `${el.getBoundingClientRect().width} ${document.documentElement.scrollWidth <= innerWidth} ${[...el.querySelectorAll('nav svg')].some((svg) => svg.checkVisibility())}`)
   check(
-    phone === '390 true false' && (await labelsFit()) && (await nav.getByRole('link', { name: 'Publicaciones' }).isVisible()) && (await page.locator(ACCOUNT).isVisible()) && !(await aside.getByRole('button', { name: 'Expandir la barra lateral' }).isVisible()),
+    phone === '390 true false' && (await labelsFit()) && (await nav.locator('a[href="/posts"]').isVisible()) && (await page.locator(ACCOUNT).isVisible()) && !(await aside.getByRole('button', { name: 'Expandir la barra lateral' }).isVisible()),
     'on a phone the top bar is as before: text sections, the account button, no toggle',
   )
   await shot(page, 'phone')

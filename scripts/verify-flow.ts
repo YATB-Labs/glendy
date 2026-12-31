@@ -845,7 +845,7 @@ async function main() {
       // Leave no grant behind for the hand-off checks later on.
       removeAgent()
       await page.goto(`${BASE}/posts`)
-      await page.getByRole('heading', { name: 'Posts' }).waitFor()
+      await page.getByRole('heading', { level: 1, name: 'Accounts' }).waitFor()
       await page.locator('main').getByText(`${user.name} Studio`).waitFor()
       await shots(page, 'analytics')
       ok('finishing onboarding lands on /mcp, and /posts shows the brand')
@@ -1606,7 +1606,7 @@ async function main() {
         )
         verifyR2Cleared(held)
 
-        await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Posts' }).click()
+        await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Accounts' }).click()
         await page.waitForURL(`${BASE}/posts`)
       }
     }
@@ -1655,7 +1655,7 @@ async function main() {
       await other.goto(`${BASE}/posts`)
       await openSheet(other)
       await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
-      await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your Posts page/i).waitFor()
+      await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your Accounts page/i).waitFor()
       await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
       await sheet(other).getByText('Disconnected @dana.cooks.').waitFor()
       ok('disconnecting a TikTok account asks first, then confirms in the sheet')
@@ -1729,7 +1729,7 @@ async function main() {
       await page.keyboard.press('Escape')
       const kimPosts = page.getByRole('region', { name: 'TikTok @dana.kim' })
       await kimPosts.getByText(`${siteConfig.name} can't see these posts yet`).waitFor()
-      ok('with View posts switched off, Posts locks the account and says what to allow')
+      ok('with View posts switched off, the Accounts page locks the account and says what to allow')
       await shot(page, 'access-posts-locked')
       await kimPosts.getByRole('button', { name: 'Turn on View posts' }).click()
       await kimPosts.getByRole('listitem').first().waitFor()
@@ -1794,7 +1794,7 @@ async function main() {
       section('App sidebar')
       const nav = page.getByRole('navigation', { name: 'App' })
       expectEqual(
-        'the sidebar marks Posts active and links to the content calendar first, then Carousels, Styles, Uploads, Team, MCP and Auto replies (the flag is on)',
+        'the sidebar marks Accounts active and links to the content calendar first, then Carousels, Styles, Uploads, Team, MCP and Auto replies (the flag is on)',
         await nav.locator('li > *').evaluateAll((items) =>
           items
             .map((el) =>
@@ -1817,7 +1817,7 @@ async function main() {
       expectEqual('Auto replies opens /replies', new URL(page.url()).pathname, '/replies')
       await page.goto(`${BASE}/posts`)
       await page.setViewportSize({ width: 390, height: 844 })
-      await nav.getByRole('link', { name: 'Posts' }).waitFor()
+      await nav.getByRole('link', { name: 'Accounts' }).waitFor()
       expectEqual(
         'on a phone the top bar spans the width, the nav sits on its own row below the account button, and nothing scrolls sideways',
         await page.evaluate(() => {
@@ -1882,7 +1882,7 @@ async function main() {
       await page.goto(`${BASE}/posts`)
       const videos = page.getByRole('region', { name: 'YouTube @danakim' })
       expectEqual(
-        'Posts shows each video by title with views, likes, comments and shares, and a dash for a count YouTube withholds',
+        'the Accounts page shows each video by title with views, likes, comments and shares, and a dash for a count YouTube withholds',
         JSON.stringify(
           await videos
             .getByRole('listitem')
@@ -2637,7 +2637,7 @@ async function main() {
       await page.goto(`${BASE}/posts`)
       await page.getByText('No accounts connected yet.').waitFor()
       await shots(page, 'posts-no-accounts')
-      ok('Skip for now and an agent finish onboarding on /mcp, and Posts shows its no-accounts empty state')
+      ok('Skip for now and an agent finish onboarding on /mcp, and the Accounts page shows its no-accounts empty state')
       for (const [path, empty] of [
         ['/carousels/new', 'No connected accounts yet. Connect one, and its videos show up here.'],
         ['/replies', 'No Instagram account yet'],
@@ -2657,7 +2657,7 @@ async function main() {
       await page.getByRole('button', { name: 'Authorize as @dana.cooks' }).click()
       await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
       await sheet(page).getByText('@dana.cooks is connected.').waitFor()
-      ok('a creator who skipped connects an account later from Accounts on Posts')
+      ok('a creator who skipped connects an account later from the Accounts page')
       await row(page, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
       await shots(page, 'accounts-disconnect-last')
       await row(page, '@dana.cooks').getByRole('button', { name: 'Disconnect', exact: true }).last().click()
@@ -2672,7 +2672,7 @@ async function main() {
       )
       await page.keyboard.press('Escape')
       await page.getByText('No accounts connected yet.').waitFor()
-      ok('Posts is back to its no-accounts empty state')
+      ok('the Accounts page is back to its no-accounts empty state')
     }
   } catch (error) {
     await failureShot(failing)

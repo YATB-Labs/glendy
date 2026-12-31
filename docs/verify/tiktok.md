@@ -13,7 +13,7 @@ On the Connect step, a user links one or more TikTok accounts through TikTok's O
 
 ## How to get to it (user POV)
 
-On `/onboarding/connect`, choose "+ Add a TikTok account", choose View posts and Publish posts when offered, approve on TikTok, and land back on the Connect step with "@handle is connected." The import runs in the background. Check the imported clips on Posts. A posting-only grant requests just `user.info.basic` and `video.publish`.
+On `/onboarding/connect`, choose "+ Add a TikTok account", choose View posts and Publish posts when offered, approve on TikTok, and land back on the Connect step with "@handle is connected." The import runs in the background. Check the imported clips on the Accounts page. A posting-only grant requests just `user.info.basic` and `video.publish`.
 
 ## Driving it with verify:flow (fake TikTok)
 

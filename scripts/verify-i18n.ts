@@ -231,8 +231,9 @@ try {
     await shot(page, `app${path.replaceAll('/', '-')}-es`)
   }
   // Moving between pages in the browser keeps the language too.
-  await page.getByRole('link', { name: 'Publicaciones' }).click()
-  await page.getByRole('heading', { level: 1, name: 'Publicaciones' }).waitFor()
+  await page.locator('nav a[href="/posts"]').click()
+  await page.waitForURL(`${BASE}/posts`)
+  await page.locator('main').getByText('Language Studio').waitFor()
   await allSpanish('/posts through its link')
 
   // What opens over a page, and the editor. The page stays right to left from here, as a language like Arabic sets it.

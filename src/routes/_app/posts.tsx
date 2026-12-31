@@ -26,7 +26,7 @@ export const Route = createFileRoute('/_app/posts')({
     return { ...overview, accountList: accounts, renderedAt: Date.now() }
   },
   gcTime: 0,
-  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('common.navPosts') }] }),
+  head: ({ match: { context: { i18n: { t } } } }) => ({ meta: [{ title: t('common.navAccounts') }] }),
   component: AppHome,
 })
 
@@ -108,7 +108,7 @@ function AppHome() {
     <main className="mx-auto max-w-6xl px-4 py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('common.navPosts')}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('common.navAccounts')}</h1>
           <p className="mt-0.5 text-sm text-zinc-500">{brand.name}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">

@@ -46,7 +46,7 @@ function ConnectAccounts() {
   }
 
   return (
-    <OnboardingCard step="connect" title={t('onboarding.connectTitle', { brand: brand.name })} subtitle={t('onboarding.connectOptional')}>
+    <OnboardingCard step="connect" title={t('onboarding.connectTitle', { brand: brand.name })} subtitle={t('onboarding.connectLater')}>
       <div className="space-y-5">
         {options.length === 0 ? (
           <p className="rounded-2xl border-2 border-dashed border-zinc-200 p-4 text-sm text-zinc-600">

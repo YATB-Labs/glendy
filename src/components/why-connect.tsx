@@ -123,7 +123,7 @@ export function WhyConnect({ replies, connected }: { replies: boolean; connected
                 </li>
               ))}
             </ul>
-            <p className="mt-4 border-t border-zinc-200 pt-3.5 text-xs/[1.125rem] text-zinc-600">{t(replies ? 'onboarding.whyControlReplies' : 'onboarding.whyControl')}</p>
+            <p className="mt-4 border-t border-zinc-200 pt-3.5 text-xs/[1.125rem] text-zinc-600">{t(replies ? 'onboarding.whyInControlReplies' : 'onboarding.whyInControl')}</p>
           </div>
         </div>
       )}

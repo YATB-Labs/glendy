@@ -115,14 +115,14 @@ function Agent({ carousel }: StoryData) {
 const POSTS_SHOWN = 10
 const POSTS_COLS = 5
 
-/** The Posts page; the video the carousel is made from is picked and converted. */
+/** The Accounts page; the video the carousel is made from is picked and converted. */
 function Posts({ posts, carousel }: StoryData) {
   const beat = useBeat(POSTS_MS)
   const { t } = useI18n()
   const shown = posts.slice(0, POSTS_SHOWN)
   const pick = Math.max(0, shown.findIndex((p) => p.id === carousel.postId))
   return (
-    <AppWindow at="common.navPosts" heading={t('common.navPosts')}>
+    <AppWindow at="common.navAccounts" heading={t('common.navAccounts')}>
       <div className="flex gap-1.5 px-5">
         {(['tiktok', 'instagram', 'facebook'] as const).map((p) => (
           <span key={p} className={`flex h-8 items-center rounded-full px-3 text-xs font-medium ${p === shown[0]?.platform ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-700'}`}>
