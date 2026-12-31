@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'ለዚያ ግብዣ አስቀድሞ ምላሽ ተሰጥቷል ወይም ግብዣው ተሰርዟል። ገጹን ዳግም ይጫኑ።',
   errorRateLimited: 'በጣም ብዙ ግብዣዎች ተልከዋል። አንድ ደቂቃ ይጠብቁና እንደገና ይሞክሩ።',
   errorSend: 'ኢሜይሉ ወደ {email} አልተላከም። እንደገና ይላኩት።',
+
+  rename: 'የቡድኑን ስም ቀይር',
+  name: 'የቡድን ስም',
+  save: 'አስቀምጥ',
+  errorNameTaken: '{name} የሚለው ስም አስቀድሞ በጥቅም ላይ ነው። ሌላ ይምረጡ።',
+
   switch: 'ቡድን፦ {team}። ቡድን ቀይር',
   switchWithInvites: 'ቡድን፦ {team}። ቡድን ቀይር ወይም ለግብዣ ምላሽ ስጥ',
   waiting: 'ለእርስዎ የመጡ ግብዣዎች',

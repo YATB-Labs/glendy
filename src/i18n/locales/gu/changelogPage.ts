@@ -11,6 +11,7 @@ export default {
   subscribe: 'સબ્સ્ક્રાઇબ કરો',
   filter: 'કૅટેગરી પ્રમાણે ફિલ્ટર કરો',
   empty: 'હજી કોઈ રિલીઝ નથી.',
+  draft: 'ડ્રાફ્ટ',
   categories: 'કૅટેગરી',
   shippedIn: '{prs}માં રિલીઝ થયું',
   videoFormat: 'વીડિયો ફૉર્મેટ',

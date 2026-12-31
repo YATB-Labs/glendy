@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Modifier l’accès',
   sheetChooseAccess: 'Reconnecter : choisir l’accès',
   sheetConfirm: `Déconnecter {account} ? ${siteConfig.name} arrête de synchroniser ce compte et ses publications disparaissent de votre page Publications. Elles sont mises de côté au cas où vous le reconnecteriez.`,
-  sheetConfirmYoutube: `Déconnecter {account} ? ${siteConfig.name} arrête de synchroniser ce compte et supprime les vidéos et les statistiques importées.`,
+  sheetConfirmForget: `Déconnecter {account} ? ${siteConfig.name} arrête de synchroniser ce compte, annule ses publications programmées et supprime d’ici ses publications, ses vidéos importées et ses statistiques. Les vidéos sur YouTube sont conservées.`,
   sheetKeep: 'Le garder',
   disconnect: 'Déconnecter',
   disconnecting: 'Déconnexion…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Votre profil, vos publications et vos statistiques.',
   featurePublish: 'Publier du contenu',
   featurePublishDetail: 'Publier les vidéos et les photos que vous importez ici.',
+  featurePublishShortsDetail: 'Publier les Shorts que vous importez ici.',
   featureReplies: 'Gérer les commentaires',
   featureRepliesDetail: 'Répondre automatiquement aux commentaires par une réponse et un message privé.',
   pickerTitle: `Que peut faire ${siteConfig.name} ?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `La publication est désactivée : TikTok ne l’a pas autorisée. Reconnectez le compte et laissez la publication activée pour publier depuis ${siteConfig.name}.`,
   postingOffInstagram: `La publication est désactivée : Instagram ne l’a pas autorisée. Reconnectez le compte et autorisez la publication pour publier depuis ${siteConfig.name}.`,
   postingOffFacebook: `La publication est désactivée : Facebook ne l’a pas autorisée. Reconnectez le compte et autorisez la publication pour publier depuis ${siteConfig.name}.`,
+  postingOffYoutube: `La publication est désactivée : YouTube ne l’a pas autorisée. Reconnectez le compte et autorisez la publication pour publier depuis ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

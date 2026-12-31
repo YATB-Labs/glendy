@@ -11,6 +11,7 @@ export default {
   subscribe: 'Berlangganan',
   filter: 'Filter menurut kategori',
   empty: 'Belum ada rilis.',
+  draft: 'Draf',
   categories: 'Kategori',
   shippedIn: 'Dirilis di {prs}',
   videoFormat: 'Format video',

@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Kutsuun on jo vastattu tai se on peruttu. Päivitä sivu.',
   errorRateLimited: 'Liian monta kutsua. Odota hetki ja yritä uudelleen.',
   errorSend: 'Viestiä ei saatu lähetettyä osoitteeseen {email}. Lähetä se uudelleen.',
+
+  rename: 'Nimeä tiimi uudelleen',
+  name: 'Tiimin nimi',
+  save: 'Tallenna',
+  errorNameTaken: 'Nimi {name} on jo käytössä. Valitse toinen.',
+
   switch: 'Tiimi: {team}. Vaihda tiimiä',
   switchWithInvites: 'Tiimi: {team}. Vaihda tiimiä tai vastaa kutsuun',
   waiting: 'Saamasi kutsut',

@@ -11,6 +11,7 @@ export default {
   subscribe: 'دنبال کردن',
   filter: 'فیلتر بر اساس دسته‌بندی',
   empty: 'هنوز نسخه‌ای منتشر نشده است.',
+  draft: 'پیش‌نویس',
   categories: 'دسته‌بندی‌ها',
   shippedIn: 'منتشرشده در {prs}',
   videoFormat: 'قالب ویدیو',

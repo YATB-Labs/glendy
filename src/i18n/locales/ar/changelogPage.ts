@@ -11,6 +11,7 @@ export default {
   subscribe: 'اشتراك',
   filter: 'التصفية حسب الفئة',
   empty: 'لا توجد إصدارات بعد.',
+  draft: 'مسودة',
   categories: 'الفئات',
   shippedIn: 'صدر ضمن {prs}',
   videoFormat: 'نوع الفيديو',

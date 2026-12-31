@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Vítejte',
-  skip: 'Přeskočit',
   screenOf: 'Obrazovka {screen} z {total}',
   getStarted: 'Začít',
   toolsHeadline: 'Dejte svým AI agentům nástroje na tvorbu krásných karuselů',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Nebo začněte karusel od nuly',
   scratchShows: `Na stránce Karusely otevře tlačítko Vytvořit od nuly dialogové okno. Vybere se styl, napíše se téma a ${siteConfig.name} připraví koncept karuselu slajd po slajdu.`,
   lookHeadline: 'Uložte si svůj vzhled jednou, používejte ho všude',
+  lookStyleShows: 'Slajd se mění podle toho, který styl se vybere na stránce Styly karuselů. Na stránce Nahrané soubory jsou fotky a videa k opakovanému použití.',
   calendarHeadline: 'Zveřejněte hned, nebo naplánujte na později',
   calendarShows: 'Karusel se naplánuje na tři účty na čtvrtek v 9:00 a objeví se v kalendáři obsahu.',
   setupHeadline: 'Nastavení ve čtyřech rychlých krocích',

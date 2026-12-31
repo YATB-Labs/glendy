@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'অ্যাক্সেস বদলান',
   sheetChooseAccess: 'আবার কানেক্ট করুন: অ্যাক্সেস বেছে নিন',
   sheetConfirm: `{account} ডিসকানেক্ট করবেন? ${siteConfig.name} এটি আর সিঙ্ক করবে না এবং এর পোস্টগুলো আপনার পোস্ট পেজ থেকে সরে যাবে। কখনও আবার কানেক্ট করলে যেন ফিরে পান, সেজন্য সেগুলো তুলে রাখা থাকবে।`,
-  sheetConfirmYoutube: `{account} ডিসকানেক্ট করবেন? ${siteConfig.name} এটি আর সিঙ্ক করবে না এবং এখান থেকে ইমপোর্ট করা ভিডিও ও অ্যানালিটিক্স মুছে ফেলবে।`,
+  sheetConfirmForget: `{account} ডিসকানেক্ট করবেন? ${siteConfig.name} এটি আর সিঙ্ক করবে না, এর শিডিউল করা পোস্টগুলো বাতিল করবে এবং এখান থেকে এর পোস্ট, ইমপোর্ট করা ভিডিও ও অ্যানালিটিক্স মুছে ফেলবে। YouTube-এর ভিডিওগুলো থেকে যাবে।`,
   sheetKeep: 'রেখে দিন',
   disconnect: 'ডিসকানেক্ট করুন',
   disconnecting: 'ডিসকানেক্ট হচ্ছে…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'আপনার প্রোফাইল, পোস্ট ও অ্যানালিটিক্স।',
   featurePublish: 'পোস্ট পাবলিশ করা',
   featurePublishDetail: 'আপনি এখানে যে ভিডিও ও ছবি আপলোড করেন, সেগুলো পোস্ট করা।',
+  featurePublishShortsDetail: 'আপনি এখানে যে Shorts আপলোড করেন, সেগুলো পোস্ট করা।',
   featureReplies: 'কমেন্ট ম্যানেজ করা',
   featureRepliesDetail: 'কমেন্টের জবাবে নিজে থেকেই রিপ্লাই ও প্রাইভেট মেসেজ পাঠানো।',
   pickerTitle: `${siteConfig.name} কী কী করতে পারবে?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `পোস্ট করা বন্ধ আছে: TikTok এর অনুমতি দেয়নি। ${siteConfig.name} থেকে পাবলিশ করতে আবার কানেক্ট করুন এবং পোস্ট করার অনুমতি চালু রাখুন।`,
   postingOffInstagram: `পোস্ট করা বন্ধ আছে: Instagram এর অনুমতি দেয়নি। ${siteConfig.name} থেকে পোস্ট করতে আবার কানেক্ট করে পাবলিশ করার অনুমতি দিন।`,
   postingOffFacebook: `পোস্ট করা বন্ধ আছে: Facebook এর অনুমতি দেয়নি। ${siteConfig.name} থেকে পোস্ট করতে আবার কানেক্ট করে পাবলিশ করার অনুমতি দিন।`,
+  postingOffYoutube: `পোস্ট করা বন্ধ আছে: YouTube এর অনুমতি দেয়নি। ${siteConfig.name} থেকে পোস্ট করতে আবার কানেক্ট করে পোস্ট করার অনুমতি দিন।`,
 } as const satisfies Translation<typeof en>

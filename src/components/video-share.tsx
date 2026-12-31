@@ -220,7 +220,7 @@ function Access({
   fromSettings: boolean
   onSettings: () => void
 }) {
-  const { t, rich, locale } = useI18n()
+  const { t, rich, list: names } = useI18n()
   const day = useDay()
   const { videoId, access, linkRole, team, people, requests, url } = sharing
   const { run, save, saving, error, setError } = useSettings(sharing, onChange)
@@ -235,7 +235,6 @@ function Access({
   const list = useRef<HTMLUListElement>(null)
   const off = linkOff(sharing)
   const inviting = !off && text.trim() !== ''
-  const names = (emails: string[]) => new Intl.ListFormat(locale).format(emails)
 
   const change = (settings: Settings) => {
     onNotice(null)
@@ -432,7 +431,7 @@ function Access({
               <li className="flex min-h-14 items-center gap-3 text-sm">
                 <TeamMark name={team.name} className="size-9 rounded-xl text-sm" />
                 <span className="min-w-0 flex-1">
-                  <bdi className="block font-medium wrap-anywhere">{team.name}</bdi>
+                  <span className="block font-medium wrap-anywhere"><bdi>{team.name}</bdi></span>
                   <span className="block text-zinc-500">{t('videos.shareTeamSize', { count: team.memberCount })}</span>
                 </span>
                 <span className="text-zinc-500">{t('videos.shareFullAccess')}</span>
@@ -443,7 +442,7 @@ function Access({
                     <Icon className="size-4"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></Icon>
                   </span>
                   <span className="min-w-32 flex-1">
-                    <bdi className="block font-medium wrap-anywhere">{email}</bdi>
+                    <span className="block font-medium wrap-anywhere"><bdi>{email}</bdi></span>
                     <span className="block text-zinc-500">{access === 'team' ? t('videos.shareClosedToThem') : emailedAt ? t('videos.shareInvited', { day: day(emailedAt) }) : t('videos.shareNotEmailed')}</span>
                   </span>
                   <span className="flex max-w-full flex-none flex-wrap items-center">

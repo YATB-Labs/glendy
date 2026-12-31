@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'እንኳን ደህና መጡ',
-  skip: 'ዝለል',
   screenOf: 'ማያ ገጽ {screen} ከ{total}',
   getStarted: 'ጀምር',
   toolsHeadline: 'ውብ ካሩሰሎችን የሚሠሩባቸውን መሣሪያዎች ለAI ኤጀንቶችዎ ይስጡ',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'ወይም ካሩሰልን ከባዶ ይጀምሩ',
   scratchShows: `በ“ካሩሰሎች” ገጽ ላይ “ከባዶ ፍጠር” መስኮት ይከፍታል። ቅጥ ይመረጣል፣ ርዕሰ ጉዳይ ይጻፋል፣ ${siteConfig.name}ም ካሩሰሉን ስላይድ በስላይድ ያረቅቃል።`,
   lookHeadline: 'መልክዎን አንዴ ያስቀምጡ፣ በሁሉም ቦታ ይጠቀሙበት',
+  lookStyleShows: 'ከ“የካሩሰል ቅጦች” አንዱ ሲመረጥ ስላይድ ይለወጣል። “ሰቀላዎች” እንደገና የሚጠቀሙባቸውን ፎቶዎች እና ቪዲዮዎች ይይዛል።',
   calendarHeadline: 'አሁን ይለጥፉ፣ ወይም ለሌላ ጊዜ መርሐግብር ያስይዙ',
   calendarShows: 'አንድ ካሩሰል በሦስት መለያዎች ለሐሙስ 9:00 ጥዋት መርሐግብር ይያዝለታል፣ በይዘት ቀን መቁጠሪያውም ላይ ይታያል።',
   setupHeadline: 'ለማዋቀር አራት ፈጣን ደረጃዎች',

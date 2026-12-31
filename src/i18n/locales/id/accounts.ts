@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Ubah akses',
   sheetChooseAccess: 'Hubungkan ulang: pilih akses',
   sheetConfirm: `Putuskan {account}? ${siteConfig.name} akan berhenti menyinkronkannya dan postingannya hilang dari halaman Postingan Anda. Semuanya tetap tersimpan jika suatu saat Anda menghubungkannya lagi.`,
-  sheetConfirmYoutube: `Putuskan {account}? ${siteConfig.name} akan berhenti menyinkronkannya serta menghapus video dan analitik yang sudah diimpor.`,
+  sheetConfirmForget: `Putuskan {account}? ${siteConfig.name} akan berhenti menyinkronkannya, membatalkan postingan terjadwalnya, serta menghapus postingan, video yang diimpor, dan analitiknya di sini. Video di YouTube tetap ada.`,
   sheetKeep: 'Jangan putuskan',
   disconnect: 'Putuskan',
   disconnecting: 'Memutuskan…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Profil, postingan, dan analitik Anda.',
   featurePublish: 'Publikasikan postingan',
   featurePublishDetail: 'Posting video dan foto yang Anda unggah di sini.',
+  featurePublishShortsDetail: 'Posting Shorts yang Anda unggah di sini.',
   featureReplies: 'Kelola komentar',
   featureRepliesDetail: 'Balas komentar secara otomatis dengan balasan dan pesan pribadi.',
   pickerTitle: `Apa yang boleh dilakukan ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Izin memposting nonaktif: TikTok tidak mengizinkannya. Hubungkan ulang dan biarkan izin memposting aktif untuk memublikasikan dari ${siteConfig.name}.`,
   postingOffInstagram: `Izin memposting nonaktif: Instagram tidak mengizinkannya. Hubungkan ulang dan izinkan publikasi untuk memposting dari ${siteConfig.name}.`,
   postingOffFacebook: `Izin memposting nonaktif: Facebook tidak mengizinkannya. Hubungkan ulang dan izinkan publikasi untuk memposting dari ${siteConfig.name}.`,
+  postingOffYoutube: `Izin memposting nonaktif: YouTube tidak mengizinkannya. Hubungkan ulang dan izinkan posting dari ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Promijeni pristup',
   sheetChooseAccess: 'Ponovno poveži: odaberi pristup',
   sheetConfirm: `Odspojiti {account}? ${siteConfig.name} će prestati sinkronizirati taj račun, a njegove će objave nestati sa stranice Objave. Bit će sačuvane ako ga ikad ponovno povežeš.`,
-  sheetConfirmYoutube: `Odspojiti {account}? ${siteConfig.name} prestaje sinkronizirati taj kanal i briše uvezene videozapise i analitiku.`,
+  sheetConfirmForget: `Odspojiti {account}? ${siteConfig.name} prestaje sinkronizirati taj račun, otkazuje njegove zakazane objave i odavde briše njegove objave, uvezene videozapise i analitiku. Videozapisi na YouTubeu ostaju.`,
   sheetKeep: 'Zadrži',
   disconnect: 'Odspoji',
   disconnecting: 'Odspajanje…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Tvoj profil, objave i analitika.',
   featurePublish: 'Objavljivanje',
   featurePublishDetail: 'Objavljivanje videozapisa i fotografija koje ovdje preneseš.',
+  featurePublishShortsDetail: 'Objavljivanje Shorts videozapisa koje ovdje preneseš.',
   featureReplies: 'Upravljanje komentarima',
   featureRepliesDetail: 'Automatski odgovor na komentare, javno i privatnom porukom.',
   pickerTitle: `Što ${siteConfig.name} smije raditi?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Objavljivanje je isključeno: TikTok ga nije dopustio. Ponovno poveži račun i ostavi objavljivanje uključeno da ${siteConfig.name} može objavljivati.`,
   postingOffInstagram: `Objavljivanje je isključeno: Instagram ga nije dopustio. Ponovno poveži račun i dopusti objavljivanje da ${siteConfig.name} može objavljivati.`,
   postingOffFacebook: `Objavljivanje je isključeno: Facebook ga nije dopustio. Ponovno poveži račun i dopusti objavljivanje da ${siteConfig.name} može objavljivati.`,
+  postingOffYoutube: `Objavljivanje je isključeno: YouTube ga nije dopustio. Ponovno poveži račun i dopusti objavljivanje da ${siteConfig.name} može objavljivati.`,
 } as const satisfies Translation<typeof en>

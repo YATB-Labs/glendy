@@ -11,6 +11,7 @@ export default {
   subscribe: 'Subscriu-t’hi',
   filter: 'Filtra per categoria',
   empty: 'Encara no hi ha cap versió.',
+  draft: 'Esborrany',
   categories: 'Categories',
   shippedIn: 'Publicat a {prs}',
   videoFormat: 'Format del vídeo',

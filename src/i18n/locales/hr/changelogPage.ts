@@ -11,6 +11,7 @@ export default {
   subscribe: 'Pretplati se',
   filter: 'Filtriraj po kategoriji',
   empty: 'Još nema izdanja.',
+  draft: 'Skica',
   categories: 'Kategorije',
   shippedIn: 'Objavljeno u {prs}',
   videoFormat: 'Format videozapisa',

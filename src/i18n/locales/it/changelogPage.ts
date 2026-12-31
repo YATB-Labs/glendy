@@ -11,6 +11,7 @@ export default {
   subscribe: 'Iscriviti',
   filter: 'Filtra per categoria',
   empty: 'Ancora nessuna versione.',
+  draft: 'Bozza',
   categories: 'Categorie',
   shippedIn: 'Rilasciato con {prs}',
   videoFormat: 'Formato del video',

@@ -11,6 +11,7 @@ export default {
   subscribe: '구독',
   filter: '카테고리로 필터링',
   empty: '아직 업데이트가 없어요.',
+  draft: '초안',
   categories: '카테고리',
   shippedIn: '반영된 PR: {prs}',
   videoFormat: '영상 형식',

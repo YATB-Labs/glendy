@@ -11,6 +11,7 @@ export default {
   subscribe: 'Prenumerera',
   filter: 'Filtrera efter kategori',
   empty: 'Inga versioner än.',
+  draft: 'Utkast',
   categories: 'Kategorier',
   shippedIn: 'Lanserades i {prs}',
   videoFormat: 'Videoformat',

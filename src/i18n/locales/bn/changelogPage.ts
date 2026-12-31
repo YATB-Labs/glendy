@@ -11,6 +11,7 @@ export default {
   subscribe: 'সাবস্ক্রাইব করুন',
   filter: 'বিভাগ অনুযায়ী ফিল্টার করুন',
   empty: 'এখনও কোনো রিলিজ নেই।',
+  draft: 'ড্রাফট',
   categories: 'বিভাগ',
   shippedIn: 'যুক্ত হয়েছে {prs}-এ',
   videoFormat: 'ভিডিওর ধরন',

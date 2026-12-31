@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: '更改权限',
   sheetChooseAccess: '重新连接：选择权限',
   sheetConfirm: `要断开 {account} 的连接吗？${siteConfig.name} 将停止同步该账号，其帖子也会从“帖子”页面移除。这些帖子会为你保留，重新连接后即可恢复。`,
-  sheetConfirmYoutube: `要断开 {account} 的连接吗？${siteConfig.name} 将停止同步该账号，并删除已导入的视频和数据分析。`,
+  sheetConfirmForget: `要断开 {account} 的连接吗？${siteConfig.name} 将停止同步该账号，取消其定时发布的帖子，并从这里删除其帖子、已导入的视频和数据分析。YouTube 上的视频会保留。`,
   sheetKeep: '保留',
   disconnect: '断开连接',
   disconnecting: '正在断开连接…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: '你的个人资料、帖子和数据分析。',
   featurePublish: '发布帖子',
   featurePublishDetail: '发布你在这里上传的视频和照片。',
+  featurePublishShortsDetail: '发布你在这里上传的 Shorts。',
   featureReplies: '管理评论',
   featureRepliesDetail: '用回复和私信自动回应评论。',
   pickerTitle: `${siteConfig.name} 可以做什么？`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `发布功能已关闭：TikTok 未允许此权限。请重新连接并保持发布权限开启，以便从 ${siteConfig.name} 发布。`,
   postingOffInstagram: `发布功能已关闭：Instagram 未允许此权限。请重新连接并允许发布，以便从 ${siteConfig.name} 发帖。`,
   postingOffFacebook: `发布功能已关闭：Facebook 未允许此权限。请重新连接并允许发布，以便从 ${siteConfig.name} 发帖。`,
+  postingOffYoutube: `发布功能已关闭：YouTube 未允许此权限。请重新连接并允许发布，以便从 ${siteConfig.name} 发布。`,
 } as const satisfies Translation<typeof en>

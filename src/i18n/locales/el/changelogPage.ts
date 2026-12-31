@@ -11,6 +11,7 @@ export default {
   subscribe: 'Εγγραφή',
   filter: 'Φιλτράρισμα ανά κατηγορία',
   empty: 'Δεν υπάρχουν ακόμη εκδόσεις.',
+  draft: 'Πρόχειρο',
   categories: 'Κατηγορίες',
   shippedIn: 'Κυκλοφόρησε με: {prs}',
   videoFormat: 'Μορφή βίντεο',

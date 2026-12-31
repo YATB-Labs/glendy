@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'رسائی تبدیل کریں',
   sheetChooseAccess: 'دوبارہ منسلک کریں: رسائی منتخب کریں',
   sheetConfirm: `{account} کو منقطع کریں؟ ${siteConfig.name} اسے سِنک کرنا بند کر دے گا اور اس کی پوسٹس آپ کے پوسٹس والے صفحے سے ہٹ جائیں گی۔ یہ محفوظ رہیں گی، تاکہ دوبارہ منسلک کرنے پر مل جائیں۔`,
-  sheetConfirmYoutube: `{account} کو منقطع کریں؟ ${siteConfig.name} اسے سِنک کرنا بند کر دے گا اور اس سے امپورٹ کی گئی ویڈیوز اور اینالیٹکس حذف کر دے گا۔`,
+  sheetConfirmForget: `{account} کو منقطع کریں؟ ${siteConfig.name} اسے سِنک کرنا بند کر دے گا، اس کی شیڈول کردہ پوسٹس منسوخ کر دے گا، اور یہاں سے اس کی پوسٹس، امپورٹ کی گئی ویڈیوز اور اینالیٹکس حذف کر دے گا۔ YouTube پر موجود ویڈیوز برقرار رہیں گی۔`,
   sheetKeep: 'رہنے دیں',
   disconnect: 'منقطع کریں',
   disconnecting: 'منقطع ہو رہا ہے…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'آپ کی پروفائل، پوسٹس اور اینالیٹکس۔',
   featurePublish: 'پوسٹس شائع کرنا',
   featurePublishDetail: 'جو ویڈیوز اور تصاویر آپ یہاں اپ لوڈ کریں، انہیں پوسٹ کرنا۔',
+  featurePublishShortsDetail: 'جو Shorts آپ یہاں اپ لوڈ کریں، انہیں پوسٹ کرنا۔',
   featureReplies: 'کمنٹس سنبھالنا',
   featureRepliesDetail: 'کمنٹس کا خودکار جواب دینا، کمنٹ کے نیچے بھی اور نجی پیغام میں بھی۔',
   pickerTitle: `${siteConfig.name} کیا کر سکتا ہے؟`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `پوسٹ کرنا آف ہے: TikTok نے اس کی اجازت نہیں دی۔ ${siteConfig.name} سے پوسٹس شائع کرنے کے لیے دوبارہ منسلک کریں اور پوسٹ کرنے کی اجازت آن رہنے دیں۔`,
   postingOffInstagram: `پوسٹ کرنا آف ہے: Instagram نے اس کی اجازت نہیں دی۔ ${siteConfig.name} سے پوسٹ کرنے کے لیے دوبارہ منسلک کریں اور پوسٹس شائع کرنے کی اجازت دیں۔`,
   postingOffFacebook: `پوسٹ کرنا آف ہے: Facebook نے اس کی اجازت نہیں دی۔ ${siteConfig.name} سے پوسٹ کرنے کے لیے دوبارہ منسلک کریں اور پوسٹس شائع کرنے کی اجازت دیں۔`,
+  postingOffYoutube: `پوسٹ کرنا آف ہے: YouTube نے اس کی اجازت نہیں دی۔ ${siteConfig.name} سے پوسٹ کرنے کے لیے دوبارہ منسلک کریں اور پوسٹس شائع کرنے کی اجازت دیں۔`,
 } as const satisfies Translation<typeof en>

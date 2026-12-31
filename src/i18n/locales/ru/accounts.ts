@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Изменить доступ',
   sheetChooseAccess: 'Подключить заново: выбор доступа',
   sheetConfirm: `Отключить аккаунт {account}? ${siteConfig.name} перестанет его синхронизировать, а его публикации исчезнут со страницы «Публикации». Они сохранятся на случай, если вы подключите его снова.`,
-  sheetConfirmYoutube: `Отключить канал {account}? ${siteConfig.name} перестанет его синхронизировать и удалит импортированные видео и аналитику.`,
+  sheetConfirmForget: `Отключить канал {account}? ${siteConfig.name} перестанет его синхронизировать, отменит запланированные публикации и удалит отсюда его публикации, импортированные видео и аналитику. Видео на YouTube останутся.`,
   sheetKeep: 'Оставить',
   disconnect: 'Отключить',
   disconnecting: 'Отключаем…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Ваш профиль, публикации и аналитика.',
   featurePublish: 'Размещение публикаций',
   featurePublishDetail: 'Публикация видео и фото, которые вы загружаете здесь.',
+  featurePublishShortsDetail: 'Публикация видео Shorts, которые вы загружаете здесь.',
   featureReplies: 'Управление комментариями',
   featureRepliesDetail: 'Автоответы на комментарии: ответ под комментарием и личное сообщение.',
   pickerTitle: `Что разрешить ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Размещение публикаций выключено: нет разрешения от TikTok. Подключите аккаунт заново и оставьте размещение включенным, чтобы публиковать из ${siteConfig.name}.`,
   postingOffInstagram: `Размещение публикаций выключено: нет разрешения от Instagram. Подключите аккаунт заново и разрешите размещение, чтобы публиковать из ${siteConfig.name}.`,
   postingOffFacebook: `Размещение публикаций выключено: нет разрешения от Facebook. Подключите страницу заново и разрешите размещение, чтобы публиковать из ${siteConfig.name}.`,
+  postingOffYoutube: `Размещение публикаций выключено: нет разрешения от YouTube. Подключите аккаунт заново и разрешите размещение, чтобы публиковать из ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

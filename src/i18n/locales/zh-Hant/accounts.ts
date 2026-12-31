@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: '變更權限',
   sheetChooseAccess: '重新連結：選擇權限',
   sheetConfirm: `要中斷 {account} 的連結嗎？${siteConfig.name} 會停止同步這個帳號，它的貼文也會從你的「貼文」頁面移除。我們會先收好這些貼文，方便你日後重新連結。`,
-  sheetConfirmYoutube: `要中斷 {account} 的連結嗎？${siteConfig.name} 會停止同步這個帳號，並刪除已匯入的影片和成效數據。`,
+  sheetConfirmForget: `要中斷 {account} 的連結嗎？${siteConfig.name} 會停止同步這個帳號、取消它已排程的貼文，並從這裡刪除它的貼文、已匯入的影片和成效數據。YouTube 上的影片會保留。`,
   sheetKeep: '保留',
   disconnect: '中斷連結',
   disconnecting: '正在中斷連結…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: '你的個人檔案、貼文和成效數據。',
   featurePublish: '發佈貼文',
   featurePublishDetail: '發佈你上傳到這裡的影片和相片。',
+  featurePublishShortsDetail: '發佈你上傳到這裡的 Shorts。',
   featureReplies: '管理留言',
   featureRepliesDetail: '以回覆和私訊自動回應留言。',
   pickerTitle: `${siteConfig.name} 可以做哪些事？`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `發佈功能已關閉：TikTok 未允許這項權限。請重新連結並讓發佈權限保持開啟，才能從 ${siteConfig.name} 發佈。`,
   postingOffInstagram: `發佈功能已關閉：Instagram 未允許這項權限。請重新連結並允許發佈，才能從 ${siteConfig.name} 發佈。`,
   postingOffFacebook: `發佈功能已關閉：Facebook 未允許這項權限。請重新連結並允許發佈，才能從 ${siteConfig.name} 發佈。`,
+  postingOffYoutube: `發佈功能已關閉：YouTube 未允許這項權限。請重新連結並允許發佈，才能從 ${siteConfig.name} 發佈。`,
 } as const satisfies Translation<typeof en>

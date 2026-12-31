@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Dobrodošlica',
-  skip: 'Preskoči',
   screenOf: 'Zaslon {screen} od {total}',
   getStarted: 'Započni',
   toolsHeadline: 'Daj svojim AI agentima alate za izradu prekrasnih karusela',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Ili izradi karusel od nule',
   scratchShows: `Na stranici Karuseli gumb Izradi od nule otvara dijaloški okvir. Odabire se stil, upisuje tema i ${siteConfig.name} skicira karusel slajd po slajd.`,
   lookHeadline: 'Jednom spremi svoj izgled i koristi ga posvuda',
+  lookStyleShows: 'Slajd se mijenja dok se bira stil karusela. U Prijenosima se čuvaju fotografije i videozapisi za ponovnu upotrebu.',
   calendarHeadline: 'Objavi odmah ili zakaži za kasnije',
   calendarShows: 'Karusel se zakazuje na tri računa za četvrtak u 9:00 i pojavljuje se u kalendaru sadržaja.',
   setupHeadline: 'Četiri brza koraka do početka',

@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Ruxsatlarni oʻzgartirish',
   sheetChooseAccess: 'Qayta ulash: ruxsatlarni tanlash',
   sheetConfirm: `{account} hisobi uzilsinmi? ${siteConfig.name} uni sinxronlashni toʻxtatadi va postlari “Postlar” sahifasidan olinadi. Hisobni qayta ulasangiz, ular saqlangan boʻladi.`,
-  sheetConfirmYoutube: `{account} hisobi uzilsinmi? ${siteConfig.name} uni sinxronlashni toʻxtatadi va undan import qilingan video va statistikani oʻchiradi.`,
+  sheetConfirmForget: `{account} hisobi uzilsinmi? ${siteConfig.name} uni sinxronlashni toʻxtatadi, rejalashtirilgan postlarini bekor qiladi hamda bu yerdagi postlari, import qilingan videolari va statistikasini oʻchiradi. YouTubedagi videolar qoladi.`,
   sheetKeep: 'Qoldirish',
   disconnect: 'Uzish',
   disconnecting: 'Uzilmoqda…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Profilingiz, postlaringiz va statistikangiz.',
   featurePublish: 'Post joylash',
   featurePublishDetail: 'Bu yerga yuklagan video va fotolaringizni joylaydi.',
+  featurePublishShortsDetail: 'Bu yerga yuklagan Shorts videolaringizni joylaydi.',
   featureReplies: 'Izohlarni boshqarish',
   featureRepliesDetail: 'Izohlarga javob va shaxsiy xabar bilan avtomatik javob beradi.',
   pickerTitle: `${siteConfig.name} nimalar qila oladi?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Post joylash oʻchiq: TikTok bunga ruxsat bermadi. ${siteConfig.name} orqali joylash uchun qayta ulang va joylash ruxsatini yoniq qoldiring.`,
   postingOffInstagram: `Post joylash oʻchiq: Instagram bunga ruxsat bermadi. ${siteConfig.name} orqali joylash uchun qayta ulang va joylashga ruxsat bering.`,
   postingOffFacebook: `Post joylash oʻchiq: Facebook bunga ruxsat bermadi. ${siteConfig.name} orqali joylash uchun qayta ulang va joylashga ruxsat bering.`,
+  postingOffYoutube: `Post joylash oʻchiq: YouTube bunga ruxsat bermadi. ${siteConfig.name} orqali joylash uchun qayta ulang va joylashga ruxsat bering.`,
 } as const satisfies Translation<typeof en>

@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Промяна на достъпа',
   sheetChooseAccess: 'Свързване отново: избор на достъп',
   sheetConfirm: `Да се прекъсне ли връзката с {account}? ${siteConfig.name} ще спре да синхронизира акаунта и публикациите му ще изчезнат от страницата „Публикации“. Ще ги пазим, в случай че го свържете отново.`,
-  sheetConfirmYoutube: `Да се прекъсне ли връзката с {account}? ${siteConfig.name} спира да синхронизира канала и изтрива импортираните видеа и статистика.`,
+  sheetConfirmForget: `Да се прекъсне ли връзката с {account}? ${siteConfig.name} ще спре да синхронизира акаунта, ще отмени насрочените му публикации и ще изтрие оттук публикациите, импортираните видеа и статистиката му. Видеата в YouTube остават.`,
   sheetKeep: 'Отказ',
   disconnect: 'Прекъсване',
   disconnecting: 'Прекъсване…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Вашият профил, публикации и статистика.',
   featurePublish: 'Публикуване',
   featurePublishDetail: 'Публикуване на видеата и снимките, които качвате тук.',
+  featurePublishShortsDetail: 'Публикуване на видеата за Shorts, които качвате тук.',
   featureReplies: 'Управление на коментари',
   featureRepliesDetail: 'Автоматичен отговор на коментарите с отговор и лично съобщение.',
   pickerTitle: `Какво може да прави ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Публикуването е изключено: TikTok не го разреши. Свържете отново и оставете публикуването включено, за да публикувате от ${siteConfig.name}.`,
   postingOffInstagram: `Публикуването е изключено: Instagram не го разреши. Свържете отново и разрешете публикуването, за да публикувате от ${siteConfig.name}.`,
   postingOffFacebook: `Публикуването е изключено: Facebook не го разреши. Свържете отново и разрешете публикуването, за да публикувате от ${siteConfig.name}.`,
+  postingOffYoutube: `Публикуването е изключено: YouTube не го разреши. Свържете отново и разрешете публикуването, за да публикувате от ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

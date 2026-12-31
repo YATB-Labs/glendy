@@ -11,6 +11,7 @@ export default {
   subscribe: 'S’abonner',
   filter: 'Filtrer par catégorie',
   empty: 'Aucune nouveauté pour le moment.',
+  draft: 'Brouillon',
   categories: 'Catégories',
   shippedIn: 'Livré dans {prs}',
   videoFormat: 'Format vidéo',

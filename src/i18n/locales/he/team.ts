@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'ההזמנה הזו כבר נענתה או בוטלה. רעננו את הדף.',
   errorRateLimited: 'יותר מדי הזמנות. המתינו דקה ונסו שוב.',
   errorSend: 'האימייל אל {email} לא נשלח. שלחו אותו שוב.',
+
+  rename: 'שינוי שם הצוות',
+  name: 'שם הצוות',
+  save: 'שמירה',
+  errorNameTaken: 'השם {name} כבר בשימוש. בחרו שם אחר.',
+
   switch: 'צוות: {team}. החלפת צוות',
   switchWithInvites: 'צוות: {team}. החלפת צוות או מענה להזמנה',
   waiting: 'הזמנות בשבילכם',

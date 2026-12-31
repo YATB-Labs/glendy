@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Muuta käyttöoikeuksia',
   sheetChooseAccess: 'Yhdistä uudelleen: valitse käyttöoikeudet',
   sheetConfirm: `Katkaistaanko yhteys tiliin {account}? ${siteConfig.name} lopettaa tilin synkronoinnin, ja sen julkaisut poistuvat Julkaisut-sivulta. Ne pysyvät tallessa, jos joskus yhdistät tilin uudelleen.`,
-  sheetConfirmYoutube: `Katkaistaanko yhteys tiliin {account}? ${siteConfig.name} lopettaa tilin synkronoinnin ja poistaa sieltä tuodut videot ja analytiikan.`,
+  sheetConfirmForget: `Katkaistaanko yhteys tiliin {account}? ${siteConfig.name} lopettaa tilin synkronoinnin, peruu sen ajastetut julkaisut ja poistaa täältä sen julkaisut, tuodut videot ja analytiikan. YouTubessa olevat videot säilyvät.`,
   sheetKeep: 'Säilytä',
   disconnect: 'Katkaise yhteys',
   disconnecting: 'Katkaistaan…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Profiilisi, julkaisusi ja analytiikkasi.',
   featurePublish: 'Julkaiseminen',
   featurePublishDetail: 'Julkaise tänne lisäämäsi videot ja kuvat.',
+  featurePublishShortsDetail: 'Julkaise tänne lisäämäsi Shorts-videot.',
   featureReplies: 'Kommenttien hallinta',
   featureRepliesDetail: 'Vastaa kommentteihin automaattisesti vastauksella ja yksityisviestillä.',
   pickerTitle: `Mitä ${siteConfig.name} saa tehdä?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Julkaiseminen on pois käytöstä: TikTok ei sallinut sitä. Yhdistä uudelleen ja jätä julkaiseminen päälle, niin voit julkaista ${siteConfig.name}stä.`,
   postingOffInstagram: `Julkaiseminen on pois käytöstä: Instagram ei sallinut sitä. Yhdistä uudelleen ja salli julkaiseminen, niin voit julkaista ${siteConfig.name}stä.`,
   postingOffFacebook: `Julkaiseminen on pois käytöstä: Facebook ei sallinut sitä. Yhdistä uudelleen ja salli julkaiseminen, niin voit julkaista ${siteConfig.name}stä.`,
+  postingOffYoutube: `Julkaiseminen on pois käytöstä: YouTube ei sallinut sitä. Yhdistä uudelleen ja salli julkaiseminen, niin voit julkaista ${siteConfig.name}stä.`,
 } as const satisfies Translation<typeof en>

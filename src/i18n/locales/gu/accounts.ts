@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'ઍક્સેસ બદલો',
   sheetChooseAccess: 'ફરી કનેક્ટ કરો: ઍક્સેસ પસંદ કરો',
   sheetConfirm: `{account} ડિસ્કનેક્ટ કરવું છે? ${siteConfig.name} તેને સિંક કરવાનું બંધ કરશે અને તેની પોસ્ટ તમારા “પોસ્ટ” પેજ પરથી હટી જશે. તમે ક્યારેય ફરી કનેક્ટ કરો, તે માટે એ સચવાયેલી રહેશે.`,
-  sheetConfirmYoutube: `{account} ડિસ્કનેક્ટ કરવું છે? ${siteConfig.name} તેને સિંક કરવાનું બંધ કરશે અને તેમાંથી ઇમ્પોર્ટ કરેલા વીડિયો અને ઍનાલિટિક્સ ડિલીટ કરશે.`,
+  sheetConfirmForget: `{account} ડિસ્કનેક્ટ કરવું છે? ${siteConfig.name} તેને સિંક કરવાનું બંધ કરશે, તેની શેડ્યૂલ કરેલી પોસ્ટ રદ કરશે અને અહીંથી તેની પોસ્ટ, ઇમ્પોર્ટ કરેલા વીડિયો અને ઍનાલિટિક્સ ડિલીટ કરશે. YouTube પરના વીડિયો એમ જ રહેશે.`,
   sheetKeep: 'રહેવા દો',
   disconnect: 'ડિસ્કનેક્ટ કરો',
   disconnecting: 'ડિસ્કનેક્ટ થઈ રહ્યું છે…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'તમારી પ્રોફાઇલ, પોસ્ટ અને ઍનાલિટિક્સ.',
   featurePublish: 'પોસ્ટ પબ્લિશ કરવી',
   featurePublishDetail: 'તમે અહીં અપલોડ કરો તે વીડિયો અને ફોટા પોસ્ટ કરે છે.',
+  featurePublishShortsDetail: 'તમે અહીં અપલોડ કરો તે Shorts પોસ્ટ કરે છે.',
   featureReplies: 'કૉમેન્ટ મેનેજ કરવી',
   featureRepliesDetail: 'કૉમેન્ટનો જવાબ અને પ્રાઇવેટ મેસેજ આપમેળે મોકલે છે.',
   pickerTitle: `${siteConfig.name} શું કરી શકે?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `પોસ્ટ કરવાનું બંધ છે: TikTok તરફથી તેની મંજૂરી મળી નથી. ${siteConfig.name}માંથી પબ્લિશ કરવા માટે ફરી કનેક્ટ કરો અને પોસ્ટ કરવાનું ચાલુ રહેવા દો.`,
   postingOffInstagram: `પોસ્ટ કરવાનું બંધ છે: Instagram તરફથી તેની મંજૂરી મળી નથી. ${siteConfig.name}માંથી પોસ્ટ કરવા માટે ફરી કનેક્ટ કરો અને પબ્લિશ કરવાની મંજૂરી આપો.`,
   postingOffFacebook: `પોસ્ટ કરવાનું બંધ છે: Facebook તરફથી તેની મંજૂરી મળી નથી. ${siteConfig.name}માંથી પોસ્ટ કરવા માટે ફરી કનેક્ટ કરો અને પબ્લિશ કરવાની મંજૂરી આપો.`,
+  postingOffYoutube: `પોસ્ટ કરવાનું બંધ છે: YouTube તરફથી તેની મંજૂરી મળી નથી. ${siteConfig.name}માંથી પોસ્ટ કરવા માટે ફરી કનેક્ટ કરો અને પોસ્ટ કરવાની મંજૂરી આપો.`,
 } as const satisfies Translation<typeof en>

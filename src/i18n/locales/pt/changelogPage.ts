@@ -11,6 +11,7 @@ export default {
   subscribe: 'Assinar',
   filter: 'Filtrar por categoria',
   empty: 'Nenhuma atualização ainda.',
+  draft: 'Rascunho',
   categories: 'Categorias',
   shippedIn: 'Lançado em {prs}',
   videoFormat: 'Formato do vídeo',

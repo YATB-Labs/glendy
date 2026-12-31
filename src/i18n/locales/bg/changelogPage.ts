@@ -11,6 +11,7 @@ export default {
   subscribe: 'Абониране',
   filter: 'Филтриране по категория',
   empty: 'Все още няма нови версии.',
+  draft: 'Чернова',
   categories: 'Категории',
   shippedIn: 'Включено в {prs}',
   videoFormat: 'Формат на видеото',

@@ -37,7 +37,7 @@ export default {
   sheetChangeAccess: 'Cambiar acceso',
   sheetChooseAccess: 'Vuelve a conectar: elige el acceso',
   sheetConfirm: `¿Desconectar {account}? ${siteConfig.name} dejará de sincronizarla y sus publicaciones saldrán de tu página Publicaciones. Quedan guardadas por si vuelves a conectarla.`,
-  sheetConfirmYoutube: `¿Desconectar {account}? ${siteConfig.name} dejará de sincronizarla y eliminará los videos y las estadísticas que importó.`,
+  sheetConfirmForget: `¿Desconectar {account}? ${siteConfig.name} dejará de sincronizarla, cancelará sus publicaciones programadas y eliminará de aquí sus publicaciones, videos importados y estadísticas. Los videos de YouTube se conservan.`,
   sheetKeep: 'Conservar',
   disconnect: 'Desconectar',
   disconnecting: 'Desconectando…',
@@ -55,6 +55,7 @@ export default {
   featureViewDetail: 'Tu perfil, publicaciones y estadísticas.',
   featurePublish: 'Publicar contenido',
   featurePublishDetail: 'Publica los videos y las fotos que subes aquí.',
+  featurePublishShortsDetail: 'Publica los Shorts que subes aquí.',
   featureReplies: 'Gestionar comentarios',
   featureRepliesDetail: 'Responde automáticamente a los comentarios con una respuesta y un mensaje directo.',
   pickerTitle: `¿Qué puede hacer ${siteConfig.name}?`,
@@ -92,4 +93,5 @@ export default {
   postingOffTiktok: `La publicación está desactivada: TikTok no la permitió. Vuelve a conectar y deja la publicación activada para publicar desde ${siteConfig.name}.`,
   postingOffInstagram: `La publicación está desactivada: Instagram no la permitió. Vuelve a conectar y permítela para publicar desde ${siteConfig.name}.`,
   postingOffFacebook: `La publicación está desactivada: Facebook no la permitió. Vuelve a conectar y permítela para publicar desde ${siteConfig.name}.`,
+  postingOffYoutube: `La publicación está desactivada: YouTube no la permitió. Vuelve a conectar y permítela para publicar desde ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

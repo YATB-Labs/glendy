@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Ändra åtkomst',
   sheetChooseAccess: 'Anslut igen: välj åtkomst',
   sheetConfirm: `Vill du koppla från {account}? ${siteConfig.name} slutar synkronisera kontot och inläggen försvinner från sidan Inlägg. De finns kvar i bakgrunden om du ansluter igen.`,
-  sheetConfirmYoutube: `Vill du koppla från {account}? ${siteConfig.name} slutar synkronisera kontot och tar bort de importerade videorna och statistiken.`,
+  sheetConfirmForget: `Vill du koppla från {account}? ${siteConfig.name} slutar synkronisera kontot, avbryter dess schemalagda inlägg och tar bort dess inlägg, importerade videor och statistik här. Videor på YouTube finns kvar.`,
   sheetKeep: 'Behåll',
   disconnect: 'Koppla från',
   disconnecting: 'Kopplar från…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Din profil, dina inlägg och din statistik.',
   featurePublish: 'Publicera inlägg',
   featurePublishDetail: 'Publicera videorna och fotona som du laddar upp här.',
+  featurePublishShortsDetail: 'Publicera de Shorts som du laddar upp här.',
   featureReplies: 'Hantera kommentarer',
   featureRepliesDetail: 'Svara automatiskt på kommentarer med ett svar och ett privat meddelande.',
   pickerTitle: `Vad får ${siteConfig.name} göra?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Publicering är av: TikTok tillät det inte. Anslut igen och låt publicering vara på för att publicera från ${siteConfig.name}.`,
   postingOffInstagram: `Publicering är av: Instagram tillät det inte. Anslut igen och tillåt publicering för att publicera från ${siteConfig.name}.`,
   postingOffFacebook: `Publicering är av: Facebook tillät det inte. Anslut igen och tillåt publicering för att publicera från ${siteConfig.name}.`,
+  postingOffYoutube: `Publicering är av: YouTube tillät det inte. Anslut igen och tillåt publicering för att publicera från ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

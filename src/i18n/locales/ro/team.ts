@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Invitația a primit deja un răspuns sau a fost retrasă. Reîncarcă pagina.',
   errorRateLimited: 'Prea multe invitații. Așteaptă un minut și încearcă din nou.',
   errorSend: 'E-mailul către {email} nu a fost trimis. Trimite-l din nou.',
+
+  rename: 'Redenumește echipa',
+  name: 'Numele echipei',
+  save: 'Salvează',
+  errorNameTaken: 'Numele {name} este deja folosit. Alege altul.',
+
   switch: 'Echipă: {team}. Schimbă echipa',
   switchWithInvites: 'Echipă: {team}. Schimbă echipa sau răspunde la o invitație',
   waiting: 'Invitații pentru tine',

@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'ようこそ',
-  skip: 'スキップ',
   screenOf: '画面{screen} / {total}',
   getStarted: '始める',
   toolsHeadline: 'AIエージェントに、美しいカルーセルを作るツールを',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'ゼロからカルーセルを作ることも',
   scratchShows: `カルーセルページの「ゼロから作成」でダイアログが開きます。スタイルを選んでトピックを入力すると、${siteConfig.name}がカルーセルをスライド1枚ずつ下書きします。`,
   lookHeadline: '見た目を一度保存すれば、どこでも使えます',
+  lookStyleShows: 'カルーセルスタイルを選ぶと、スライドの見た目が変わります。「アップロード」には、繰り返し使える写真や動画が保管されています。',
   calendarHeadline: '今すぐ投稿、または後の日時に予約',
   calendarShows: 'カルーセルが木曜日の9:00に3つのアカウントで予約され、コンテンツカレンダーに表示されます。',
   setupHeadline: '設定はかんたん4ステップ',

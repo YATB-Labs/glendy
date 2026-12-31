@@ -11,6 +11,7 @@ export default {
   subscribe: 'Abonneren',
   filter: 'Filteren op categorie',
   empty: 'Nog geen releases.',
+  draft: 'Concept',
   categories: 'Categorieën',
   shippedIn: 'Uitgebracht in {prs}',
   videoFormat: 'Videoformaat',

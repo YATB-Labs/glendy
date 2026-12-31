@@ -65,6 +65,12 @@ export default {
   errorAnswered: '이미 응답했거나 취소된 초대예요. 페이지를 새로고침해 주세요.',
   errorRateLimited: '초대를 너무 많이 보냈어요. 1분 후에 다시 시도해 주세요.',
   errorSend: '{email} 주소로 이메일을 보내지 못했어요. 다시 보내 주세요.',
+
+  rename: '팀 이름 변경',
+  name: '팀 이름',
+  save: '저장',
+  errorNameTaken: '이미 사용 중인 이름이에요: {name}. 다른 이름을 선택하세요.',
+
   switch: '팀: {team}. 팀 전환',
   switchWithInvites: '팀: {team}. 팀 전환 또는 초대에 응답',
   waiting: '받은 초대',

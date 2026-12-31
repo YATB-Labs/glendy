@@ -11,6 +11,7 @@ export default {
   subscribe: 'Langgan',
   filter: 'Tapis mengikut kategori',
   empty: 'Belum ada keluaran.',
+  draft: 'Draf',
   categories: 'Kategori',
   shippedIn: 'Dikeluarkan dalam {prs}',
   videoFormat: 'Format video',

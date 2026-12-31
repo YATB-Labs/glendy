@@ -85,7 +85,7 @@ function Watch({ video, email, now }: { video: SharedVideo; email: string | null
             <button type="button" onClick={() => setSigningIn(true)} className={buttonClass('secondary', 'sm')}>{t('auth.loginTitle')}</button>
           )}
         </div>
-        <h1 dir="auto" className="mt-6 text-2xl font-semibold tracking-tight break-words">{title}</h1>
+        <h1 className="mt-6 text-2xl font-semibold tracking-tight break-words"><bdi>{title}</bdi></h1>
         <p className="mt-1 flex flex-wrap gap-x-4 text-sm text-zinc-600">
           <span className="wrap-anywhere">{t('videos.sharedBy', { name: brandName })}</span>
           {drafts.length === 1 && <span>{t('videos.versionLabel', { number: drafts[0].versionNumber })}</span>}
