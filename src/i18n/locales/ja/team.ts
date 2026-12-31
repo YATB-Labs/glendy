@@ -6,7 +6,6 @@ export default {
   membersTab: 'メンバー',
   invitesTab: '招待',
   invitePeople: 'メンバーを招待',
-  sendInvite: '招待を送信',
   emails: 'メールアドレス',
   emailsHint: '複数のアドレスはカンマで区切ります',
   emailInvalid: 'このアドレスを確認してください：{email}',

@@ -35,7 +35,7 @@ export default {
   pageTutorialTitle: 'Video tutorial',
   pageTutorialVideo: `How to use ${siteConfig.name}`,
   pageTutorialSoon: 'Coming soon',
-  pageMonthlyPlan: 'Monthly plan',
+  pageUnlimitedPlan: 'Monthly plan · Unlimited MCP calls',
   pageUsage: '{used} / {limit} free MCP calls · Resets {date} UTC',
   pageAgentConnected: 'Connected {date}',
   pageAgentLastUsed: 'Last used {date}',

@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
+import { formatCalls, SEAT_PRICE } from '#/lib/billing'
 import { FEATURE_FLAGS } from '#/lib/feature-flags'
 import { siteConfig } from '#/lib/site'
 import type { Role } from '#/lib/team'
@@ -59,31 +59,6 @@ const unlinked = (value: string) => value.replace(/(:\/\/|[\p{L}\p{N}-]\.)(?=[\p
 
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
-export async function sendCallLimitEmail(to: string, input: { brandName: string; limit: number; billingUrl: string }) {
-  const { brandName, limit, billingUrl } = input
-  const safeName = escapeHtml(brandName)
-  const spent = `used all ${formatCalls(limit)} monthly MCP calls, so MCP calls are paused`
-  const options = `add a unit (+$${CALL_PLAN_UNIT_CENTS / 100}/mo per ${formatCalls(CALLS_PER_PLAN_UNIT)} calls)`
-  await env.EMAIL.send({
-    from: { email: env.EMAIL_FROM, name: siteConfig.name },
-    to,
-    subject: `${brandName} reached its monthly MCP call limit`,
-    text: `${brandName} ${spent}. To keep going, ${options}: ${billingUrl}`,
-    html: `<p>${safeName} ${spent}.</p><p>To keep going, ${options} on <a href="${billingUrl}">your billing page</a>.</p>`,
-  })
-}
-
-export async function sendPlanRenewedEmail(to: string, { brandName, limit, billingUrl }: { brandName: string; limit: number; billingUrl: string }) {
-  const refilled = `plan renewed, so all ${formatCalls(limit)} monthly MCP calls are available again`
-  await env.EMAIL.send({
-    from: { email: env.EMAIL_FROM, name: siteConfig.name },
-    to,
-    subject: `${brandName} has its full monthly MCP calls again`,
-    text: `${brandName}'s ${refilled}. See your usage: ${billingUrl}`,
-    html: `<p>${escapeHtml(brandName)}'s ${refilled}.</p><p>See your usage on <a href="${escapeHtml(billingUrl)}">your billing page</a>.</p>`,
-  })
-}
-
 export async function sendFreeWeeklyLimitEmail(
   to: string,
   input: { brandName: string; limit: number; resetsAt: string; canUpgrade: boolean; upgradeUrl: string; billingUrl: string },
@@ -98,21 +73,20 @@ export async function sendFreeWeeklyLimitEmail(
     day: 'numeric',
     timeZone: 'UTC',
   }).format(new Date(resetsAt))
-  const price = `$${CALL_PLAN_UNIT_CENTS / 100}/mo`
-  const unit = formatCalls(CALLS_PER_PLAN_UNIT)
+  const price = `${SEAT_PRICE}/month per person, unlimited MCP calls`
   const subject = 'You just hit your weekly limit on Glendy.'
   const used = `Your agent just used all ${formatCalls(limit)} free ${siteConfig.name} MCP calls for the week. Busy week!`
   const text = [
     used,
     '',
-    `Free calls reset ${resetDate} at 00:00 UTC. If you'd like to keep rolling right away, you can upgrade ${brandName} (${price} for ${unit} MCP calls/mo): ${upgradeUrl}`,
+    `Free calls reset ${resetDate} at 00:00 UTC. If you'd like to keep rolling right away, you can upgrade ${brandName} (${price}): ${upgradeUrl}`,
     '',
     `Or view your billing page anytime: ${billingUrl}`,
   ].join('\n')
-  const member = `Free calls reset ${resetDate} at 00:00 UTC. To keep going before then, ask an owner or admin of ${brandName} to upgrade it (${price} for ${unit} MCP calls/mo).`
+  const member = `Free calls reset ${resetDate} at 00:00 UTC. To keep going before then, ask an owner or admin of ${brandName} to upgrade it (${price}).`
   const html = [
     `<p>${used}</p>`,
-    `<p>Free calls reset ${resetDate} at 00:00 UTC. If you'd like to keep rolling right away, you can upgrade ${safeName} (${price} for ${unit} MCP calls/mo).</p>`,
+    `<p>Free calls reset ${resetDate} at 00:00 UTC. If you'd like to keep rolling right away, you can upgrade ${safeName} (${price}).</p>`,
     `<p><a href="${safeUpgrade}" style="display:inline-block;background:#3b74eb;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:9999px">Upgrade ${safeName}</a></p>`,
     `<p style="color:#71717a;font-size:13px">Or manage your plan anytime on <a href="${safeBilling}">your billing page</a>.</p>`,
   ].join('')

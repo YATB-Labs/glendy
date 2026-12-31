@@ -6,7 +6,6 @@ export default {
   membersTab: 'உறுப்பினர்கள்',
   invitesTab: 'அழைப்பிதழ்கள்',
   invitePeople: 'நபர்களை அழை',
-  sendInvite: 'அழைப்பிதழை அனுப்பு',
   emails: 'மின்னஞ்சல் முகவரிகள்',
   emailsHint: 'முகவரிகளைக் காற்புள்ளியால் பிரிக்கவும்',
   emailInvalid: 'இந்த முகவரியைச் சரிபார்க்கவும்: {email}',

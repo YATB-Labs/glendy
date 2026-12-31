@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: '影片教學',
   pageTutorialVideo: `如何使用 ${siteConfig.name}`,
   pageTutorialSoon: '即將推出',
-  pageMonthlyPlan: '月付方案',
   pageUsage: '{used} / {limit} 次免費 MCP 呼叫 · {date} UTC 重置',
   pageAgentConnected: '{date} 連結',
   pageAgentLastUsed: '上次使用：{date}',

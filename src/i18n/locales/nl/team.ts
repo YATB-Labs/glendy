@@ -6,7 +6,6 @@ export default {
   membersTab: 'Leden',
   invitesTab: 'Uitnodigingen',
   invitePeople: 'Mensen uitnodigen',
-  sendInvite: 'Uitnodiging versturen',
   emails: 'E-mailadressen',
   emailsHint: 'Scheid adressen met komma’s',
   emailInvalid: 'Controleer dit adres: {email}',

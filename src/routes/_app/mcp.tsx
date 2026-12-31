@@ -145,7 +145,7 @@ function UsagePill({ usage }: { usage: Usage }) {
         data-testid="mcp-usage-pill"
         className="rounded-full bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100"
       >
-        {t('mcp.pageMonthlyPlan')}
+        {t('mcp.pageUnlimitedPlan')}
       </Link>
     )
   }

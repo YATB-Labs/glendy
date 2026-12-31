@@ -6,7 +6,6 @@ export default {
   membersTab: 'الأعضاء',
   invitesTab: 'الدعوات',
   invitePeople: 'دعوة أشخاص',
-  sendInvite: 'إرسال الدعوة',
   emails: 'عناوين البريد الإلكتروني',
   emailsHint: 'افصل بين العناوين بفواصل',
   emailInvalid: 'تحقق من هذا العنوان: {email}',

@@ -6,7 +6,6 @@ export default {
   membersTab: 'Tagok',
   invitesTab: 'Meghívók',
   invitePeople: 'Emberek meghívása',
-  sendInvite: 'Meghívó küldése',
   emails: 'E-mail-címek',
   emailsHint: 'A címeket vesszővel válaszd el',
   emailInvalid: 'Ellenőrizd ezt a címet: {email}',

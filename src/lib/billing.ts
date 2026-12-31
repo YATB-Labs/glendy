@@ -11,15 +11,19 @@ export function mcpWeekWindow(now = new Date()): { startMs: number; resetsAt: st
   return { startMs, resetsAt: new Date(startMs + WEEK_MS).toISOString() }
 }
 
-export const CALL_PLAN_UNIT_CENTS = 2000
+/** Per person and month, with unlimited MCP calls. Everyone in a brand with the plan has a seat (src/server/billing/seats.ts). */
+export const SEAT_PRICE_CENTS = 2000
+export const SEAT_PRICE = `$${SEAT_PRICE_CENTS / 100}`
 export const AUTO_REPLY_ADDON_CENTS = 2000
 export const AUTO_REPLY_ADDON_PRICE = `$${AUTO_REPLY_ADDON_CENTS / 100}`
-export const CALLS_PER_PLAN_UNIT = 100_000
 export const MAX_SAFE_PLAN_QUANTITY = 1_000_000
-// Matches the maximum in the Stripe Customer Portal configuration.
-export const MAX_SELF_SERVE_UNITS = 1000
+
+/** What a brand's plan costs a month, before discounts. */
+export const planMonthlyCents = (seats: number, autoReplyAddon = false) => seats * SEAT_PRICE_CENTS + (autoReplyAddon ? AUTO_REPLY_ADDON_CENTS : 0)
 
 export const formatCalls = (calls: number) => calls.toLocaleString('en-US')
+/** For the messages we send ourselves, which are in English. */
+export const countSeats = (seats: number) => `${formatCalls(seats)} ${seats === 1 ? 'seat' : 'seats'}`
 
 // Stripe's subscription statuses.
 export const SUBSCRIPTION_STATUSES = [
@@ -34,6 +38,8 @@ export const SUBSCRIPTION_STATUSES = [
 ] as const
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number]
 export const ENTITLED_STATUSES = ['active', 'trialing'] as const satisfies readonly SubscriptionStatus[]
+/** A plan that Stripe charges for, or tries to. */
+export const LIVE_STATUSES = [...ENTITLED_STATUSES, 'past_due'] as const satisfies readonly SubscriptionStatus[]
 export const TERMINAL_STATUSES = ['canceled', 'incomplete_expired'] as const satisfies readonly SubscriptionStatus[]
 
 // The prepaid wallet that pays for generated images. Ledger amounts are microdollars: $1 = 1,000,000.

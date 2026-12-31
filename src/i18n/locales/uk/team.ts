@@ -6,7 +6,6 @@ export default {
   membersTab: 'Учасники',
   invitesTab: 'Запрошення',
   invitePeople: 'Запросити людей',
-  sendInvite: 'Надіслати запрошення',
   emails: 'Адреси електронної пошти',
   emailsHint: 'Розділяйте адреси комами',
   emailInvalid: 'Перевірте цю адресу: {email}',

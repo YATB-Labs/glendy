@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'Videoveiledning',
   pageTutorialVideo: `Slik bruker du ${siteConfig.name}`,
   pageTutorialSoon: 'Kommer snart',
-  pageMonthlyPlan: 'Månedsabonnement',
   pageUsage: '{used} / {limit} gratis MCP-kall · Nullstilles {date} UTC',
   pageAgentConnected: 'Koblet til {date}',
   pageAgentLastUsed: 'Sist brukt {date}',

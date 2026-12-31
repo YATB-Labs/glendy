@@ -1,8 +1,10 @@
 // Who is in a brand, which the app calls a team, and their roles. Everyone in it sees the list; owners and admins change it.
+import { waitUntil } from 'cloudflare:workers'
 import { and, asc, eq, exists } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { mayManage, ROLES, type Role } from '#/lib/team'
+import { syncSeats } from '#/server/billing/seats'
 import { ownedBrand, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brandMember, profile, user } from '#/server/db/schema'
@@ -108,7 +110,7 @@ export async function transferBrand(
 export const removeMemberInput = teamInput.extend({ userId: z.string().min(1) })
 
 /**
- * Takes someone out of the brand. Everyone may remove themselves. What they made stays, and access ends with their next request.
+ * Takes someone out of the brand, and off its paid plan. Everyone may remove themselves. What they made stays, and access ends with their next request.
  * shortcut: a board they have open keeps hearing that it changed, never what changed. Close its sockets here if they ever carry content.
  */
 export async function removeMember(
@@ -125,5 +127,7 @@ export async function removeMember(
       .where(and(eq(brandMember.brandId, found.team.id), eq(brandMember.userId, userId), eq(brandMember.role, found.role), stillHas(found.team.id, actor.userId, found.team.role)))
       .returning({ userId: brandMember.userId }),
   )
-  return saved.ok ? { ok: true, userId } : saved
+  if (!saved.ok) return saved
+  waitUntil(syncSeats(found.team.id))
+  return { ok: true, userId }
 }

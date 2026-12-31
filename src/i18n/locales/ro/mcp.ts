@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'Tutorial video',
   pageTutorialVideo: `Cum folosești ${siteConfig.name}`,
   pageTutorialSoon: 'În curând',
-  pageMonthlyPlan: 'Abonament lunar',
   pageUsage: '{used} / {limit} de apeluri MCP gratuite · Se resetează pe {date} UTC',
   pageAgentConnected: 'Conectat pe {date}',
   pageAgentLastUsed: 'Folosit ultima dată pe {date}',

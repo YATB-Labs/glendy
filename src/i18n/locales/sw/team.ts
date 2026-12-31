@@ -6,7 +6,6 @@ export default {
   membersTab: 'Wanachama',
   invitesTab: 'Mialiko',
   invitePeople: 'Alika watu',
-  sendInvite: 'Tuma mwaliko',
   emails: 'Anwani za barua pepe',
   emailsHint: 'Tenganisha anwani kwa koma',
   emailInvalid: 'Kagua anwani hii: {email}',

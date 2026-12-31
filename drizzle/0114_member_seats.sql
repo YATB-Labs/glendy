@@ -1,0 +1,1 @@
+ALTER TABLE `agent_call_subscription` ADD `billed_per_member` integer DEFAULT false NOT NULL;

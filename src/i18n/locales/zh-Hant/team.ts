@@ -6,7 +6,6 @@ export default {
   membersTab: '成員',
   invitesTab: '邀請',
   invitePeople: '邀請成員',
-  sendInvite: '傳送邀請',
   emails: '電子郵件地址',
   emailsHint: '多個地址請用逗號分隔',
   emailInvalid: '請檢查這個地址：{email}',

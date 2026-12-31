@@ -6,7 +6,6 @@ export default {
   membersTab: 'Ahli',
   invitesTab: 'Jemputan',
   invitePeople: 'Jemput orang',
-  sendInvite: 'Hantar jemputan',
   emails: 'Alamat e-mel',
   emailsHint: 'Asingkan alamat dengan koma',
   emailInvalid: 'Semak alamat ini: {email}',

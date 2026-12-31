@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:workers'
 import { z } from 'zod'
 import { Aspect, ASPECT_HINT } from '#/lib/carousel-doc'
-import { AUTO_REPLY_ADDON_PRICE, CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT, formatCalls } from '#/lib/billing'
+import { AUTO_REPLY_ADDON_PRICE, formatCalls, SEAT_PRICE } from '#/lib/billing'
 import { WATERMARK_HOST } from '#/lib/replies'
 import { siteConfig } from '#/lib/site'
 import { isWaiting } from '#/lib/slide-comments'
@@ -845,18 +845,12 @@ export async function executeMcpTool(actor: McpActor, name: string, rawArgs: unk
           const { brandId } = resolved
           const canUpgrade = (await requireManager(actor.userId, brandId)).ok
           const billingUrl = absoluteUrl(`/billing?brand=${encodeURIComponent(brandId)}`)
-          const price = `$${CALL_PLAN_UNIT_CENTS / 100}/mo`
-          const unit = formatCalls(CALLS_PER_PLAN_UNIT)
-          if (admission.error === 'monthly_limit_reached') {
-            const used = `This brand used all ${formatCalls(admission.limit)} monthly MCP calls (${formatCalls(admission.used)} / ${formatCalls(admission.limit)}).`
-            const message = canUpgrade ? `${used} Add a unit (+${price} per ${unit} calls) at ${billingUrl}.` : `${used} Ask an owner or admin of the brand (list_members) to add a unit (+${price} per ${unit} calls).`
-            return { kind: 'result', isError: true, result: { ...admission, brandId, remaining: 0, ...(canUpgrade && { billingUrl }), message } }
-          }
+          const price = `${SEAT_PRICE}/month per person, unlimited MCP calls`
           const upgradeUrl = absoluteUrl(`/billing/upgrade?brand=${encodeURIComponent(brandId)}`)
           const used = `You've used all ${formatCalls(admission.used)} / ${formatCalls(admission.limit)} free ${siteConfig.name} MCP calls this week. Free calls reset Monday 00:00 UTC (${admission.resetsAt}).`
           const message = canUpgrade
-            ? `${used} Want to keep rolling? Upgrade this brand right away at ${upgradeUrl} (${price} for ${unit} MCP calls/mo).`
-            : `${used} To keep going before then, ask an owner or admin of the brand (list_members) to upgrade it (${price} for ${unit} MCP calls/mo).`
+            ? `${used} Want to keep rolling? Upgrade this brand right away at ${upgradeUrl} (${price}).`
+            : `${used} To keep going before then, ask an owner or admin of the brand (list_members) to upgrade it (${price}).`
           return { kind: 'result', isError: true, result: { ...admission, brandId, remaining: 0, ...(canUpgrade && { upgradeUrl, billingUrl }), message } }
         }
         admitted = admission.call

@@ -17,12 +17,14 @@ const jobs = vi.hoisted(() => ({
   pruneYoutubeData: vi.fn(async () => {}),
   reportUnconnected: vi.fn(async () => {}),
   reportFreeCallsReset: vi.fn(async () => {}),
+  syncDriftedSeats: vi.fn(async () => {}),
 }))
 vi.mock('#/server/publish/schedule', () => ({ dispatchDuePosts: jobs.dispatchDuePosts }))
 vi.mock('#/server/replies/recover', () => ({ recoverReplies: jobs.recoverReplies }))
 vi.mock('#/server/library/generate-image', () => ({ refundAbandonedImages: jobs.refundAbandonedImages }))
 vi.mock('#/server/mcp/oauth', () => ({ pruneExpiredOAuthRows: jobs.pruneExpiredOAuthRows }))
 vi.mock('#/server/billing/agent-calls', () => ({ pruneOldFreeCallUsage: jobs.pruneOldFreeCallUsage, reportFreeCallsReset: jobs.reportFreeCallsReset }))
+vi.mock('#/server/billing/seats', () => ({ syncDriftedSeats: jobs.syncDriftedSeats }))
 vi.mock('#/server/library/media-upload', () => ({ pruneMediaUploads: jobs.pruneMediaUploads }))
 vi.mock('#/server/publish/agent-upload', () => ({ pruneVideoUploads: jobs.pruneVideoUploads }))
 vi.mock('#/server/videos/files', () => ({ pruneVideoFiles: jobs.pruneVideoFiles }))
@@ -43,7 +45,7 @@ beforeEach(() => vi.clearAllMocks())
 describe('runScheduled', () => {
   it('runs the sweep every five minutes and does not sync accounts', async () => {
     await runScheduled('*/5 * * * *')
-    for (const name of ['dispatchDuePosts', 'recoverReplies', 'refundAbandonedImages', 'pruneExpiredOAuthRows', 'pruneOldFreeCallUsage', 'pruneMediaUploads', 'pruneVideoUploads', 'pruneVideoFiles', 'emailReplies', 'sendNotifications'] as const) {
+    for (const name of ['dispatchDuePosts', 'recoverReplies', 'refundAbandonedImages', 'pruneExpiredOAuthRows', 'pruneOldFreeCallUsage', 'pruneMediaUploads', 'pruneVideoUploads', 'pruneVideoFiles', 'emailReplies', 'sendNotifications', 'syncDriftedSeats'] as const) {
       expect(jobs[name], name).toHaveBeenCalledTimes(1)
     }
     expect(jobs.syncConnectedAccounts).not.toHaveBeenCalled()

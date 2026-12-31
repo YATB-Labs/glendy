@@ -6,7 +6,6 @@ export default {
   membersTab: 'मेंबर',
   invitesTab: 'इनवाइट',
   invitePeople: 'लोगों को इनवाइट करें',
-  sendInvite: 'इनवाइट भेजें',
   emails: 'ईमेल पते',
   emailsHint: 'पतों को कॉमा से अलग करें',
   emailInvalid: 'यह पता जाँचें: {email}',

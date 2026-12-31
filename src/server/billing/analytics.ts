@@ -1,7 +1,7 @@
 // The billing funnel in PostHog (docs/billing-funnel.md), through the Worker's existing client. Strictly fail-open: every
 // send runs in waitUntil and swallows its errors, and nothing runs while PostHog is not configured.
 import { waitUntil } from 'cloudflare:workers'
-import { CALL_PLAN_UNIT_CENTS } from '#/lib/billing'
+import { planMonthlyCents } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { billingAnalyticsEvent } from '#/server/db/schema'
 import { getServerPostHog } from '#/server/posthog'
@@ -19,14 +19,14 @@ type BillingEvent =
   | { event: 'auto_reply_addon_added' | 'auto_reply_addon_removed'; properties: Plan }
   | { event: 'subscription_ended'; properties: Plan & { reason: string | null } }
   | { event: 'subscription_payment_failed'; properties: Plan & { attempt: number | null } }
-  | { event: 'billing_portal_opened'; properties: { brand_id: string; flow: 'update' | 'home' } }
+  | { event: 'billing_portal_opened'; properties: { brand_id: string } }
   | { event: 'free_weekly_limit_reached'; properties: { brand_id: string; limit: number } }
 
 export const planProperties = (brandId: string, quantity: number): Plan => ({
   brand_id: brandId,
   plan: 'agent_call_plan',
   quantity,
-  list_price_cents: quantity * CALL_PLAN_UNIT_CENTS,
+  list_price_cents: planMonthlyCents(quantity),
 })
 
 /** Sends `event` for the user after the response, at most once per `onceKey`. Never fails or slows the caller. */

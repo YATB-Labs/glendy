@@ -6,7 +6,6 @@ export default {
   membersTab: 'สมาชิก',
   invitesTab: 'คำเชิญ',
   invitePeople: 'เชิญคนเข้าทีม',
-  sendInvite: 'ส่งคำเชิญ',
   emails: 'ที่อยู่อีเมล',
   emailsHint: 'คั่นแต่ละอีเมลด้วยเครื่องหมายจุลภาค (,)',
   emailInvalid: 'ตรวจสอบอีเมลนี้: {email}',

@@ -6,7 +6,6 @@ export default {
   membersTab: 'Anggota',
   invitesTab: 'Undangan',
   invitePeople: 'Undang orang',
-  sendInvite: 'Kirim undangan',
   emails: 'Alamat email',
   emailsHint: 'Pisahkan alamat dengan koma',
   emailInvalid: 'Periksa alamat ini: {email}',

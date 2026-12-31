@@ -6,7 +6,6 @@ export default {
   membersTab: 'Чланови',
   invitesTab: 'Позивнице',
   invitePeople: 'Позови људе',
-  sendInvite: 'Пошаљи позивницу',
   emails: 'Имејл адресе',
   emailsHint: 'Раздвојте адресе зарезима',
   emailInvalid: 'Проверите ову адресу: {email}',

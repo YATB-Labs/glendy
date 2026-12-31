@@ -6,7 +6,6 @@ export default {
   membersTab: 'Membri',
   invitesTab: 'Invitații',
   invitePeople: 'Invită persoane',
-  sendInvite: 'Trimite invitația',
   emails: 'Adrese de e-mail',
   emailsHint: 'Separă adresele prin virgulă',
   emailInvalid: 'Verifică această adresă: {email}',

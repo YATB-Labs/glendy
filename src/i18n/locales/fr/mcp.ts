@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'Tutoriel vidéo',
   pageTutorialVideo: `Comment utiliser ${siteConfig.name}`,
   pageTutorialSoon: 'Bientôt disponible',
-  pageMonthlyPlan: 'Abonnement mensuel',
   pageUsage: '{used} / {limit} appels MCP gratuits · Réinitialisation le {date} UTC',
   pageAgentConnected: 'Connecté le {date}',
   pageAgentLastUsed: 'Dernière utilisation le {date}',

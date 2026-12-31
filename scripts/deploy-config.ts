@@ -2,7 +2,8 @@
 // configurations. wrangler.jsonc holds none of them. They come from the environment (Workers Builds variables, or
 // .env.production.local, see .env.example), and vite.config.ts lays them over wrangler.jsonc in the config that `vite build` emits
 // and `wrangler deploy` reads, dist/server/wrangler.json.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { loadEnv } from 'vite'
@@ -38,6 +39,16 @@ export function deployEnv(cwd = process.cwd()): Env {
     throw new Error('CLOUDFLARE_ACCOUNT_ID in your shell differs from the one in .env.production.local. Unset it, or correct the file.')
   }
   return env
+}
+
+/** What `wrangler d1 execute DB` needs to reach the deployed database, which wrangler.jsonc doesn't name. The caller deletes `dir`. */
+export function remoteD1Config(): { dir: string; args: string[] } {
+  const { CLOUDFLARE_ACCOUNT_ID: account_id, D1_DATABASE_ID: database_id } = deployEnv()
+  if (!account_id || !database_id) throw new Error('Set CLOUDFLARE_ACCOUNT_ID and D1_DATABASE_ID in .env.production.local. See .env.example.')
+  const dir = mkdtempSync(join(tmpdir(), 'glendy-d1-'))
+  const config = join(dir, 'wrangler.json')
+  writeFileSync(config, JSON.stringify({ name: 'glendy', account_id, d1_databases: [{ binding: 'DB', database_name: 'glendy-db', database_id }] }))
+  return { dir, args: ['--remote', '--config', config] }
 }
 
 export interface WorkerConfig {
