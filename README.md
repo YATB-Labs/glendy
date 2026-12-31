@@ -289,6 +289,8 @@ The migrations command needs `--config`: `wrangler.jsonc` alone has no database 
 
 **Never rebuild a referenced table.** To change a CHECK or a column type, drizzle-kit rebuilds the table (copy, `DROP TABLE`, rename). On D1 the drop cascade-deletes every row that references it, and the migration still reports success. `npm run check:migrations` (part of `npm run check`) fails on any such migration. Add a column and backfill it instead. Enumerations use lookup tables rather than CHECKs for the same reason: adding a value is an `INSERT`.
 
+**Never add a column with a computed default**, such as `DEFAULT (unixepoch() * 1000)`. SQLite refuses it once the table has rows, so it passes on an empty local database and stops the production deploy. Add the column without a default and backfill it with an `UPDATE`. `npm run check:migrations` fails on this too.
+
 **Secrets.** Deploys never delete secrets, so each one reuses those already on the Worker. A new name in `secrets.required` must be on the Worker before the code that requires it is merged, or the deploy fails. A team on Infisical changes values there and runs `npm run env:push:prod` ([docs/dev-setup.md](docs/dev-setup.md)).
 
 ## How routing works
