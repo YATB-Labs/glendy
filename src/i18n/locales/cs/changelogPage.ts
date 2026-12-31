@@ -11,6 +11,7 @@ export default {
   subscribe: 'Odebírat',
   filter: 'Filtrovat podle kategorie',
   empty: 'Zatím žádné novinky.',
+  draft: 'Koncept',
   categories: 'Kategorie',
   shippedIn: 'Vydáno v {prs}',
   videoFormat: 'Formát videa',

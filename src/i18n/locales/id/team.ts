@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Undangan itu sudah dijawab atau dicabut. Muat ulang halaman.',
   errorRateLimited: 'Terlalu banyak undangan. Tunggu sebentar, lalu coba lagi.',
   errorSend: 'Email ke {email} gagal terkirim. Kirim lagi.',
+
+  rename: 'Ganti nama tim',
+  name: 'Nama tim',
+  save: 'Simpan',
+  errorNameTaken: 'Nama {name} sudah dipakai. Pilih nama lain.',
+
   switch: 'Tim: {team}. Ganti tim',
   switchWithInvites: 'Tim: {team}. Ganti tim atau jawab undangan',
   waiting: 'Undangan untuk Anda',

@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Velkommen',
-  skip: 'Spring over',
   screenOf: 'Skærm {screen} af {total}',
   getStarted: 'Kom i gang',
   toolsHeadline: 'Giv dine AI-agenter værktøjerne til at lave flotte karruseller',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Eller start en karrusel fra bunden',
   scratchShows: `På siden Karruseller åbner Start fra bunden en dialog. En stil vælges, et emne skrives, og ${siteConfig.name} laver udkastet til karrusellen, slide for slide.`,
   lookHeadline: 'Gem dit udtryk én gang, og brug det overalt',
+  lookStyleShows: 'Et slide ændrer sig, når en karruselstil bliver valgt. I Uploads ligger fotos og videoer, der kan genbruges.',
   calendarHeadline: 'Slå op nu, eller planlæg det til senere',
   calendarShows: 'En karrusel planlægges til tre konti torsdag kl. 9.00 og dukker op i indholdskalenderen.',
   setupHeadline: 'Fire hurtige trin, så er du klar',

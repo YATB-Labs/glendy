@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Cambia accesso',
   sheetChooseAccess: 'Ricollega: scegli l’accesso',
   sheetConfirm: `Vuoi scollegare {account}? ${siteConfig.name} smetterà di sincronizzarlo e i suoi post spariranno dalla pagina Post. Restano da parte, nel caso lo ricollegassi.`,
-  sheetConfirmYoutube: `Vuoi scollegare {account}? ${siteConfig.name} smetterà di sincronizzarlo ed eliminerà i video e le statistiche che ha importato.`,
+  sheetConfirmForget: `Vuoi scollegare {account}? ${siteConfig.name} smetterà di sincronizzarlo, annullerà i suoi post programmati ed eliminerà da qui i post, i video importati e le statistiche. I video su YouTube restano.`,
   sheetKeep: 'Mantieni',
   disconnect: 'Scollega',
   disconnecting: 'Scollegamento…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Il tuo profilo, i post e le statistiche.',
   featurePublish: 'Pubblicazione dei post',
   featurePublishDetail: 'Pubblica i video e le foto che carichi qui.',
+  featurePublishShortsDetail: 'Pubblica gli Shorts che carichi qui.',
   featureReplies: 'Gestione dei commenti',
   featureRepliesDetail: 'Risponde in automatico ai commenti con una risposta e un messaggio privato.',
   pickerTitle: `Cosa può fare ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `La pubblicazione è disattivata: TikTok non l’ha consentita. Ricollega l’account e lasciala attiva per pubblicare da ${siteConfig.name}.`,
   postingOffInstagram: `La pubblicazione è disattivata: Instagram non l’ha consentita. Ricollega l’account e consentila per pubblicare da ${siteConfig.name}.`,
   postingOffFacebook: `La pubblicazione è disattivata: Facebook non l’ha consentita. Ricollega l’account e consentila per pubblicare da ${siteConfig.name}.`,
+  postingOffYoutube: `La pubblicazione è disattivata: YouTube non l’ha consentita. Ricollega l’account e consentila per pubblicare da ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Tukar akses',
   sheetChooseAccess: 'Sambung semula: pilih akses',
   sheetConfirm: `Putuskan sambungan {account}? ${siteConfig.name} akan berhenti menyegerakkannya dan siarannya tidak lagi dipaparkan di halaman Siaran anda. Semuanya masih disimpan sekiranya anda menyambung semula.`,
-  sheetConfirmYoutube: `Putuskan sambungan {account}? ${siteConfig.name} akan berhenti menyegerakkannya dan memadam video serta analitis yang telah diimport.`,
+  sheetConfirmForget: `Putuskan sambungan {account}? ${siteConfig.name} akan berhenti menyegerakkannya, membatalkan siarannya yang dijadualkan, serta memadam siaran, video yang diimport dan analitisnya di sini. Video di YouTube kekal.`,
   sheetKeep: 'Kekalkan',
   disconnect: 'Putuskan sambungan',
   disconnecting: 'Memutuskan…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Profil, siaran dan analitis anda.',
   featurePublish: 'Terbitkan siaran',
   featurePublishDetail: 'Siarkan video dan foto yang anda muat naik di sini.',
+  featurePublishShortsDetail: 'Siarkan Shorts yang anda muat naik di sini.',
   featureReplies: 'Urus komen',
   featureRepliesDetail: 'Balas komen secara automatik dengan balasan dan mesej peribadi.',
   pickerTitle: `Apakah yang boleh ${siteConfig.name} lakukan?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Akses menyiarkan dimatikan: TikTok tidak membenarkannya. Sambung semula dan biarkan akses menyiarkan dihidupkan untuk menerbitkan siaran dari ${siteConfig.name}.`,
   postingOffInstagram: `Akses menyiarkan dimatikan: Instagram tidak membenarkannya. Sambung semula dan benarkan penerbitan untuk menyiarkan dari ${siteConfig.name}.`,
   postingOffFacebook: `Akses menyiarkan dimatikan: Facebook tidak membenarkannya. Sambung semula dan benarkan penerbitan untuk menyiarkan dari ${siteConfig.name}.`,
+  postingOffYoutube: `Akses menyiarkan dimatikan: YouTube tidak membenarkannya. Sambung semula dan benarkan akses ini untuk menyiarkan dari ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

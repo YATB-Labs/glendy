@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Erişimi değiştir',
   sheetChooseAccess: 'Yeniden bağla: erişimi seç',
   sheetConfirm: `{account} hesabının bağlantısı kesilsin mi? ${siteConfig.name} bu hesabı eşitlemeyi bırakır ve gönderileri Gönderiler sayfandan kalkar. Hesabı bir gün yeniden bağlarsan diye saklanırlar.`,
-  sheetConfirmYoutube: `{account} hesabının bağlantısı kesilsin mi? ${siteConfig.name} bu hesabı eşitlemeyi bırakır, içe aktardığı videoları ve istatistikleri siler.`,
+  sheetConfirmForget: `{account} hesabının bağlantısı kesilsin mi? ${siteConfig.name} bu hesabı eşitlemeyi bırakır, planlanan gönderilerini iptal eder ve buradaki gönderilerini, içe aktarılan videolarını ve istatistiklerini siler. YouTube’daki videolar kalır.`,
   sheetKeep: 'Vazgeç',
   disconnect: 'Bağlantıyı kes',
   disconnecting: 'Bağlantı kesiliyor…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Profilin, gönderilerin ve istatistiklerin.',
   featurePublish: 'Gönderi yayınlama',
   featurePublishDetail: 'Buraya yüklediğin videoları ve fotoğrafları yayınlar.',
+  featurePublishShortsDetail: 'Buraya yüklediğin Shorts videolarını yayınlar.',
   featureReplies: 'Yorumları yönetme',
   featureRepliesDetail: 'Yorumlara otomatik olarak yanıt ve özel mesaj gönderir.',
   pickerTitle: `${siteConfig.name} neler yapabilsin?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Gönderi yayınlama kapalı: TikTok izin vermedi. ${siteConfig.name}’den yayınlamak için yeniden bağla ve yayınlama iznini açık bırak.`,
   postingOffInstagram: `Gönderi yayınlama kapalı: Instagram izin vermedi. ${siteConfig.name}’den yayınlamak için yeniden bağla ve yayınlamaya izin ver.`,
   postingOffFacebook: `Gönderi yayınlama kapalı: Facebook izin vermedi. ${siteConfig.name}’den yayınlamak için yeniden bağla ve yayınlamaya izin ver.`,
+  postingOffYoutube: `Gönderi yayınlama kapalı: YouTube izin vermedi. ${siteConfig.name}’den yayınlamak için yeniden bağla ve yayınlamaya izin ver.`,
 } as const satisfies Translation<typeof en>

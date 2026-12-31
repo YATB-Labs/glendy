@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Baguhin ang access',
   sheetChooseAccess: 'Ikonekta ulit: pumili ng access',
   sheetConfirm: `Idiskonekta ang {account}? Hihinto ang ${siteConfig.name} sa pag-sync nito at mawawala ang mga post nito sa page na Mga post. Nakatabi ang mga iyon sakaling ikonekta mo ito ulit.`,
-  sheetConfirmYoutube: `Idiskonekta ang {account}? Hihinto ang ${siteConfig.name} sa pag-sync nito at ide-delete ang mga video at analytics na na-import nito.`,
+  sheetConfirmForget: `Idiskonekta ang {account}? Hihinto ang ${siteConfig.name} sa pag-sync nito, kakanselahin ang mga naka-schedule na post nito, at ide-delete dito ang mga post, na-import na video at analytics nito. Mananatili ang mga video sa YouTube.`,
   sheetKeep: 'Panatilihin',
   disconnect: 'Idiskonekta',
   disconnecting: 'Dinidiskonekta…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Ang profile, mga post at analytics mo.',
   featurePublish: 'Pag-publish ng mga post',
   featurePublishDetail: 'I-post ang mga video at larawang ina-upload mo rito.',
+  featurePublishShortsDetail: 'I-post ang Shorts na ina-upload mo rito.',
   featureReplies: 'Pamamahala ng mga komento',
   featureRepliesDetail: 'Awtomatikong sagutin ang mga komento gamit ang reply at pribadong mensahe.',
   pickerTitle: `Ano ang puwedeng gawin ng ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Naka-off ang pagpo-post: hindi ito pinayagan ng TikTok. Kumonekta ulit at iwang naka-on ang pagpo-post para makapag-publish mula sa ${siteConfig.name}.`,
   postingOffInstagram: `Naka-off ang pagpo-post: hindi ito pinayagan ng Instagram. Kumonekta ulit at payagan ang pag-publish para makapag-post mula sa ${siteConfig.name}.`,
   postingOffFacebook: `Naka-off ang pagpo-post: hindi ito pinayagan ng Facebook. Kumonekta ulit at payagan ang pag-publish para makapag-post mula sa ${siteConfig.name}.`,
+  postingOffYoutube: `Naka-off ang pagpo-post: hindi ito pinayagan ng YouTube. Kumonekta ulit at payagan ito para makapag-post mula sa ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

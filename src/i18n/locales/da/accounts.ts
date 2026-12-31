@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Skift adgang',
   sheetChooseAccess: 'Forbind igen: vælg adgang',
   sheetConfirm: `Vil du afbryde {account}? ${siteConfig.name} holder op med at synkronisere kontoen, og dens opslag forsvinder fra siden Opslag. De er gemt væk, hvis du en dag forbinder den igen.`,
-  sheetConfirmYoutube: `Vil du afbryde {account}? ${siteConfig.name} holder op med at synkronisere kontoen og sletter de importerede videoer og statistikker.`,
+  sheetConfirmForget: `Vil du afbryde {account}? ${siteConfig.name} holder op med at synkronisere kontoen, annullerer dens planlagte opslag og sletter dens opslag, importerede videoer og statistikker her. Videoer på YouTube bliver liggende.`,
   sheetKeep: 'Behold den',
   disconnect: 'Afbryd',
   disconnecting: 'Afbryder…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Din profil, dine opslag og dine statistikker.',
   featurePublish: 'Udgiv opslag',
   featurePublishDetail: 'Slå de videoer og fotos op, du uploader her.',
+  featurePublishShortsDetail: 'Slå de Shorts op, du uploader her.',
   featureReplies: 'Administrer kommentarer',
   featureRepliesDetail: 'Besvar kommentarer automatisk med et svar og en privat besked.',
   pickerTitle: `Hvad må ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Udgivelse er slået fra: TikTok tillod det ikke. Forbind igen, og lad udgivelse være slået til for at slå op fra ${siteConfig.name}.`,
   postingOffInstagram: `Udgivelse er slået fra: Instagram tillod det ikke. Forbind igen, og tillad udgivelse for at slå op fra ${siteConfig.name}.`,
   postingOffFacebook: `Udgivelse er slået fra: Facebook tillod det ikke. Forbind igen, og tillad udgivelse for at slå op fra ${siteConfig.name}.`,
+  postingOffYoutube: `Udgivelse er slået fra: YouTube tillod det ikke. Forbind igen, og tillad udgivelse for at slå op fra ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

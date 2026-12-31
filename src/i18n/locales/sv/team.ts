@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Inbjudan har redan besvarats eller återkallats. Ladda om sidan.',
   errorRateLimited: 'För många inbjudningar. Vänta en minut och försök igen.',
   errorSend: 'Mejlet till {email} skickades inte. Skicka det igen.',
+
+  rename: 'Byt namn på teamet',
+  name: 'Teamets namn',
+  save: 'Spara',
+  errorNameTaken: 'Namnet {name} används redan. Välj ett annat.',
+
   switch: 'Team: {team}. Byt team',
   switchWithInvites: 'Team: {team}. Byt team eller svara på en inbjudan',
   waiting: 'Inbjudningar till dig',

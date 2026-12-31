@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Tervetuloa',
-  skip: 'Ohita',
   screenOf: 'Näyttö {screen} / {total}',
   getStarted: 'Aloita',
   toolsHeadline: 'Anna tekoälyagenteillesi työkalut kauniiden karusellien tekemiseen',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Tai aloita karuselli alusta',
   scratchShows: `Karusellit-sivulla Luo alusta avaa valintaikkunan. Tyyli valitaan, aihe kirjoitetaan ja ${siteConfig.name} luonnostelee karusellin dia kerrallaan.`,
   lookHeadline: 'Tallenna ilmeesi kerran, käytä sitä kaikkialla',
+  lookStyleShows: 'Dia muuttuu, kun karusellityyli valitaan. Mediakirjastossa on kuvia ja videoita uudelleen käytettäväksi.',
   calendarHeadline: 'Julkaise nyt tai ajasta myöhemmäksi',
   calendarShows: 'Karuselli ajastetaan kolmelle tilille torstaiksi klo 9.00, ja se ilmestyy sisältökalenteriin.',
   setupHeadline: 'Neljä nopeaa vaihetta käyttöönottoon',

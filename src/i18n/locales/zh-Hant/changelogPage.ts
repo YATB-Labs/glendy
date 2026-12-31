@@ -11,6 +11,7 @@ export default {
   subscribe: '訂閱',
   filter: '依分類篩選',
   empty: '目前還沒有更新。',
+  draft: '草稿',
   categories: '分類',
   shippedIn: '隨 {prs} 推出',
   videoFormat: '影片格式',

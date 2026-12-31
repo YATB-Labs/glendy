@@ -11,6 +11,7 @@ export default {
   subscribe: 'הרשמה לעדכונים',
   filter: 'סינון לפי קטגוריה',
   empty: 'אין עדיין גרסאות.',
+  draft: 'טיוטה',
   categories: 'קטגוריות',
   shippedIn: 'יצא ב-{prs}',
   videoFormat: 'פורמט הסרטון',

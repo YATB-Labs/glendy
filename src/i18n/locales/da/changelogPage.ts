@@ -11,6 +11,7 @@ export default {
   subscribe: 'Abonner',
   filter: 'Filtrer efter kategori',
   empty: 'Ingen opdateringer endnu.',
+  draft: 'Udkast',
   categories: 'Kategorier',
   shippedIn: 'Udgivet i {prs}',
   videoFormat: 'Videoformat',

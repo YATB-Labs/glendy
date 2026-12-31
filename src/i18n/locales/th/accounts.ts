@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'เปลี่ยนสิทธิ์เข้าถึง',
   sheetChooseAccess: 'เชื่อมต่อใหม่: เลือกสิทธิ์เข้าถึง',
   sheetConfirm: `ยกเลิกการเชื่อมต่อ {account} ไหม ${siteConfig.name} จะหยุดซิงค์บัญชีนี้ และโพสต์ของบัญชีจะหายไปจากหน้าโพสต์ของคุณ เราจะเก็บโพสต์ไว้ให้เผื่อคุณเชื่อมต่อใหม่`,
-  sheetConfirmYoutube: `ยกเลิกการเชื่อมต่อ {account} ไหม ${siteConfig.name} จะหยุดซิงค์บัญชีนี้ และลบวิดีโอกับข้อมูลวิเคราะห์ที่นำเข้ามา`,
+  sheetConfirmForget: `ยกเลิกการเชื่อมต่อ {account} ไหม ${siteConfig.name} จะหยุดซิงค์บัญชีนี้ ยกเลิกโพสต์ที่ตั้งเวลาไว้ และลบโพสต์ วิดีโอที่นำเข้า กับข้อมูลวิเคราะห์ของบัญชีออกจากที่นี่ ส่วนวิดีโอบน YouTube จะยังอยู่`,
   sheetKeep: 'เก็บไว้',
   disconnect: 'ยกเลิกการเชื่อมต่อ',
   disconnecting: 'กำลังยกเลิกการเชื่อมต่อ…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'โปรไฟล์ โพสต์ และข้อมูลวิเคราะห์ของคุณ',
   featurePublish: 'เผยแพร่โพสต์',
   featurePublishDetail: 'โพสต์วิดีโอและรูปภาพที่คุณอัปโหลดที่นี่',
+  featurePublishShortsDetail: 'โพสต์ Shorts ที่คุณอัปโหลดที่นี่',
   featureReplies: 'จัดการความคิดเห็น',
   featureRepliesDetail: 'ตอบกลับความคิดเห็นอัตโนมัติด้วยคำตอบและข้อความส่วนตัว',
   pickerTitle: `ให้ ${siteConfig.name} ทำอะไรได้บ้าง`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `การโพสต์ปิดอยู่ เพราะ TikTok ไม่ได้อนุญาต เชื่อมต่อใหม่และเปิดสิทธิ์โพสต์ไว้เพื่อเผยแพร่จาก ${siteConfig.name}`,
   postingOffInstagram: `การโพสต์ปิดอยู่ เพราะ Instagram ไม่ได้อนุญาต เชื่อมต่อใหม่และอนุญาตให้เผยแพร่เพื่อโพสต์จาก ${siteConfig.name}`,
   postingOffFacebook: `การโพสต์ปิดอยู่ เพราะ Facebook ไม่ได้อนุญาต เชื่อมต่อใหม่และอนุญาตให้เผยแพร่เพื่อโพสต์จาก ${siteConfig.name}`,
+  postingOffYoutube: `การโพสต์ปิดอยู่ เพราะ YouTube ไม่ได้อนุญาต เชื่อมต่อใหม่และอนุญาตให้โพสต์จาก ${siteConfig.name}`,
 } as const satisfies Translation<typeof en>

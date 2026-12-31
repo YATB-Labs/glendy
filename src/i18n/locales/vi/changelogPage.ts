@@ -11,6 +11,7 @@ export default {
   subscribe: 'Theo dõi',
   filter: 'Lọc theo danh mục',
   empty: 'Chưa có bản phát hành nào.',
+  draft: 'Bản nháp',
   categories: 'Danh mục',
   shippedIn: 'Phát hành trong {prs}',
   videoFormat: 'Định dạng video',

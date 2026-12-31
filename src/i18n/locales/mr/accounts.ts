@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'ॲक्सेस बदला',
   sheetChooseAccess: 'पुन्हा कनेक्ट करा: ॲक्सेस निवडा',
   sheetConfirm: `{account} डिस्कनेक्ट करायचे? ${siteConfig.name} ते सिंक करणे थांबवेल आणि त्याच्या पोस्ट तुमच्या पोस्ट पेजवरून निघून जातील. तुम्ही कधी पुन्हा कनेक्ट केल्यास त्या जपून ठेवलेल्या असतील.`,
-  sheetConfirmYoutube: `{account} डिस्कनेक्ट करायचे? ${siteConfig.name} ते सिंक करणे थांबवेल आणि त्यातून इंपोर्ट केलेले व्हिडिओ आणि ॲनालिटिक्स हटवेल.`,
+  sheetConfirmForget: `{account} डिस्कनेक्ट करायचे? ${siteConfig.name} ते सिंक करणे थांबवेल, त्याच्या शेड्युल केलेल्या पोस्ट रद्द करेल आणि इथल्या त्याच्या पोस्ट, इंपोर्ट केलेले व्हिडिओ आणि ॲनालिटिक्स हटवेल. YouTube वरील व्हिडिओ तसेच राहतील.`,
   sheetKeep: 'राहू द्या',
   disconnect: 'डिस्कनेक्ट करा',
   disconnecting: 'डिस्कनेक्ट होत आहे…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'तुमचे प्रोफाइल, पोस्ट आणि ॲनालिटिक्स.',
   featurePublish: 'पोस्ट पब्लिश करणे',
   featurePublishDetail: 'तुम्ही इथे अपलोड केलेले व्हिडिओ आणि फोटो पोस्ट करणे.',
+  featurePublishShortsDetail: 'तुम्ही इथे अपलोड केलेले Shorts पोस्ट करणे.',
   featureReplies: 'कमेंट्स मॅनेज करणे',
   featureRepliesDetail: 'कमेंट्सना रिप्लाय आणि खाजगी मेसेजने आपोआप उत्तर देणे.',
   pickerTitle: `${siteConfig.name} काय करू शकते?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `पोस्ट करणे बंद आहे: TikTok ने परवानगी दिली नाही. ${siteConfig.name} मधून पब्लिश करण्यासाठी पुन्हा कनेक्ट करा आणि पोस्ट करण्याचा पर्याय सुरू ठेवा.`,
   postingOffInstagram: `पोस्ट करणे बंद आहे: Instagram ने परवानगी दिली नाही. ${siteConfig.name} मधून पोस्ट करण्यासाठी पुन्हा कनेक्ट करा आणि पब्लिश करण्याची परवानगी द्या.`,
   postingOffFacebook: `पोस्ट करणे बंद आहे: Facebook ने परवानगी दिली नाही. ${siteConfig.name} मधून पोस्ट करण्यासाठी पुन्हा कनेक्ट करा आणि पब्लिश करण्याची परवानगी द्या.`,
+  postingOffYoutube: `पोस्ट करणे बंद आहे: YouTube ने परवानगी दिली नाही. ${siteConfig.name} मधून पोस्ट करण्यासाठी पुन्हा कनेक्ट करा आणि पोस्ट करण्याची परवानगी द्या.`,
 } as const satisfies Translation<typeof en>

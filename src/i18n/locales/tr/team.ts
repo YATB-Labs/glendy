@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Bu davet zaten yanıtlanmış veya geri çekilmiş. Sayfayı yenile.',
   errorRateLimited: 'Çok fazla davet gönderildi. Bir dakika bekleyip tekrar dene.',
   errorSend: '{email} adresine e-posta gönderilemedi. Yeniden gönder.',
+
+  rename: 'Ekibi yeniden adlandır',
+  name: 'Ekip adı',
+  save: 'Kaydet',
+  errorNameTaken: '{name} adı zaten kullanılıyor. Başka bir ad seç.',
+
   switch: 'Ekip: {team}. Ekip değiştir',
   switchWithInvites: 'Ekip: {team}. Ekip değiştir veya bir daveti yanıtla',
   waiting: 'Sana gelen davetler',

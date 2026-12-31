@@ -11,6 +11,7 @@ export default {
   subscribe: 'Підписатися',
   filter: 'Фільтр за категорією',
   empty: 'Оновлень поки немає.',
+  draft: 'Чернетка',
   categories: 'Категорії',
   shippedIn: 'Випущено в {prs}',
   videoFormat: 'Формат відео',

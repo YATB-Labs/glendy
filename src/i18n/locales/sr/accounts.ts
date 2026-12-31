@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Промени приступ',
   sheetChooseAccess: 'Поново повежи: изабери приступ',
   sheetConfirm: `Желите ли да прекинете везу са налогом {account}? ${siteConfig.name} престаје да га синхронизује и његове објаве нестају са странице Објаве. Биће сачуване ако га икад поново повежете.`,
-  sheetConfirmYoutube: `Желите ли да прекинете везу са налогом {account}? ${siteConfig.name} престаје да га синхронизује и брише увезене видео-снимке и аналитику.`,
+  sheetConfirmForget: `Желите ли да прекинете везу са налогом {account}? ${siteConfig.name} престаје да га синхронизује, отказује његове заказане објаве и одавде брише његове објаве, увезене видео-снимке и аналитику. Видео-снимци на YouTube-у остају.`,
   sheetKeep: 'Задржи',
   disconnect: 'Прекини везу',
   disconnecting: 'Прекидање везе…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Ваш профил, објаве и аналитика.',
   featurePublish: 'Објављивање',
   featurePublishDetail: 'Објављивање видео-снимака и фотографија које овде отпремите.',
+  featurePublishShortsDetail: 'Објављивање Shorts видео-снимака које овде отпремите.',
   featureReplies: 'Управљање коментарима',
   featureRepliesDetail: 'Аутоматски одговор на коментаре, јавно и приватном поруком.',
   pickerTitle: `Шта ${siteConfig.name} сме да ради?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Објављивање је искључено: TikTok га није дозволио. Поново повежите налог и оставите објављивање укључено да бисте објављивали из апликације ${siteConfig.name}.`,
   postingOffInstagram: `Објављивање је искључено: Instagram га није дозволио. Поново повежите налог и дозволите објављивање да бисте објављивали из апликације ${siteConfig.name}.`,
   postingOffFacebook: `Објављивање је искључено: Facebook га није дозволио. Поново повежите налог и дозволите објављивање да бисте објављивали из апликације ${siteConfig.name}.`,
+  postingOffYoutube: `Објављивање је искључено: YouTube га није дозволио. Поново повежите налог и дозволите објављивање да бисте објављивали из апликације ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

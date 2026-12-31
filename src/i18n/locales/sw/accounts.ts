@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Badilisha ruhusa',
   sheetChooseAccess: 'Unganisha tena: chagua ruhusa',
   sheetConfirm: `Ungependa kutenganisha {account}? ${siteConfig.name} itaacha kuisawazisha na machapisho yake yataondoka kwenye ukurasa wako wa Machapisho. Yatahifadhiwa iwapo utaiunganisha tena.`,
-  sheetConfirmYoutube: `Ungependa kutenganisha {account}? ${siteConfig.name} itaacha kuisawazisha na itafuta video na takwimu ilizoleta kutoka kwenye akaunti hiyo.`,
+  sheetConfirmForget: `Ungependa kutenganisha {account}? ${siteConfig.name} itaacha kuisawazisha, itaghairi machapisho yake yaliyoratibiwa, na itafuta hapa machapisho yake, video zilizoletwa na takwimu zake. Video zilizo kwenye YouTube zitabaki.`,
   sheetKeep: 'Iache',
   disconnect: 'Tenganisha',
   disconnecting: 'Inatenganisha…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Wasifu wako, machapisho na takwimu.',
   featurePublish: 'Kuchapisha',
   featurePublishDetail: 'Kuchapisha video na picha unazopakia hapa.',
+  featurePublishShortsDetail: 'Kuchapisha Shorts unazopakia hapa.',
   featureReplies: 'Kudhibiti maoni',
   featureRepliesDetail: 'Kujibu maoni kiotomatiki kwa jibu na ujumbe wa faragha.',
   pickerTitle: `${siteConfig.name} inaweza kufanya nini?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Kuchapisha kumezimwa: TikTok haikuruhusu. Unganisha tena na uache ruhusa ya kuchapisha ikiwa imewashwa ili uchapishe kutoka ${siteConfig.name}.`,
   postingOffInstagram: `Kuchapisha kumezimwa: Instagram haikuruhusu. Unganisha tena na uruhusu kuchapisha ili uchapishe kutoka ${siteConfig.name}.`,
   postingOffFacebook: `Kuchapisha kumezimwa: Facebook haikuruhusu. Unganisha tena na uruhusu kuchapisha ili uchapishe kutoka ${siteConfig.name}.`,
+  postingOffYoutube: `Kuchapisha kumezimwa: YouTube haikuruhusu. Unganisha tena na uruhusu kuchapisha ili uchapishe kutoka ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

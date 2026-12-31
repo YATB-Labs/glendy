@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Den invitasjonen er allerede besvart eller trukket tilbake. Last inn siden på nytt.',
   errorRateLimited: 'For mange invitasjoner. Vent et minutt og prøv igjen.',
   errorSend: 'E-posten til {email} ble ikke sendt. Send den på nytt.',
+
+  rename: 'Gi teamet nytt navn',
+  name: 'Teamnavn',
+  save: 'Lagre',
+  errorNameTaken: 'Navnet {name} er allerede i bruk. Velg et annet.',
+
   switch: 'Team: {team}. Bytt team',
   switchWithInvites: 'Team: {team}. Bytt team eller svar på en invitasjon',
   waiting: 'Invitasjoner til deg',

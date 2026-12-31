@@ -11,6 +11,7 @@ export default {
   subscribe: 'Feliratkozás',
   filter: 'Szűrés kategória szerint',
   empty: 'Még nincsenek kiadások.',
+  draft: 'Piszkozat',
   categories: 'Kategóriák',
   shippedIn: 'Megjelent itt: {prs}',
   videoFormat: 'Videóformátum',

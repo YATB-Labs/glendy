@@ -11,6 +11,7 @@ export default {
   subscribe: 'Abone ol',
   filter: 'Kategoriye göre filtrele',
   empty: 'Henüz sürüm yok.',
+  draft: 'Taslak',
   categories: 'Kategoriler',
   shippedIn: 'Yayınlandığı PR: {prs}',
   videoFormat: 'Video biçimi',

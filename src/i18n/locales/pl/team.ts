@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'To zaproszenie zostało już przyjęte, odrzucone lub wycofane. Odśwież stronę.',
   errorRateLimited: 'Za dużo zaproszeń. Odczekaj minutę i spróbuj ponownie.',
   errorSend: 'Nie udało się wysłać e-maila na adres {email}. Wyślij go ponownie.',
+
+  rename: 'Zmień nazwę zespołu',
+  name: 'Nazwa zespołu',
+  save: 'Zapisz',
+  errorNameTaken: 'Nazwa {name} jest już zajęta. Wybierz inną.',
+
   switch: 'Zespół: {team}. Zmień zespół',
   switchWithInvites: 'Zespół: {team}. Zmień zespół lub odpowiedz na zaproszenie',
   waiting: 'Zaproszenia dla Ciebie',

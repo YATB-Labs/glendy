@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: '권한 변경',
   sheetChooseAccess: '다시 연결: 권한 선택',
   sheetConfirm: `{account} 계정 연결을 해제할까요? ${siteConfig.name}가 동기화를 중단하고, 이 계정의 게시물은 게시물 페이지에서 사라져요. 나중에 다시 연결할 때를 위해 따로 보관해 둘게요.`,
-  sheetConfirmYoutube: `{account} 계정 연결을 해제할까요? ${siteConfig.name}가 동기화를 중단하고, 가져온 영상과 분석 데이터를 삭제해요.`,
+  sheetConfirmForget: `{account} 계정 연결을 해제할까요? ${siteConfig.name}가 동기화를 중단하고, 예약된 게시물을 취소하고, 여기에 있는 게시물과 가져온 영상, 분석 데이터를 삭제해요. YouTube에 있는 영상은 그대로 남아요.`,
   sheetKeep: '유지',
   disconnect: '연결 해제',
   disconnecting: '연결 해제 중…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: '프로필, 게시물, 분석 데이터를 봐요.',
   featurePublish: '게시물 올리기',
   featurePublishDetail: '여기에 업로드한 영상과 사진을 게시해요.',
+  featurePublishShortsDetail: '여기에 업로드한 Shorts를 게시해요.',
   featureReplies: '댓글 관리',
   featureRepliesDetail: '댓글에 답글과 DM으로 자동 응답해요.',
   pickerTitle: `${siteConfig.name}에 어떤 작업을 허용할까요?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `TikTok에서 허용되지 않아 게시물 올리기가 꺼져 있어요. ${siteConfig.name}에서 게시하려면 다시 연결하고 게시 권한을 켜 두세요.`,
   postingOffInstagram: `Instagram에서 허용되지 않아 게시물 올리기가 꺼져 있어요. ${siteConfig.name}에서 게시하려면 다시 연결하고 게시를 허용해 주세요.`,
   postingOffFacebook: `Facebook에서 허용되지 않아 게시물 올리기가 꺼져 있어요. ${siteConfig.name}에서 게시하려면 다시 연결하고 게시를 허용해 주세요.`,
+  postingOffYoutube: `YouTube에서 허용되지 않아 게시물 올리기가 꺼져 있어요. ${siteConfig.name}에서 게시하려면 다시 연결하고 게시를 허용해 주세요.`,
 } as const satisfies Translation<typeof en>

@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Die uitnodiging is al beantwoord of ingetrokken. Laad de pagina opnieuw.',
   errorRateLimited: 'Te veel uitnodigingen. Wacht een minuut en probeer het opnieuw.',
   errorSend: 'De e-mail aan {email} is niet verstuurd. Verstuur hem opnieuw.',
+
+  rename: 'Teamnaam wijzigen',
+  name: 'Teamnaam',
+  save: 'Opslaan',
+  errorNameTaken: 'De naam {name} is al in gebruik. Kies een andere.',
+
   switch: 'Team: {team}. Van team wisselen',
   switchWithInvites: 'Team: {team}. Van team wisselen of een uitnodiging beantwoorden',
   waiting: 'Uitnodigingen voor jou',

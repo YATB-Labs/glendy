@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Selamat datang',
-  skip: 'Lewati',
   screenOf: 'Layar {screen} dari {total}',
   getStarted: 'Mulai',
   toolsHeadline: 'Beri agen AI Anda alat untuk membuat carousel menarik',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Atau mulai carousel dari nol',
   scratchShows: `Di halaman Carousel, Buat dari nol membuka sebuah dialog. Gaya dipilih, topik diketik, lalu ${siteConfig.name} membuat draf carousel slide demi slide.`,
   lookHeadline: 'Simpan tampilan Anda sekali, pakai di mana saja',
+  lookStyleShows: 'Sebuah slide berubah saat Gaya carousel dipilih. Unggahan menyimpan foto dan video untuk dipakai lagi.',
   calendarHeadline: 'Posting sekarang, atau jadwalkan untuk nanti',
   calendarShows: 'Sebuah carousel dijadwalkan ke tiga akun untuk Kamis pukul 09.00 dan muncul di kalender konten.',
   setupHeadline: 'Empat langkah singkat untuk mulai',

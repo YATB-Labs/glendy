@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Zugriff ändern',
   sheetChooseAccess: 'Neu verbinden: Zugriff wählen',
   sheetConfirm: `Konto {account} trennen? ${siteConfig.name} synchronisiert es dann nicht mehr und seine Beiträge verschwinden von deiner Seite „Beiträge“. Sie bleiben aufgehoben, falls du das Konto irgendwann neu verbindest.`,
-  sheetConfirmYoutube: `Konto {account} trennen? ${siteConfig.name} synchronisiert es dann nicht mehr und löscht die importierten Videos und Statistiken.`,
+  sheetConfirmForget: `Konto {account} trennen? ${siteConfig.name} synchronisiert es dann nicht mehr, bricht die geplanten Beiträge ab und löscht hier die Beiträge, importierten Videos und Statistiken des Kontos. Videos auf YouTube bleiben erhalten.`,
   sheetKeep: 'Behalten',
   disconnect: 'Trennen',
   disconnecting: 'Wird getrennt…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Dein Profil, deine Beiträge und Statistiken.',
   featurePublish: 'Beiträge veröffentlichen',
   featurePublishDetail: 'Postet die Videos und Fotos, die du hier hochlädst.',
+  featurePublishShortsDetail: 'Postet die Shorts, die du hier hochlädst.',
   featureReplies: 'Kommentare verwalten',
   featureRepliesDetail: 'Beantwortet Kommentare automatisch mit einer Antwort und einer privaten Nachricht.',
   pickerTitle: `Was darf ${siteConfig.name} tun?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Posten ist deaktiviert: TikTok hat es nicht erlaubt. Verbinde das Konto neu und lass das Posten aktiviert, um aus ${siteConfig.name} zu veröffentlichen.`,
   postingOffInstagram: `Posten ist deaktiviert: Instagram hat es nicht erlaubt. Verbinde das Konto neu und erlaube das Veröffentlichen, um aus ${siteConfig.name} zu posten.`,
   postingOffFacebook: `Posten ist deaktiviert: Facebook hat es nicht erlaubt. Verbinde das Konto neu und erlaube das Veröffentlichen, um aus ${siteConfig.name} zu posten.`,
+  postingOffYoutube: `Posten ist deaktiviert: YouTube hat es nicht erlaubt. Verbinde das Konto neu und erlaube das Veröffentlichen, um aus ${siteConfig.name} zu posten.`,
 } as const satisfies Translation<typeof en>

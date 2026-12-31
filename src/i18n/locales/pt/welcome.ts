@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Boas-vindas',
-  skip: 'Pular',
   screenOf: 'Tela {screen} de {total}',
   getStarted: 'Começar',
   toolsHeadline: 'Dê aos seus agentes de IA as ferramentas para criar carrosséis lindos',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Ou comece um carrossel do zero',
   scratchShows: `Na página Carrosséis, Criar do zero abre uma janela. Um estilo é escolhido, um tema é digitado e o ${siteConfig.name} cria o rascunho do carrossel slide a slide.`,
   lookHeadline: 'Salve seu visual uma vez e use em tudo',
+  lookStyleShows: 'Um slide muda quando um estilo de carrossel é escolhido. Uploads guarda fotos e vídeos para reutilizar.',
   calendarHeadline: 'Publique agora ou agende para depois',
   calendarShows: 'Um carrossel é agendado em três contas para quinta-feira às 9:00 e aparece no calendário de conteúdo.',
   setupHeadline: 'Quatro etapas rápidas para configurar',

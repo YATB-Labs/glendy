@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'एक्सेस बदलें',
   sheetChooseAccess: 'फिर से कनेक्ट करें: एक्सेस चुनें',
   sheetConfirm: `{account} को डिसकनेक्ट करें? ${siteConfig.name} इसे सिंक करना बंद कर देगा और इसकी पोस्ट आपके “पोस्ट” पेज से हट जाएँगी। वे सुरक्षित रखी रहेंगी, ताकि दोबारा कनेक्ट करने पर मिल जाएँ।`,
-  sheetConfirmYoutube: `{account} को डिसकनेक्ट करें? ${siteConfig.name} इसे सिंक करना बंद कर देगा और इससे इंपोर्ट किए गए वीडियो और एनालिटिक्स डिलीट कर देगा।`,
+  sheetConfirmForget: `{account} को डिसकनेक्ट करें? ${siteConfig.name} इसे सिंक करना बंद कर देगा, इसकी शेड्यूल की गई पोस्ट रद्द कर देगा और यहाँ से इसकी पोस्ट, इंपोर्ट किए गए वीडियो और एनालिटिक्स डिलीट कर देगा। YouTube पर मौजूद वीडियो बने रहेंगे।`,
   sheetKeep: 'रहने दें',
   disconnect: 'डिसकनेक्ट करें',
   disconnecting: 'डिसकनेक्ट हो रहा है…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'आपकी प्रोफ़ाइल, पोस्ट और एनालिटिक्स।',
   featurePublish: 'पोस्ट पब्लिश करना',
   featurePublishDetail: 'आपके यहाँ अपलोड किए गए वीडियो और फ़ोटो पोस्ट करना।',
+  featurePublishShortsDetail: 'यहाँ अपलोड किए गए आपके Shorts पोस्ट करना।',
   featureReplies: 'कमेंट मैनेज करना',
   featureRepliesDetail: 'कमेंट का अपने-आप जवाब देना, कमेंट के नीचे और प्राइवेट मैसेज में।',
   pickerTitle: `${siteConfig.name} क्या-क्या कर सकता है?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `पोस्ट करना बंद है: TikTok ने इसकी अनुमति नहीं दी। ${siteConfig.name} से पब्लिश करने के लिए फिर से कनेक्ट करें और पोस्ट करने का विकल्प चालू रहने दें।`,
   postingOffInstagram: `पोस्ट करना बंद है: Instagram ने इसकी अनुमति नहीं दी। ${siteConfig.name} से पोस्ट करने के लिए फिर से कनेक्ट करें और पब्लिश करने की अनुमति दें।`,
   postingOffFacebook: `पोस्ट करना बंद है: Facebook ने इसकी अनुमति नहीं दी। ${siteConfig.name} से पोस्ट करने के लिए फिर से कनेक्ट करें और पब्लिश करने की अनुमति दें।`,
+  postingOffYoutube: `पोस्ट करना बंद है: YouTube ने इसकी अनुमति नहीं दी। ${siteConfig.name} से पोस्ट करने के लिए फिर से कनेक्ट करें और पोस्ट करने की अनुमति दें।`,
 } as const satisfies Translation<typeof en>

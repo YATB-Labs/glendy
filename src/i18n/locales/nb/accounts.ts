@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Endre tilgang',
   sheetChooseAccess: 'Koble til på nytt: velg tilgang',
   sheetConfirm: `Vil du koble fra {account}? ${siteConfig.name} slutter å synkronisere kontoen, og innleggene forsvinner fra Innlegg-siden din. Vi tar vare på dem i tilfelle du kobler til igjen.`,
-  sheetConfirmYoutube: `Vil du koble fra {account}? ${siteConfig.name} slutter å synkronisere kontoen og sletter de importerte videoene og statistikken.`,
+  sheetConfirmForget: `Vil du koble fra {account}? ${siteConfig.name} slutter å synkronisere kontoen, avlyser de planlagte innleggene og sletter innleggene, de importerte videoene og statistikken her. Videoene på YouTube blir liggende.`,
   sheetKeep: 'Behold',
   disconnect: 'Koble fra',
   disconnecting: 'Kobler fra …',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'Profilen, innleggene og statistikken din.',
   featurePublish: 'Publiser innlegg',
   featurePublishDetail: 'Publiser videoene og bildene du laster opp her.',
+  featurePublishShortsDetail: 'Publiser Shorts-videoene du laster opp her.',
   featureReplies: 'Administrer kommentarer',
   featureRepliesDetail: 'Svar automatisk på kommentarer med et svar og en privat melding.',
   pickerTitle: `Hva kan ${siteConfig.name} gjøre?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `Publisering er av: TikTok tillot det ikke. Koble til på nytt og la publisering være på for å publisere fra ${siteConfig.name}.`,
   postingOffInstagram: `Publisering er av: Instagram tillot det ikke. Koble til på nytt og tillat publisering for å publisere fra ${siteConfig.name}.`,
   postingOffFacebook: `Publisering er av: Facebook tillot det ikke. Koble til på nytt og tillat publisering for å publisere fra ${siteConfig.name}.`,
+  postingOffYoutube: `Publisering er av: YouTube tillot det ikke. Koble til på nytt og tillat publisering for å publisere fra ${siteConfig.name}.`,
 } as const satisfies Translation<typeof en>

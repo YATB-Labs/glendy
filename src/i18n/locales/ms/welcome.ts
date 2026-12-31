@@ -4,7 +4,6 @@ import type en from '../en/welcome'
 
 export default {
   pageTitle: 'Selamat datang',
-  skip: 'Langkau',
   screenOf: 'Skrin {screen} daripada {total}',
   getStarted: 'Mulakan',
   toolsHeadline: 'Beri ejen AI anda alat untuk menghasilkan karusel yang cantik',
@@ -19,6 +18,7 @@ export default {
   scratchHeadline: 'Atau mulakan karusel dari awal',
   scratchShows: `Pada halaman Karusel, Cipta dari awal membuka dialog. Gaya dipilih, topik ditaip, dan ${siteConfig.name} mendraf karusel slaid demi slaid.`,
   lookHeadline: 'Simpan gaya visual anda sekali, gunakan semula di mana-mana',
+  lookStyleShows: 'Slaid berubah apabila Gaya karusel dipilih. Muat naik menyimpan foto dan video untuk digunakan semula.',
   calendarHeadline: 'Siarkan sekarang, atau jadualkan untuk kemudian',
   calendarShows: 'Karusel dijadualkan ke tiga akaun pada hari Khamis, 9:00 pagi, dan dipaparkan pada kalendar kandungan.',
   setupHeadline: 'Empat langkah pantas untuk bersedia',

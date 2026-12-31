@@ -11,6 +11,7 @@ export default {
   subscribe: 'Претплати се',
   filter: 'Филтрирај по категорији',
   empty: 'Још нема издања.',
+  draft: 'Нацрт',
   categories: 'Категорије',
   shippedIn: 'Објављено у {prs}',
   videoFormat: 'Формат видеа',

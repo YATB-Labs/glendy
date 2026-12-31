@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Jemputan itu telah dijawab atau ditarik balik. Muat semula halaman.',
   errorRateLimited: 'Terlalu banyak jemputan. Tunggu seminit dan cuba lagi.',
   errorSend: 'E-mel kepada {email} tidak dapat dihantar. Hantar sekali lagi.',
+
+  rename: 'Namakan semula pasukan',
+  name: 'Nama pasukan',
+  save: 'Simpan',
+  errorNameTaken: 'Nama {name} sudah digunakan. Pilih nama lain.',
+
   switch: 'Pasukan: {team}. Tukar pasukan',
   switchWithInvites: 'Pasukan: {team}. Tukar pasukan atau jawab jemputan',
   waiting: 'Jemputan untuk anda',
