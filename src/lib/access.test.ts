@@ -17,8 +17,8 @@ describe('redirectFor', () => {
     [noAgent, 'guest-only', '/mcp'],
     [noAgent, 'onboarding', '/mcp'],
     [noAgent, 'app', null],
-    [connected, 'guest-only', '/posts'],
-    [connected, 'onboarding', '/posts'],
+    [connected, 'guest-only', '/accounts'],
+    [connected, 'onboarding', '/accounts'],
     [connected, 'app', null],
   ] as const)('%o entering %s -> %s', (viewer, area, expected) => {
     expect(redirectFor(viewer, area)).toBe(expected)

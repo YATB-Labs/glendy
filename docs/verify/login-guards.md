@@ -5,12 +5,12 @@ A returning user signs in with a password or an emailed code. Guards send each k
 ## Sub-features
 
 - Password and email-code login are open to existing users. Sign-up is available under `vite dev` only. Both switches live in `src/lib/feature-flags.ts`.
-- A signed-out viewer goes to `/login`, a viewer mid-onboarding goes to `/onboarding`, an onboarded viewer with no connected agent goes to `/mcp`, and one with an agent goes to `/posts` (`homeOf`). A login ends there too, by password, emailed code or Google. An agent counts once it has called `verify_connection` and until it is disconnected.
+- A signed-out viewer goes to `/login`, a viewer mid-onboarding goes to `/onboarding`, an onboarded viewer with no connected agent goes to `/mcp`, and one with an agent goes to `/accounts` (`homeOf`). A login ends there too, by password, emailed code or Google. An agent counts once it has called `verify_connection` and until it is disconnected.
 - Abuse controls: Turnstile is enforced, disabled Better Auth endpoints return 404, a cross-site server function call gets 403, and the code-send limiter returns 429.
 
 ## How to get to it (user POV)
 
-Open `/login`, enter email and password (or request a code), and land on `/posts`, or on `/mcp` with no agent connected. Visit `/posts` while signed out and land on `/login`.
+Open `/login`, enter email and password (or request a code), and land on `/accounts`, or on `/mcp` with no agent connected. Visit `/accounts` while signed out and land on `/login`.
 
 ## Driving it with verify:flow
 

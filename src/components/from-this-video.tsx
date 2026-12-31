@@ -1,4 +1,4 @@
-// The carousels already made from a converted video, on the /carousels/new picker and in the /posts Convert dialog.
+// The carousels already made from a converted video, on the /carousels/new picker and in the /accounts Convert dialog.
 import { Link } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useEffect, useState } from 'react'

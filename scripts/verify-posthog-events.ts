@@ -94,11 +94,11 @@ try {
     return until(`a $pageview of ${path}`, () => events.slice(before).find((e) => e.event === '$pageview' && e.properties.$current_url === `${BASE}${path}`) ?? null)
   }
   const nav = page.getByRole('navigation', { name: 'App' })
-  for (const [link, path] of [['Posts', '/posts'], ['Content calendar', '/calendar'], ['Carousels', '/carousels']]) {
+  for (const [link, path] of [['Accounts', '/accounts'], ['Content calendar', '/calendar'], ['Carousels', '/carousels']]) {
     await nav.getByRole('link', { name: link, exact: true }).click()
     await page.waitForURL((url) => url.pathname === path)
   }
-  await visit('/posts')
+  await visit('/accounts')
   await visit('/privacy')
   expect(JSON.stringify(identifies()) === JSON.stringify([userId, userId]), 'logging back in is one more $identify, and the app, a reload and a public page add none', identifies())
 
@@ -161,7 +161,7 @@ try {
   const comment = (from: string) => control('/__fake/instagram/comment', { account: STUDIO, media: '17841400123456789000', from, username: 'verify_private_fan', text: 'link, verify private comment' })
   const sweep = () => fetch(`${BASE}/cdn-cgi/local/scheduled?cron=${encodeURIComponent('*/5 * * * *')}`)
 
-  await page.goto(`${BASE}/posts`)
+  await page.goto(`${BASE}/accounts`)
   await hydrated(page, 'main button')
   const mediaId = await page.evaluate(async (brand) => {
     const upload = '/src/components/composer/upload.ts'
@@ -193,7 +193,7 @@ try {
   await sweep()
   await outcome('post_publish_finished', { platform: 'instagram', status: 'failed', scheduled: true, source: 'web' })
 
-  await page.goto(`${BASE}/posts`)
+  await page.goto(`${BASE}/accounts`)
   await hydrated(page, 'main button')
   await page.getByRole('button', { name: /^Accounts/ }).click()
   await page.getByRole('button', { name: 'Disconnect' }).click()
@@ -208,7 +208,7 @@ try {
   expect(!['verify private', 'verify_private', email, token, String(access_token)].some((private_) => JSON.stringify(outcomes()).includes(private_)), 'no caption, comment, reply, username, email or token in them')
   console.log(JSON.stringify(outcomes(), null, 2))
 
-  await page.goto(`${BASE}/posts`)
+  await page.goto(`${BASE}/accounts`)
   await logOutFromMenu(page, BASE)
   await page.locator(ACCOUNT).waitFor({ state: 'detached' })
   await shot(page, '4-logged-out')

@@ -162,7 +162,7 @@ Without them, the Google button is hidden.
 
 ### YouTube
 
-Creators connect a YouTube channel to see its videos and their views, likes, comments and shares on Posts, and to post Shorts from the calendar. It uses the client from [Google sign-in](#google-sign-in), in the same Google Cloud project.
+Creators connect a YouTube channel to see its videos and their views, likes, comments and shares on the Accounts page, and to post Shorts from the calendar. It uses the client from [Google sign-in](#google-sign-in), in the same Google Cloud project.
 
 1. Under **APIs & Services**, enable **YouTube Data API v3** and **YouTube Analytics API**.
 2. Add the redirect URI `<origin>/api/auth/youtube/callback` to the client.
@@ -311,7 +311,7 @@ Then in a browser:
 2. Finish onboarding, skipping Connect if you have no platform app yet.
 3. Add a photo in Uploads, then reload. It is still there. This proves R2.
 4. Create a carousel, add text and export it. The slides download. This proves Workflows and Browser Rendering.
-5. If you set up TikTok, Meta or YouTube, connect an account. Its posts appear on Posts within a few minutes.
+5. If you set up TikTok, Meta or YouTube, connect an account. Its posts appear on the Accounts page within a few minutes.
 6. If you set up Apify, convert a video post. A transcript proves Workers AI and the ffmpeg container.
 7. Connect your agent to `<origin>/api/mcp` from the MCP page and ask it to list your brands.
 

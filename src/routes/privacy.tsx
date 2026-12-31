@@ -287,7 +287,7 @@ function PrivacyPolicy() {
       <Section id="data-deletion" title="Data deletion">
         <p>You control your data. You can remove it in three ways.</p>
         <p>
-          <strong>1. Disconnect an account in {name}.</strong> On the Posts page, choose Accounts, then
+          <strong>1. Disconnect an account in {name}.</strong> On the Accounts page, choose Accounts, then
           Disconnect next to the account. {name} then:
         </p>
         <ul>

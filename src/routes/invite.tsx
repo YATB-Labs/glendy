@@ -49,7 +49,7 @@ function Ended({ state }: { state: keyof typeof ENDED }) {
   return (
     <AuthCard title={t(ENDED[state].title)} subtitle={t(ENDED[state].body)}>
       <GlendyMark size={96} mood={state === 'accepted' ? 'happy' : 'curious'} className="mx-auto" />
-      <Link to="/posts" className={`w-full ${buttonClass()}`}>{t('team.openApp')}</Link>
+      <Link to="/accounts" className={`w-full ${buttonClass()}`}>{t('team.openApp')}</Link>
     </AuthCard>
   )
 }
@@ -112,7 +112,7 @@ function Join({ invite, viewer }: { invite: InvitePreview; viewer: { email: stri
     setPending(true)
     setError(null)
     const result = await accept({ data: { inviteId: invite.inviteId, displayName } }).catch(() => null)
-    if (result?.ok) return window.location.assign('/posts')
+    if (result?.ok) return window.location.assign('/accounts')
     setPending(false)
     setError(t(result ? JOIN_ERROR[result.error] : 'team.errorTryAgain'))
   }

@@ -178,7 +178,7 @@ function ConfirmChange({ brandId, teamName, pending, paidSeats, onClose, onChang
       return setError(t(errorKey(result?.error)))
     }
     // What the app shows next is another team, or making one.
-    if (kind === 'leave') return window.location.assign('/posts')
+    if (kind === 'leave') return window.location.assign('/accounts')
     await onChanged(
       kind === 'remove'
         ? t('team.noticeRemoved', { name })

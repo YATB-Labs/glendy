@@ -1,6 +1,6 @@
 // Drives the hand-off of a posted video to the creator's own agent against a fresh local Worker (port 3160, VERIFY_PORT
 // to change). First the browser: with no agent connected, Convert shows how
-// to connect one and no prompt; once a grant lands, a style and Copy prompt on /posts and /carousels/new must start
+// to connect one and no prompt; once a grant lands, a style and Copy prompt on /accounts and /carousels/new must start
 // nothing. Create from scratch on /carousels and the calendar's + menu do the same with a prompt for create_carousel,
 // which carries the calendar's day. Then it plays the agent: it runs the copied prompt's
 // convert_post over MCP, opens the url that answers, and builds slides while the open board follows. Docker must run
@@ -77,9 +77,9 @@ try {
   })
   const copied = () => page!.evaluate(() => navigator.clipboard.readText())
 
-  section('The creator, on /posts')
+  section('The creator, on /accounts')
   d1Rows(`UPDATE mcp_oauth_grant SET revoked_at = ${now} WHERE user_id = 'vh_u1'`)
-  await page.goto(`${BASE}/posts`)
+  await page.goto(`${BASE}/accounts`)
   await hydrated(page, 'main button')
   calls.length = 0
   await page.getByRole('button', { name: 'Convert to carousel' }).and(page.locator(':enabled')).click()
@@ -236,9 +236,9 @@ try {
 
   section('The agent, with the prompt')
   const args = promptCall(prompt)
-  // The creator left the sheet open on /posts to go to their agent.
+  // The creator left the sheet open on /accounts to go to their agent.
   const left = await context.newPage()
-  await left.goto(`${BASE}/posts`)
+  await left.goto(`${BASE}/accounts`)
   await hydrated(left, 'main button')
   const convertOn = (p: Page) => p.getByRole('button', { name: 'Convert to carousel' }).and(p.locator(':enabled')).click()
   await convertOn(left)
@@ -255,7 +255,7 @@ try {
     await left.keyboard.press('Escape')
     return null
   }, 20_000)
-  ok("back on /posts, Convert lists the agent's carousel without a page reload")
+  ok("back on /accounts, Convert lists the agent's carousel without a page reload")
   await left.close()
   await page.goto(String(board.url))
   await page.getByRole('button', { name: 'Share' }).waitFor()
@@ -371,7 +371,7 @@ try {
   await w.call('delete_carousel', { carouselId: forTomorrow.requestId })
 
   section('Afterwards')
-  await page.goto(`${BASE}/posts`)
+  await page.goto(`${BASE}/accounts`)
   await hydrated(page, 'main button')
   await convertOn(page)
   await page.getByRole('button', { name: 'Create a new carousel' }).click()
@@ -381,7 +381,7 @@ try {
   await convertOn(page)
   await made(page).first().click()
   await page.waitForURL(String(board.url))
-  ok('Convert on /posts lists the carousel, which opens the board')
+  ok('Convert on /accounts lists the carousel, which opens the board')
   const second = await w.call('convert_post', { ...args, requestId: crypto.randomUUID() })
   expectEqual('a new hand-off of the same video gets its own board, with the video ready at once', JSON.stringify([second.conversionId === board.conversionId, second.carouselId !== board.carouselId, second.videoStatus]), '[true,true,"ready"]')
 

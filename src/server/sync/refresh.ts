@@ -1,4 +1,4 @@
-// Refreshing an account's posts on demand: the one trigger the 3x/day cron, the /posts button and the MCP tool share.
+// Refreshing an account's posts on demand: the one trigger the 3x/day cron, Refresh posts on /accounts and the MCP tool share.
 // The account_sync table is the ledger: its partial unique index (one running row per account) is the dedupe lock, and
 // its rows give the cooldown and the status. A connect or reconnect starts its own sync (startSync in social/connect.ts).
 import { env } from 'cloudflare:workers'

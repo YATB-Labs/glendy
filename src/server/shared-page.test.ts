@@ -9,7 +9,7 @@ it('drops everything about the visitor', () => {
   expect([...shared.headers]).toEqual([])
 })
 
-it.each(['/', '/open/x', '/xx/open', '/opened', '/posts', '/api/open/x', '/blog', '/es/api/open'])('leaves %s alone', (path) => expect(visit(path)).toBeNull())
+it.each(['/', '/open/x', '/xx/open', '/opened', '/accounts', '/api/open/x', '/blog', '/es/api/open'])('leaves %s alone', (path) => expect(visit(path)).toBeNull())
 
 it('shares reads only', () => {
   expect(visit('/open', { method: 'HEAD' })?.method).toBe('HEAD')

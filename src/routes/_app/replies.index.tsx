@@ -44,7 +44,7 @@ function RepliesPage() {
             {t('replies.pageNoAccountText')}
           </p>
           <div className="mt-6">
-            <Link to="/posts" className={buttonClass()}>
+            <Link to="/accounts" className={buttonClass()}>
               {t('replies.pageConnect')}
             </Link>
           </div>

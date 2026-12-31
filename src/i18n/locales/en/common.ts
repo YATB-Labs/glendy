@@ -38,7 +38,7 @@ export default {
   navCalendar: 'Content calendar',
   navCarousels: 'Carousels',
   navMcp: 'MCP',
-  navPosts: 'Posts',
+  navAccounts: 'Accounts',
   navReplies: 'Auto replies',
   navSavedStyles: 'Styles',
   navSupport: 'Support',

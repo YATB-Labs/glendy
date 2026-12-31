@@ -1,6 +1,6 @@
 # YouTube connect, import, analytics and Shorts
 
-A user connects a YouTube channel from the Connect step or the Accounts sheet on `/posts`. Glendy imports the channel and its public videos, and shows them on `/posts` beside the other accounts. The composer posts a video to the channel as a Short.
+A user connects a YouTube channel from the Connect step or the Accounts sheet on `/accounts`. Glendy imports the channel and its public videos, and shows them on `/accounts` beside the other accounts. The composer posts a video to the channel as a Short.
 
 ## Sub-features
 
@@ -22,7 +22,7 @@ A user connects a YouTube channel from the Connect step or the Accounts sheet on
 
 After the import, the block posts a vertical MP4 of over 16 MiB, drawn by the local ffmpeg, as a Short (`verifyYoutubeShort` in `scripts/verify-composer.ts`). A landscape one greys the channel out.
 
-The block runs on `/posts` after the accounts block and ends with the channel disconnected, so other blocks keep their account counts. Screenshots: `youtube-no-channel`, `youtube-posts`, `youtube-short-landscape`, `youtube-short-settings`, `youtube-short-posted`, `youtube-accounts`, `youtube-disconnect`.
+The block runs on `/accounts` after the accounts block and ends with the channel disconnected, so other blocks keep their account counts. Screenshots: `youtube-no-channel`, `youtube-posts`, `youtube-short-landscape`, `youtube-short-settings`, `youtube-short-posted`, `youtube-accounts`, `youtube-disconnect`.
 
 ## Driving it against real YouTube (manual, needs the human)
 

@@ -4,7 +4,7 @@ import { siteConfig } from '#/lib/site'
 // One group, so every named crawler gets the same rules as `*` (a crawler with its own group ignores the `*` group).
 const crawlers = ['Googlebot', 'Bingbot', 'DuckDuckBot', 'Applebot', 'Applebot-Extended', 'Google-Extended', 'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', '*']
 const allow = ['/', '/api/showcase/']
-const disallow = ['/api/', '/login', '/signup', '/onboarding', '/oauth/', '/render/', '/dev/', '/billing', '/brand', '/calendar', '/carousels', '/mcp', '/posts', '/publish', '/replies', '/styles', '/support', '/uploads', '/changelog-draft-media/']
+const disallow = ['/api/', '/login', '/signup', '/onboarding', '/oauth/', '/render/', '/dev/', '/accounts', '/billing', '/brand', '/calendar', '/carousels', '/mcp', '/posts', '/publish', '/replies', '/styles', '/support', '/uploads', '/changelog-draft-media/']
 
 const body = [
   '# Public pages only: the signed-in app and its APIs are off limits.',

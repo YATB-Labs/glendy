@@ -34,7 +34,7 @@ export default {
   sheetDisconnectFailed: "Couldn't disconnect {account}. Try again.",
   sheetChangeAccess: 'Change access',
   sheetChooseAccess: 'Reconnect: choose access',
-  sheetConfirm: `Disconnect {account}? ${siteConfig.name} stops syncing it and its posts leave your Posts page. They're tucked away if you ever reconnect.`,
+  sheetConfirmDisconnect: `Disconnect {account}? ${siteConfig.name} stops syncing it and its posts leave your Accounts page. They're tucked away if you ever reconnect.`,
   // For YouTube.
   sheetConfirmForget: `Disconnect {account}? ${siteConfig.name} stops syncing it, cancels its scheduled posts, and deletes its posts, imported videos and analytics here. Videos on YouTube stay.`,
   sheetKeep: 'Keep it',

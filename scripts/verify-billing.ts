@@ -1342,7 +1342,7 @@ async function main() {
     const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, storageState })
     const page2 = await ctx2.newPage()
     await page2.goto(`${BASE}/calendar`)
-    await page2.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Posts' }).waitFor()
+    await page2.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Accounts' }).waitFor()
     expectEqual('no Billing in the sidebar when billing off', await navBilling(page2).count(), 0)
     const response = await page2.goto(`${BASE}/billing`)
     expectEqual('/billing is 404 when billing off', response?.status(), 404)

@@ -17,7 +17,7 @@ type NavItem = { label: PlainKey; icon: ReactNode } & ({ to: NonNullable<LinkPro
 
 const NAV: readonly NavItem[] = [
   { label: 'common.navCalendar', icon: <><rect x="3" y="4" width="18" height="17" rx="3" /><path d="M8 2v4M16 2v4M3 10h18" /></>, to: '/calendar' },
-  { label: 'common.navPosts', icon: <><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>, to: '/posts' },
+  { label: 'common.navAccounts', icon: <><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>, to: '/accounts' },
   { label: 'common.navCarousels', icon: <><rect x="7" y="4" width="10" height="16" rx="2" /><path d="M4 7v10M20 7v10" /></>, to: '/carousels' },
   { label: 'common.navSavedStyles', icon: <><path d="m14.6 17.9-10.7-2.9" /><path d="M18.4 2.6a1 1 0 0 1 3 3l-4 4a.5.5 0 0 0 0 .7l.9.9a2.4 2.4 0 0 1 0 3.4l-.9.9a.5.5 0 0 1-.7 0L8.4 7.3a.5.5 0 0 1 0-.7l.9-.9a2.4 2.4 0 0 1 3.4 0l.9.9a.5.5 0 0 0 .7 0z" /><path d="M9 8c-1.8 2.7-4 3.5-6.6 3.9a.5.5 0 0 0-.3.8l7.3 8.9a1 1 0 0 0 1.2.2C12.6 20.4 16 16.8 16 15" /></>, to: '/styles' },
   { label: 'common.navUploads', icon: <><path d="M7 18a4.5 4.5 0 1 1 .9-8.9A6 6 0 0 1 19 11a3.5 3.5 0 0 1-1 6.9" /><path d="M12 12v8" /><path d="m9 15 3-3 3 3" /></>, to: '/uploads' },

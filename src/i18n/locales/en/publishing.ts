@@ -1,6 +1,6 @@
 import { siteConfig } from '#/lib/site'
 
-// The content calendar, the composer and the posts page.
+// The content calendar, the composer and the Accounts page.
 export default {
   calendarView: 'View',
   calendarViewCalendar: 'Calendar',

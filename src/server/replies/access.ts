@@ -33,7 +33,7 @@ async function instagramConnection(actor: Actor, input: z.infer<typeof repliesCo
 }
 
 /** What "Allow replies" asks Meta for: exactly the connection's own features plus replies. Null when that selection has
- *  no configuration (or the flag is off): glendy never asks for a broader one, so the person picks under Accounts on /posts. */
+ *  no configuration (or the flag is off): glendy never asks for a broader one, so the person picks under Accounts on /accounts. */
 export function allowRepliesFeatures(own: readonly ConnectFeature[]) {
   const wanted = [...new Set([...own, 'replies' as const])]
   return comboAvailable('instagram', wanted) ? CONNECT_FEATURES.filter((f) => wanted.includes(f)) : null

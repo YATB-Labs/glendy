@@ -103,7 +103,7 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
           {account.replies === 'pending' &&
             t(failed ? 'replies.accountUnconfirmedRetry' : 'replies.accountUnconfirmed', { name })}
           {account.replies === 'off' &&
-            t(account.access?.allow === 'local' ? 'replies.accountSwitchedOff' : account.allowFeatures ? 'replies.accountNeedsPermission' : 'replies.accountUnavailable', { name })}
+            t(account.access?.allow === 'local' ? 'replies.accountSwitchedOff' : account.allowFeatures ? 'replies.accountNeedsPermission' : 'replies.accountAccessUnavailable', { name })}
           {account.replies === 'reconnect' && t('replies.accountEnded', { name })}
           {(account.replies === 'off' || account.replies === 'reconnect') &&
             account.rules.length > 0 &&
@@ -131,8 +131,8 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
             {t('accounts.reconnect')}
           </a>
         ) : (
-          // Its own selection can't be asked for any more: the person picks again under Accounts on /posts.
-          <Link to="/posts" className={buttonClass('primary', 'sm')}>
+          // Its own selection can't be asked for any more: the person picks again under Accounts on /accounts.
+          <Link to="/accounts" className={buttonClass('primary', 'sm')}>
             {t('replies.chooseAccess')}
           </Link>
         ))}

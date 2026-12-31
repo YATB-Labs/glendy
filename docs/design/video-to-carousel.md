@@ -55,7 +55,7 @@ Videos from your connected accounts.                 │  phone     │
 - One page, not a modal: a grid of the brand's posts on the left and a phone-frame preview on the right. Selecting is one click, converting is a second. The selection lives in the URL (`?post=<id>`), so a reload or a shared link keeps it.
 - Account chips filter the grid. Posts come from `listConvertiblePosts`, 24 at a time, newest first, with a "Show older videos" button.
 - Each card shows the cover from the existing `/api/posts/$postId/cover` route, a kind pill (Video, Reel, Carousel, Photo), the caption, the date and the duration.
-- A post already converted shows a "Converted" pill. Its button still reads **Convert to carousel**, below the carousels already made from it. On `/posts` the same button opens those carousels in a dialog, with **Create a new carousel**.
+- A post already converted shows a "Converted" pill. Its button still reads **Convert to carousel**, below the carousels already made from it. On `/accounts` the same button opens those carousels in a dialog, with **Create a new carousel**.
 - **Disabled posts stay selectable**, so the creator learns why. Selecting a carousel or photo disables the button and shows a plain reason under the preview (on phones, in the bottom sheet), linked with `aria-describedby`:
 
   | Reason | Copy |
@@ -66,7 +66,7 @@ Videos from your connected accounts.                 │  phone     │
   | `too_long` | This video is longer than 30 minutes. Glendy handles up to 30 for now. |
 
 - **Phones (390px):** a 3-column grid. The preview collapses into a sticky bottom sheet with the selected post, the reason line and the Convert button.
-- **Empty states:** no connected accounts links to Manage accounts on `/posts`. Accounts still importing say "Glendy is still importing your posts" and poll. No videos at all says so and links to Publish.
+- **Empty states:** no connected accounts links to Manage accounts on `/accounts`. Accounts still importing say "Glendy is still importing your posts" and poll. No videos at all says so and links to Publish.
 
 ### 3. Converting
 

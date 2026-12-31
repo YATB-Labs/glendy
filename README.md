@@ -298,14 +298,14 @@ The migrations command needs `--config`: `wrangler.jsonc` alone has no database 
 
 `src/lib/access.ts` is the single source of truth for who may enter which area. Each guarded route calls `guard(area)` in `beforeLoad`, which loads the viewer on the server and redirects when needed. `src/lib/access.test.ts` covers the full table.
 
-| Viewer | Public (`/`) | Guest-only (`/login`, `/signup`) | `/onboarding` | `/posts` |
+| Viewer | Public (`/`) | Guest-only (`/login`, `/signup`) | `/onboarding` | `/accounts` |
 | --- | --- | --- | --- | --- |
 | Signed out | Allowed | Allowed | → `/login` | → `/login` |
 | Signed in, onboarding not finished | Allowed | → `/onboarding` | Allowed | → `/onboarding` |
 | Onboarding finished, no agent connected | Allowed | → `/mcp` | → `/mcp` | Allowed |
-| Onboarding finished, agent connected | Allowed | → `/posts` | → `/posts` | Allowed |
+| Onboarding finished, agent connected | Allowed | → `/accounts` | → `/accounts` | Allowed |
 
-After any successful sign-in, the client navigates to `/onboarding`, and the guard sends anyone who has finished it on to `/mcp` or `/posts` (`homeOf`). A session whose email is not verified counts as signed out.
+After any successful sign-in, the client navigates to `/onboarding`, and the guard sends anyone who has finished it on to `/mcp` or `/accounts` (`homeOf`). A session whose email is not verified counts as signed out.
 
 Existing users can always sign in on `/login`. New users can sign up unless the deployment was built with `VITE_PUBLIC_SIGN_UP_ENABLED=false`. Then `/signup` redirects to `/login`. The switch is in `src/lib/feature-flags.ts`.
 

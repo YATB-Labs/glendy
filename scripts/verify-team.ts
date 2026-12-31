@@ -148,7 +148,7 @@ try {
   await nora.getByLabel('Your name').fill('Nora New')
   await shots(nora, 'invite-name')
   await nora.getByRole('button', { name: 'Join team' }).click()
-  await nora.waitForURL(`${BASE}/posts`)
+  await nora.waitForURL(`${BASE}/accounts`)
   await hydrated(nora, SWITCHER)
   expectEqual('they land in the team, with no onboarding', await activeTeam(nora), `Team: ${TEAM}. Switch team`)
   await go(nora, link, 'main a, main button')
@@ -163,7 +163,7 @@ try {
   await nora.getByRole('heading', { name: 'This invite is for another email' }).waitFor()
   expectEqual('another account sees only a hint of the address', (await nora.locator('main').innerText()).includes(carlEmail), false)
   await shots(nora, 'invite-wrong-account')
-  await go(carl, '/posts')
+  await go(carl, '/accounts')
   await carl.locator(SWITCHER).click()
   await carl.getByText('Invites for you').waitFor()
   await shots(carl, 'switcher-invite')
@@ -184,7 +184,7 @@ try {
 
   section('A member sees the team, and not its billing')
   const otherTab = await carl.context().newPage()
-  await go(otherTab, '/posts')
+  await go(otherTab, '/accounts')
   await switchTo(carl, TEAM)
   await switchTo(otherTab, TEAM)
   expectEqual('a tab still on the old team switches too', await activeTeam(otherTab), `Team: ${TEAM}. Switch team`)
@@ -273,7 +273,7 @@ try {
   stripeStatus = 500
   await go(carl, await inviteLink(carlEmail, carlSeatMail), 'main button')
   await carl.getByRole('button', { name: 'Join team' }).click()
-  await carl.waitForURL(`${BASE}/posts`)
+  await carl.waitForURL(`${BASE}/accounts`)
   expectEqual('Carl joins while Stripe is down', `${d1Rows(`select 1 from brand_member where brand_id = '${paidTeam}'`).length} members, ${seats()}`, '3 members, 2:2')
   await hydrated(carl, SWITCHER)
   await switchTo(carl, 'Carl Creator Studio')
@@ -314,13 +314,13 @@ try {
   const brands = (await carlAgent('list_brands')).brands as { name: string; role: string; active: boolean }[]
   expectEqual('list_brands says which is active', brands.filter((b) => b.active).map((b) => `${b.name} ${b.role}`).join(), `${TEAM} member`)
   expectEqual('get_billing refuses a member', await carlAgent('get_billing').then(() => 'answered', (e: Error) => /forbidden/.test(e.message)), true)
-  await go(carl, '/posts')
+  await go(carl, '/accounts')
   expectEqual('the web app keeps its own team', await activeTeam(carl), 'Team: Carl Creator Studio. Switch team')
 
   section('An owner renames the team')
   const renamer = (current = await person(browser, 'rename'))
   await renamer.context().addCookies(await nora.context().cookies())
-  await go(renamer, '/posts')
+  await go(renamer, '/accounts')
   await renamer.locator(SWITCHER).click()
   await shots(renamer, 'rename-menu')
   let sent: Request | undefined
@@ -461,7 +461,7 @@ try {
   }
   const confirm = deleter.getByRole('dialog').getByRole('textbox')
   const deleteButton = deleter.getByRole('dialog').getByRole('button', { name: 'Delete team' })
-  await go(deleter, '/posts')
+  await go(deleter, '/accounts')
   await deleter.locator(SWITCHER).click()
   await shots(deleter, 'delete-menu')
   await deleter.keyboard.press('Escape')
@@ -482,7 +482,7 @@ try {
   await hydrated(deleter, SWITCHER)
   await shots(deleter, 'delete-billing')
   stripeStatus = 500
-  await go(deleter, '/posts')
+  await go(deleter, '/accounts')
   await openDelete()
   await confirm.fill(teamName)
   await deleteButton.click()
@@ -501,14 +501,14 @@ try {
   plan.cancel_at_period_end = true
   const guest = (current = await person(browser, 'delete-member'))
   await guest.context().addCookies(await carl.context().cookies())
-  await go(guest, '/posts')
+  await go(guest, '/accounts')
   await switchTo(guest, teamName)
   await guest.locator(SWITCHER).click()
   await guest.getByRole('menuitem', { name: 'Rename team' }).waitFor()
   expectEqual('an admin has Rename team and no Delete team', await guest.getByRole('menuitem', { name: 'Delete team' }).count(), 0)
   await shots(guest, 'delete-as-admin')
   await guest.keyboard.press('Escape')
-  await go(olive, '/posts')
+  await go(olive, '/accounts')
   expectEqual('the member has the team open', await activeTeam(olive), `Team: ${teamName}. Switch team`)
   await olive.locator(SWITCHER).click()
   expectEqual('a member has no Delete team', await olive.getByRole('menuitem', { name: 'Delete team' }).count(), 0)
@@ -531,7 +531,7 @@ try {
 
   section('An owner deletes the team')
   await go(guest, '/team')
-  await go(deleter, '/posts')
+  await go(deleter, '/accounts')
   await openDelete()
   await confirm.pressSequentially(teamName, { delay: 40 })
   await shots(deleter, 'delete-ready')
@@ -542,7 +542,7 @@ try {
   ok('an owner without another team lands on the step that makes one')
   await hydrated(deleter, 'input[name=brandName]')
   await shots(deleter, 'delete-last-team')
-  for (const path of ['/posts', '/team', '/billing', '/mcp']) {
+  for (const path of ['/accounts', '/team', '/billing', '/mcp']) {
     await deleter.goto(BASE + path)
     expectEqual(`${path} leads there too`, new URL(deleter.url()).pathname, '/onboarding/brand')
   }
@@ -550,7 +550,7 @@ try {
   await deleter.getByLabel('Brand name').fill('Nora Starts Over')
   await deleter.getByRole('button', { name: 'Continue' }).click()
   await deleter.waitForURL((url) => url.pathname !== '/onboarding/brand')
-  await go(deleter, '/posts')
+  await go(deleter, '/accounts')
   expectEqual('and the app opens with the new one', await activeTeam(deleter), 'Team: Nora Starts Over. Switch team')
   await shots(deleter, 'delete-new-team')
 
