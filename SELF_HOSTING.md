@@ -235,11 +235,13 @@ Your own agent (Claude, ChatGPT, Cursor and others) designs carousels through th
 
 Leave this off to run Glendy for yourself or your team: with `BILLING_ENABLED` at its default of `false`, nothing is metered and `/billing` doesn't exist. To charge your own users, add `--var BILLING_ENABLED:true` to every deploy (`npm run deploy -- --var BILLING_ENABLED:true`) and:
 
-1. Create a price of $20 USD, monthly, per unit. Set the secret `STRIPE_CALL_PLAN_PRICE_ID` to its ID. If you use comment auto-replies, you can also sell removing their watermark: create a second product with a price of $20 USD, monthly, and set the optional secret `STRIPE_AUTO_REPLY_ADDON_PRICE_ID`.
+1. Create a price of $20 USD, monthly, per unit. Set the secret `STRIPE_CALL_PLAN_PRICE_ID` to its ID. A brand pays it for each of its members, and everyone in it has unlimited MCP calls. If you use comment auto-replies, you can also sell removing their watermark: create a second product with a price of $20 USD, monthly, and set the optional secret `STRIPE_AUTO_REPLY_ADDON_PRICE_ID`.
 2. Create a webhook to `<origin>/api/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
 3. Set the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. All of them must be from the same mode, test or live.
 4. Save the Customer Portal's default configuration in Stripe. The README's environment table lists its settings.
 5. Set up the [AI Gateway](#turn-videos-into-carousels) with Unified Billing credits, and check that it can run `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.6-flare` and `google/nano-banana-3`.
+
+Did you sell plans per 100,000 calls with an earlier version? Their calls are now unlimited, and their quantity stays as it was until you move them to one seat for each member. After you deploy, run `npm run billing:backfill-seats -- --remote` to see what would change. Then set `STRIPE_SECRET_KEY` and `STRIPE_CALL_PLAN_PRICE_ID` in your shell and add `--apply`, and `--live` for a live key. The next renewal bills the new quantity, so tell those customers first.
 
 Billing also turns on each brand's prepaid wallet on `/billing` and the MCP tool `generate_image`, which spends it. Your gateway credits pay for the images, and each brand pays the cost that the gateway's log records for theirs, with no markup.
 

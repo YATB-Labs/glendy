@@ -145,8 +145,9 @@ prefix for a brand's files goes under `brands/{id}/`.
   it up can open its portal or change it (`payer_only`).
 - **One image wallet for each brand.** Everyone in it spends it, and owners and admins fill it. The migration moves a
   user's balance to the first brand they made.
-- **Free calls stay per person**: 100 a week, shared over their brands without a plan. The $20 plan covers everyone in
-  the brand. There is no price per seat.
+- **Free calls stay per person**: 100 a week, shared over their brands without a plan.
+- **Everyone in a brand with the plan has a paid seat**: $20 a month each, with unlimited MCP calls there. The seats follow
+  the members by themselves (`src/server/billing/seats.ts`).
 - A transfer doesn't change the card. The old one is charged until someone changes it in the portal.
 
 ## Known limits
