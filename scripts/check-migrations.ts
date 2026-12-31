@@ -1,6 +1,7 @@
 // Fails when a migration drops a table that other tables reference. drizzle-kit rebuilds a table
 // (create __new_x, copy, DROP TABLE x, rename) to change a CHECK or column type, and on D1 that drop
-// cascade-deletes every child row while the migration still reports success.
+// cascade-deletes every child row while the migration still reports success. Also fails when a migration adds a column
+// with a computed default: SQLite refuses that once the table has rows, so it passes on an empty database and stops the deploy.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,14 +46,26 @@ export function unsafeDrops(migrations: readonly Migration[]): string[] {
   )
 }
 
+const COMPUTED_DEFAULT = /ALTER\s+TABLE\s+[`"]?(\w+)[`"]?\s+ADD\s+(?:COLUMN\s+)?[`"]?(\w+)[`"]?[^;]*?\sDEFAULT\s*(?:\(|CURRENT_)/gi
+
+export function computedDefaults(migrations: readonly Migration[]): string[] {
+  return migrations.flatMap((m) =>
+    [...m.sql.matchAll(COMPUTED_DEFAULT)].map(
+      ([, table, column]) =>
+        `${m.name}: adds \`${table}\`.\`${column}\` with a computed default, which SQLite refuses once the table has rows. ` +
+        'Add the column without a default and backfill it with an UPDATE.',
+    ),
+  )
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = join(import.meta.dirname, '..', 'drizzle')
   const migrations = readdirSync(dir)
     .filter((f) => f.endsWith('.sql'))
     .sort()
     .map((name) => ({ name, sql: readFileSync(join(dir, name), 'utf8') }))
-  const problems = unsafeDrops(migrations)
+  const problems = [...unsafeDrops(migrations), ...computedDefaults(migrations)]
   for (const p of problems) console.error(p)
   if (problems.length > 0) process.exit(1)
-  console.log("check-migrations: no migration rebuilds a referenced table")
+  console.log("check-migrations: no migration rebuilds a referenced table or adds a column with a computed default")
 }

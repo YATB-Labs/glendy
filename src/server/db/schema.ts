@@ -1900,7 +1900,7 @@ export const changelogEntry = sqliteTable('changelog_entry', {
   prNumbers: text('pr_numbers', { mode: 'json' }).$type<number[]>().notNull(),
   inApp: integer('in_app', { mode: 'boolean' }).notNull(),
   body: text('body').notNull(),
-  publishedAt: integer('published_at', { mode: 'timestamp_ms' }).default(sql`(unixepoch() * 1000)`),
+  publishedAt: ms('published_at'),
   ...timestamps,
 })
 
