@@ -45,13 +45,17 @@ export const Route = createRootRouteWithContext<{ i18n: I18n }>()({
     ],
   }),
   // Once per document: pages that poll invalidate every loader. A later sign-in lands on a page whose guard gives a viewer.
-  loader: () => (import.meta.env.SSR ? getUserId().catch(() => null) : null),
+  // The footer year is stamped here so SSR and hydration print the same digits. The Worker is UTC; a visitor past local midnight can already be in the next year.
+  loader: async () => ({
+    userId: import.meta.env.SSR ? await getUserId().catch(() => null) : null,
+    year: new Date().getUTCFullYear(),
+  }),
   shellComponent: RootDocument,
 })
 
 /** Identifies the signed-in user on every page, public ones included. */
 function PostHogIdentity() {
-  const documentUserId = Route.useLoaderData()
+  const { userId: documentUserId } = Route.useLoaderData()
   const viewerId = useMatches({
     select: (matches) => {
       const context = matches.at(-1)?.context
