@@ -1,7 +1,7 @@
 # Teams
 
 `npm run verify:team [-- <out-dir>]` starts its own `vite dev` on port 3193 (`VERIFY_PORT`) on a fresh local state with the
-fake `.dev.vars` and billing on. It needs installed Chrome. Design: [team-membership.md](../design/team-membership.md).
+fake `.dev.vars`, a fake Stripe and billing on. It needs installed Chrome. Design: [team-membership.md](../design/team-membership.md).
 
 ## What it checks
 
@@ -18,6 +18,18 @@ fake `.dev.vars` and billing on. It needs installed Chrome. Design: [team-member
 - An owner renames the team, on a desktop and a phone. The switcher and the open page show the new name at once and after
   a reload. The server refuses the same request from a member, for another brand and with a blank name.
 - `rename_brand` renames over MCP, refuses a member, and `list_brands` has the new name.
+- Deleting a team asks for its name. A paid plan blocks it and leads to billing, and so
+  does one that was just resumed at Stripe. A plan set to end doesn't. Nothing is deleted while Stripe doesn't answer.
+- An admin and a member have no Delete team, and the server refuses their direct request, one for another brand, and one
+  with the wrong name. MCP has no tool for it.
+- After a delete, an owner without another team lands on the onboarding step that makes one, from every page, and the app
+  opens again after it. Someone with another team lands there, in the app and over MCP.
+- A deleted team leaves only payment and usage rows. The cron sends another team's due post, and not its own. Its files
+  leave R2 after about two minutes: one until the cleanup starts, and one of retries for the search index, which local
+  dev doesn't have.
 - On a phone, in English and Arabic, nothing scrolls sideways.
+
+Unit tests cover revoking tokens and deleting search vectors, because the fake accounts have no real grant and Vectorize
+only runs remotely.
 
 Google sign-in from an invite needs a real Google login, so check that by hand.

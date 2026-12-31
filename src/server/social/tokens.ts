@@ -217,8 +217,9 @@ export function markTokenDead(connectionId: ConnectionId, issuedAt: number) {
  * active connection to the account depends on it. A Meta login's token covers every asset shared in it, so
  * another connection holding the same token (always one the same user made) does. Google's revoke ends everything the
  * Google account granted glendy, whichever channel it was for.
+ * `leavingBrandId`: a brand whose connections all go, so none of them counts as depending on it.
  */
-export async function revocableToken(connectionId: ConnectionId): Promise<{ platform: Platform; token: string } | null> {
+export async function revocableToken(connectionId: ConnectionId, leavingBrandId?: string): Promise<{ platform: Platform; token: string } | null> {
   const row = await db
     .select({ connection: socialConnection, token: connectionToken })
     .from(socialConnection)
@@ -236,6 +237,7 @@ export async function revocableToken(connectionId: ConnectionId): Promise<{ plat
     .where(
       and(
         ne(socialConnection.id, connectionId),
+        leavingBrandId === undefined ? undefined : ne(socialConnection.brandId, leavingBrandId),
         eq(socialConnection.status, 'active'),
         platform === 'tiktok'
           ? sameAccount

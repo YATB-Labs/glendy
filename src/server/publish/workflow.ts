@@ -4,7 +4,7 @@ import type { PublishError } from '#/lib/publish'
 import { captureServerException } from '#/server/posthog'
 import { PlatformError } from '#/server/social/types'
 import { pollSchedule } from '#/server/workflows'
-import { jobForRun, updateJob } from './jobs'
+import { jobExists, jobForRun, updateJob } from './jobs'
 import { errorFor, PublishFailure, publishToken, type Json, type PublishContext } from './platforms'
 import { PUBLISHERS } from './publishers'
 
@@ -59,7 +59,11 @@ export class PublishWorkflow extends WorkflowEntrypoint<Env, PublishParams> {
         if (posts) committed = true
         const outcome: Outcome<Json> = await step.do(name, once ? ONCE : RETRY, async ({ attempt }): Promise<Outcome<Json>> => {
           try {
-            return { ok: true, value: await fn(await publishToken(job.socialAccountId, publisher.scope)) }
+            const token = await publishToken(job.socialAccountId, publisher.scope)
+            // Its brand can be deleted while it runs, and the token may come from another brand's connection. Checked last,
+            // because refreshing a token takes a while.
+            if (!(await jobExists(jobId))) throw new PublishFailure('not_found', { definite: true })
+            return { ok: true, value: await fn(token) }
           } catch (error) {
             // Let Workflows retry what can pass on its own.
             if (!once && error instanceof PlatformError && error.kind === 'transient') throw error

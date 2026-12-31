@@ -133,7 +133,9 @@
 		// Images an agent makes with generate_image, paid from the wallet (src/server/library/generate-image.ts).
 		{ "name": "glendy-image-generate", "binding": "IMAGE_GENERATE", "class_name": "ImageGenerateWorkflow" },
 		// Comment auto-replies: one instance per matched comment (src/server/replies/workflow.ts).
-		{ "name": "glendy-reply", "binding": "REPLY", "class_name": "ReplyWorkflow" }
+		{ "name": "glendy-reply", "binding": "REPLY", "class_name": "ReplyWorkflow" },
+		// A deleted brand's files and search vectors (src/server/team/cleanup-workflow.ts).
+		{ "name": "glendy-brand-cleanup", "binding": "BRAND_CLEANUP", "class_name": "BrandCleanupWorkflow" }
 	],
 	// Export screenshots each slide's render route in Browser Run (src/server/carousel/browser.ts). Local dev runs a
 	// Chrome on the machine, so it is not remote.

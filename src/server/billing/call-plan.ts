@@ -326,7 +326,8 @@ export async function refreshCallPlan(
     await Promise.all(
       live.map(async (row) => {
         const syncedAtMs = Date.now()
-        await syncCallPlanSubscription(await getSubscription(row.stripeSubscriptionId), { syncedAtMs })
+        const saved = await syncCallPlanSubscription(await getSubscription(row.stripeSubscriptionId), { syncedAtMs })
+        if (!saved) throw new Error(`subscription ${row.stripeSubscriptionId} doesn't match the plan`)
       }),
     )
   } catch (error) {

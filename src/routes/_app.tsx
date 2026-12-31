@@ -103,7 +103,7 @@ function AppShell() {
             <span className={`hidden rail:block ${RAIL_LABEL}`}>{toggleLabel}</span>
           </button>
         </div>
-        <TeamSwitcher teams={teams} invites={invites} />
+        <TeamSwitcher teams={teams} invites={invites} billing={billingNav} />
         <nav aria-label={t('common.navApp')} className="order-last w-full md:order-none md:min-h-0 md:overflow-y-auto rail:flex rail:w-auto rail:flex-col rail:overflow-visible">
           {/* The rail can't scroll, since that would cut its tooltips off: its rows shrink to fit a short window. */}
           <ul className="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col rail:min-h-0 rail:gap-0.5 rail:overflow-visible">

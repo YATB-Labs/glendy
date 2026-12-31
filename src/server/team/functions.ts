@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { renameBrand, renameBrandInput, requireBrand } from '#/server/brands'
 import { ACTIVE_BRAND_COOKIE, requireVerifiedUser, verifiedUser, webActor } from '#/server/session'
 import { getPublicConfig } from '#/server/viewer'
+import { deleteBrand, deleteBrandInput } from './delete'
 import { acceptInvite, acceptInviteInput, declineInvite, inviteIdInput, inviteMembers, inviteMembersInput, inviteTokenInput, listInvites, previewInvite, resendInvite, revokeInvite } from './invites'
 import { changeMemberRole, changeMemberRoleInput, listMembers, removeMember, removeMemberInput, transferBrand, transferBrandInput } from './members'
 import { canManage } from '#/lib/team'
@@ -34,6 +35,10 @@ export const fetchTeamPage = createServerFn({ method: 'GET' }).handler(async () 
 export const renameTeam = createServerFn({ method: 'POST' })
   .validator(renameBrandInput)
   .handler(async ({ data }) => renameBrand(await webActor(), data))
+
+export const deleteTeam = createServerFn({ method: 'POST' })
+  .validator(deleteBrandInput)
+  .handler(async ({ data }) => deleteBrand(await webActor(), data))
 
 export const sendInvites = createServerFn({ method: 'POST' })
   .validator(inviteMembersInput)

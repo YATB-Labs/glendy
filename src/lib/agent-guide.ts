@@ -75,7 +75,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Teams',
-    detail: `- A brand is a team. list_brands gives the user's role in each brand. Members use everything except member management and billing. Admins manage admins, members and billing. Only owners manage owners. Owners and admins can rename it with rename_brand.
+    detail: `- A brand is a team. list_brands gives the user's role in each brand. Members use everything except member management and billing. Admins manage admins, members and billing. Only owners manage owners. Owners and admins can rename it with rename_brand. Only an owner can delete it, in the web app's team menu.
 - To transfer a brand, an owner calls transfer_brand for someone in it, or invites their email as owner and changes their own role once that person has joined. A brand always keeps one owner.
 - An invite works for 7 days, and only for the email it was sent to. Someone without an account makes one from the emailed link.
 - Confirm the email and the role with the creator before you invite, remove or change someone.

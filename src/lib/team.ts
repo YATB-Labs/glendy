@@ -20,5 +20,11 @@ export const grantable = (role: Role): readonly Role[] => (role === 'owner' ? RO
 /** Whether someone may change, remove or revoke a person or an invite that holds `role`. */
 export const mayManage = (actor: Role, role: Role) => grantable(actor).includes(role)
 
+// A page collapses spaces, and wraps a name in invisible direction marks that a copy can pick up.
+const asShown = (name: string) => name.replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim()
+
+/** Whether someone typed or pasted the team's name, as the page shows it. */
+export const isTeamName = (typed: string, name: string) => asShown(typed) === asShown(name)
+
 /** An invite's page in the app. The secret is in the query, which analytics drops from every URL. */
 export const invitePath = (token: string) => `/invite?token=${token}`
