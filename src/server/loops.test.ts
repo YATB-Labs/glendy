@@ -140,7 +140,7 @@ describe('the follow-up to people without an agent', () => {
     person('a', 3)
     person('b', 3)
     const calls = stubLoops({ status: 400 })
-    await expect(reportUnconnected(now)).rejects.toThrow('Loops follow-up failed for 2 of 2')
+    await expect(reportUnconnected(now)).rejects.toThrow('Loops event agent_not_connected failed for 2 of 2')
     expect(calls).toHaveLength(2)
   })
 

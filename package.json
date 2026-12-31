@@ -58,6 +58,7 @@
     "verify:mcp-video-projects": "node scripts/verify-mcp-video-projects.ts",
     "verify:handoff": "node scripts/verify-handoff.ts",
     "verify:billing": "node scripts/verify-billing.ts",
+    "verify:allowance-resets": "node scripts/verify-allowance-resets.ts",
     "verify:billing-wallet": "node scripts/verify-billing.ts wallet",
     "verify:billing-wallet-real": "node scripts/verify-billing.ts wallet-real",
     "verify:billing-promo": "node scripts/verify-billing.ts promo",

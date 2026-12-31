@@ -1,11 +1,13 @@
 // Free external agent (MCP) calls: FREE_WEEKLY_MCP_LIMIT per user per Monday 00:00 UTC week, shared by the user's brands without a plan.
 import { waitUntil } from 'cloudflare:workers'
-import { and, eq, lt, sql } from 'drizzle-orm'
+import { and, eq, gte, lt, notExists, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
 import { CALLS_PER_PLAN_UNIT, FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
 import { listBrands, ownedBrand, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { agentCallFreeWeeklyAlert, agentCallFreeWeeklyUsage } from '#/server/db/schema'
+import { agentCallFreeWeeklyAlert, agentCallFreeWeeklyUsage, billingAnalyticsEvent, brandMember, profile } from '#/server/db/schema'
+import { inLoopsAudience, loopsReady, sendLoopsEvents } from '#/server/loops'
 import { captureBillingEvent } from './analytics'
 import { admitPlanCall, planBrandIds, refundPlanCall, sendCallLimitAlert, sendFreeWeeklyLimitAlert } from './call-plan'
 import { billingEnabled } from './flags'
@@ -115,7 +117,45 @@ export async function pruneOldFreeCallUsage(now = new Date()) {
   await Promise.all([
     db.delete(agentCallFreeWeeklyUsage).where(lt(agentCallFreeWeeklyUsage.weekStartMs, cutoff)),
     db.delete(agentCallFreeWeeklyAlert).where(lt(agentCallFreeWeeklyAlert.weekStartMs, cutoff)),
+    db.delete(billingAnalyticsEvent).where(and(gte(billingAnalyticsEvent.eventKey, RESET_CLAIM), lt(billingAnalyticsEvent.eventKey, `${RESET_CLAIM}${cutoff}`))),
   ])
+}
+
+const RESET_CLAIM = 'loops:free_calls_reset:'
+
+/**
+ * Tells Loops, once per person and week, whose free calls came back on Monday, which starts a workflow there: people who
+ * used some last week, want product updates, are in Loops, and are in a brand without a plan. Those who already spent this
+ * week's are left out. The weekday cron runs it, so the days after Monday reach whoever a stopped run did not.
+ */
+export async function reportFreeCallsReset(now: Date) {
+  if (!billingEnabled() || !loopsReady()) return
+  const { startMs } = mcpWeekWindow(now)
+  const lastWeek = agentCallFreeWeeklyUsage
+  const thisWeek = alias(agentCallFreeWeeklyUsage, 'this_week')
+  const keyPrefix = `${RESET_CLAIM}${startMs}:`
+  const [members, planned] = await Promise.all([
+    db
+      .select({ userId: lastWeek.userId, brandId: brandMember.brandId })
+      .from(lastWeek)
+      .innerJoin(profile, and(eq(profile.userId, lastWeek.userId), eq(profile.productUpdates, true)))
+      .innerJoin(brandMember, eq(brandMember.userId, lastWeek.userId))
+      .where(
+        and(
+          eq(lastWeek.weekStartMs, startMs - WEEK_MS),
+          notExists(db.select({ one: sql`1` }).from(billingAnalyticsEvent).where(eq(billingAnalyticsEvent.eventKey, sql`${keyPrefix} || ${lastWeek.userId}`))),
+          notExists(db.select({ one: sql`1` }).from(thisWeek).where(and(eq(thisWeek.userId, lastWeek.userId), eq(thisWeek.weekStartMs, startMs), gte(thisWeek.callCount, FREE_WEEKLY_MCP_LIMIT)))),
+        ),
+      ),
+    planBrandIds(null, now.getTime()),
+  ])
+  const people = new Set(members.filter(({ brandId }) => !planned.has(brandId)).map(({ userId }) => userId))
+  // Claimed before the send, so no run sends it twice. A failed send keeps its claim: a second email is worse than none.
+  await sendLoopsEvents('free_calls_reset', [...people], async (userId) => {
+    if (!(await inLoopsAudience(userId))) return false
+    const claimed = await db.insert(billingAnalyticsEvent).values({ eventKey: keyPrefix + userId }).onConflictDoNothing().returning()
+    return claimed.length > 0
+  })
 }
 
 export type BrandCallsOverview = {

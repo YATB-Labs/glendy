@@ -1850,7 +1850,8 @@ export const agentCallLimitAlert = sqliteTable(
 )
 
 // One row per billing event already sent to PostHog (src/server/billing/analytics.ts) or, with a `slack:` key, to Slack
-// (src/server/billing/slack-alerts.ts), so a repeated Stripe delivery is not sent again.
+// (src/server/billing/slack-alerts.ts), so a repeated Stripe delivery is not sent again. The emails about calls that came
+// back claim theirs here too: `email:plan_renewed:<brand>:<period>` and `loops:free_calls_reset:<week>:<user>`.
 export const billingAnalyticsEvent = sqliteTable('billing_analytics_event', {
   eventKey: text('event_key').primaryKey(),
   createdAt: timestamps.createdAt,

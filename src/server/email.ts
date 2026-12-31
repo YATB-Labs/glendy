@@ -73,6 +73,17 @@ export async function sendCallLimitEmail(to: string, input: { brandName: string;
   })
 }
 
+export async function sendPlanRenewedEmail(to: string, { brandName, limit, billingUrl }: { brandName: string; limit: number; billingUrl: string }) {
+  const refilled = `plan renewed, so all ${formatCalls(limit)} monthly MCP calls are available again`
+  await env.EMAIL.send({
+    from: { email: env.EMAIL_FROM, name: siteConfig.name },
+    to,
+    subject: `${brandName} has its full monthly MCP calls again`,
+    text: `${brandName}'s ${refilled}. See your usage: ${billingUrl}`,
+    html: `<p>${escapeHtml(brandName)}'s ${refilled}.</p><p>See your usage on <a href="${escapeHtml(billingUrl)}">your billing page</a>.</p>`,
+  })
+}
+
 export async function sendFreeWeeklyLimitEmail(
   to: string,
   input: { brandName: string; limit: number; resetsAt: string; canUpgrade: boolean; upgradeUrl: string; billingUrl: string },

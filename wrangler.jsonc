@@ -19,7 +19,7 @@
 	"observability": { "enabled": true },
 	// Every five minutes: due posts, comment auto-replies' recovery sweep and the prunes. 13, 18 and 23 UTC (8 AM, 1 PM and
 	// 6 PM EST; 9 AM, 2 PM and 7 PM EDT): refresh every connected account's posts. Midnight UTC: the public metrics at /open.
-	// 15 UTC on weekdays (10 AM EST, 11 AM EDT): the follow-up to people without an agent.
+	// 15 UTC on weekdays (10 AM EST, 11 AM EDT): the follow-up to people without an agent, and to those whose free calls came back.
 	// src/server/cron.ts maps each to its job.
 	"triggers": { "crons": ["*/5 * * * *", "0 13,18,23 * * *", "0 0 * * *", "0 15 * * mon-fri"] },
 	"upload_source_maps": true,

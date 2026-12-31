@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers'
+import { env, waitUntil } from 'cloudflare:workers'
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import {
@@ -16,8 +16,8 @@ import { siteConfig } from '#/lib/site'
 import { canManage } from '#/lib/team'
 import { listBrands, memberOf, requireManager } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { agentCallFreeWeeklyAlert, agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, brand, brandMember, user } from '#/server/db/schema'
-import { sendCallLimitEmail, sendFreeWeeklyLimitEmail } from '#/server/email'
+import { agentCallFreeWeeklyAlert, agentCallLimitAlert, agentCallPeriodUsage, agentCallSubscription, billingAnalyticsEvent, brand, brandMember, user } from '#/server/db/schema'
+import { sendCallLimitEmail, sendFreeWeeklyLimitEmail, sendPlanRenewedEmail } from '#/server/email'
 import { captureServerException } from '#/server/posthog'
 import type { AgentCallsActor } from './agent-calls'
 import { captureBillingEvent, captureCheckoutCanceled, captureStripeEvent, checkoutIdOf, planProperties } from './analytics'
@@ -165,7 +165,8 @@ export async function refundPlanCall(brandId: string, periodStartMs: number): Pr
     .where(and(eq(agentCallPeriodUsage.brandId, brandId), eq(agentCallPeriodUsage.periodStartMs, periodStartMs)))
 }
 
-export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<Set<string>> {
+/** The brands on an entitled plan: those `userId` is in, or every one for null. */
+export async function planBrandIds(userId: string | null, nowMs = Date.now()): Promise<Set<string>> {
   if (!billingEnabled()) return new Set()
   const rows = await db
     .select({
@@ -176,7 +177,7 @@ export async function planBrandIds(userId: string, nowMs = Date.now()): Promise<
     })
     .from(agentCallSubscription)
     .innerJoin(brand, eq(brand.id, agentCallSubscription.brandId))
-    .where(and(memberOf(userId), inArray(agentCallSubscription.status, [...ENTITLED_STATUSES])))
+    .where(and(userId === null ? undefined : memberOf(userId), inArray(agentCallSubscription.status, [...ENTITLED_STATUSES])))
     .orderBy(desc(agentCallSubscription.updatedAt))
   const brandIds = new Set(rows.map((row) => row.brandId))
   return new Set([...brandIds].filter((id) => pickPlanRow(rows.filter((row) => row.brandId === id), nowMs)))
@@ -228,6 +229,46 @@ export async function sendFreeWeeklyLimitAlert(input: {
   }
 }
 
+/** Emails a brand's owner and admins. False when there are none. One failure holds up nobody else; it throws when all fail. */
+async function emailManagers(brandId: string, send: (to: string, brandName: string) => Promise<void>): Promise<boolean> {
+  const managers = await db
+    .select({ email: user.email, brandName: brand.name })
+    .from(brandMember)
+    .innerJoin(brand, eq(brand.id, brandMember.brandId))
+    .innerJoin(user, eq(user.id, brandMember.userId))
+    .where(and(eq(brandMember.brandId, brandId), ne(brandMember.role, 'member')))
+  if (managers.length === 0) return false
+  const sent = await Promise.allSettled(managers.map(({ email, brandName }) => send(email, brandName)))
+  const failed = sent.find((result) => result.status === 'rejected')
+  if (failed) console.error('Billing email failed for some of the team', { brandId, error: String(failed.reason) })
+  if (sent.every((result) => result.status === 'rejected')) throw failed?.reason
+  return true
+}
+
+/**
+ * Tells a brand's owner and admins, once per billing period, that a renewal refilled its calls. Only a paid renewal invoice
+ * counts: Stripe starts the new period, and with it the new count, before it charges the card, and the invoices of a first
+ * payment or a plan change refill nothing.
+ */
+async function sendPlanRenewedEmails(event: VerifiedStripeEvent, saved: SubscriptionRow): Promise<void> {
+  const invoice = event.data.object as unknown as StripeInvoice
+  if (event.type !== 'invoice.paid' || invoice.billing_reason !== 'subscription_cycle') return
+  if (!env.EMAIL || !env.EMAIL_FROM || !saved.currentPeriodStart || !isCallPlanEntitled(saved)) return
+  const { brandId, quantity } = saved
+  const periodStartMs = saved.currentPeriodStart.getTime()
+  // An older period's invoice, paid late or delivered again: this period's own may not be paid.
+  if (!invoice.created || invoice.created * 1000 < periodStartMs) return
+  try {
+    // Claimed before the send, so no delivery sends it twice. A failed send keeps its claim: a second email is worse than none.
+    const claimed = await db.insert(billingAnalyticsEvent).values({ eventKey: `email:plan_renewed:${brandId}:${periodStartMs}` }).onConflictDoNothing().returning()
+    if (claimed.length === 0) return
+    await emailManagers(brandId, (to, brandName) => sendPlanRenewedEmail(to, { brandName, limit: planLimit(quantity), billingUrl: billingUrl(brandId) }))
+  } catch (error) {
+    console.error('Plan renewed email failed', { brandId, periodStartMs, error: String(error) })
+    captureServerException(error, 'worker')
+  }
+}
+
 export async function sendCallLimitAlert(input: { brandId: string; periodStartMs: number; limit: number }): Promise<void> {
   alertCallLimit(input)
   if (!billingEnabled() || !env.EMAIL || !env.EMAIL_FROM) return
@@ -239,17 +280,7 @@ export async function sendCallLimitAlert(input: { brandId: string; periodStartMs
       .onConflictDoNothing()
       .returning({ limit: agentCallLimitAlert.limitCalls })
     if (claimed.length === 0) return
-    const managers = await db
-      .select({ email: user.email, brandName: brand.name })
-      .from(brandMember)
-      .innerJoin(brand, eq(brand.id, brandMember.brandId))
-      .innerJoin(user, eq(user.id, brandMember.userId))
-      .where(and(eq(brandMember.brandId, brandId), ne(brandMember.role, 'member')))
-    if (managers.length === 0) return
-    const sent = await Promise.allSettled(managers.map(({ email, brandName }) => sendCallLimitEmail(email, { brandName, limit, billingUrl: billingUrl(brandId) })))
-    const failed = sent.find((result) => result.status === 'rejected')
-    if (failed) console.error('Call limit email failed for some of the team', { brandId, error: String(failed.reason) })
-    if (sent.every((result) => result.status === 'rejected')) throw failed?.reason
+    if (!(await emailManagers(brandId, (to, brandName) => sendCallLimitEmail(to, { brandName, limit, billingUrl: billingUrl(brandId) })))) return
     await db
       .update(agentCallLimitAlert)
       .set({ sentAt: new Date() })
@@ -575,4 +606,5 @@ export async function applyCallPlanStripeEvent(event: VerifiedStripeEvent): Prom
   if (!saved) return
   captureStripeEvent(event, saved)
   alertStripeEvent(event, saved)
+  waitUntil(sendPlanRenewedEmails(event, saved))
 }
