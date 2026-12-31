@@ -6,7 +6,6 @@ export default {
   membersTab: 'അംഗങ്ങൾ',
   invitesTab: 'ക്ഷണങ്ങൾ',
   invitePeople: 'ആളുകളെ ക്ഷണിക്കുക',
-  sendInvite: 'ക്ഷണം അയയ്ക്കുക',
   emails: 'ഇമെയിൽ വിലാസങ്ങൾ',
   emailsHint: 'വിലാസങ്ങൾക്കിടയിൽ കോമ ഇടുക',
   emailInvalid: 'ഈ വിലാസം പരിശോധിക്കുക: {email}',

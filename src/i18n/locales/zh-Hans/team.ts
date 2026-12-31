@@ -6,7 +6,6 @@ export default {
   membersTab: '成员',
   invitesTab: '邀请',
   invitePeople: '邀请成员',
-  sendInvite: '发送邀请',
   emails: '邮箱地址',
   emailsHint: '多个地址请用逗号分隔',
   emailInvalid: '请检查此地址：{email}',

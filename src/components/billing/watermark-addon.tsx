@@ -9,13 +9,14 @@ import { GlendyMark } from '#/components/glendy-mark'
 import { Dialog } from '#/components/sheet'
 import { Button, buttonClass, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { AUTO_REPLY_ADDON_CENTS, AUTO_REPLY_ADDON_PRICE, CALL_PLAN_UNIT_CENTS } from '#/lib/billing'
+import { AUTO_REPLY_ADDON_PRICE, planMonthlyCents } from '#/lib/billing'
 import { SIGN_OFF } from '#/lib/replies'
 import type { CallPlanView } from '#/server/billing/call-plan'
 import { switchAutoReplyAddon } from '#/server/billing/functions'
 
 type Sample = { name: string; text: string }
-type Props = { brandId: string; plan: CallPlanView | null; sample: Sample }
+/** `members` is how many people the monthly plan is or would be for. */
+type Props = { brandId: string; plan: CallPlanView | null; members: number; sample: Sample }
 
 const HEADING = 'watermark-addon-heading'
 
@@ -36,7 +37,7 @@ export function WatermarkDialog({ onClose, ...props }: Props & { onClose: () => 
   )
 }
 
-function Offer({ brandId, plan, sample, dialog }: Props & { dialog: boolean }) {
+function Offer({ brandId, plan, members, sample, dialog }: Props & { dialog: boolean }) {
   const { t, rich, locale } = useI18n()
   const router = useRouter()
   const switchAddon = useServerFn(switchAutoReplyAddon)
@@ -48,6 +49,7 @@ function Offer({ brandId, plan, sample, dialog }: Props & { dialog: boolean }) {
   useRefreshWhile(away && !plan?.entitled, 3000)
   const on = Boolean(plan?.entitled && plan.autoReplyAddon)
   const price = AUTO_REPLY_ADDON_PRICE
+  const dollars = (cents: number) => `$${(cents / 100).toLocaleString(locale)}`
   const end = plan?.currentPeriodEnd && new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(plan.currentPeriodEnd)
 
   async function change(to: boolean) {
@@ -62,7 +64,7 @@ function Offer({ brandId, plan, sample, dialog }: Props & { dialog: boolean }) {
   const hint = on
     ? t('billing.repliesCancelHint')
     : !plan
-      ? t('billing.repliesNeedsPlan', { price: `$${CALL_PLAN_UNIT_CENTS / 100}`, total: `$${(CALL_PLAN_UNIT_CENTS + AUTO_REPLY_ADDON_CENTS) / 100}` })
+      ? t('billing.repliesNeedsPlan', { price: dollars(planMonthlyCents(members)), total: dollars(planMonthlyCents(members, true)) })
       : !plan.entitled
         ? t(plan.autoReplyAddon ? 'billing.repliesOnHold' : 'billing.repliesPaymentFirst')
         : end && t('billing.repliesRemoveHint', { date: end })

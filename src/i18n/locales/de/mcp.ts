@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'Video-Tutorial',
   pageTutorialVideo: `So nutzt du ${siteConfig.name}`,
   pageTutorialSoon: 'Demnächst',
-  pageMonthlyPlan: 'Monatsabo',
   pageUsage: '{used} / {limit} kostenlose MCP-Aufrufe · Neue Aufrufe: {date} UTC',
   pageAgentConnected: 'Verbunden am {date}',
   pageAgentLastUsed: 'Zuletzt verwendet am {date}',

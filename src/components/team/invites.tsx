@@ -6,8 +6,10 @@ import { Button, Field, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
 import type { I18n } from '#/i18n/translate'
 import { grantable, MAX_INVITE_EMAILS, mayManage, type Role } from '#/lib/team'
+import type { SeatPlan } from '#/server/billing/seats'
 import { sendInviteAgain, sendInvites, withdrawInvite } from '#/server/team/functions'
 import type { InviteResult, InviteView } from '#/server/team/invites'
+import { Bill } from './bill'
 import { CELL, HEAD, ROLE_DETAIL, ROW, useDay } from './members'
 import { ROLE } from './parts'
 
@@ -90,7 +92,7 @@ function failure(t: I18n['t'], result: Extract<InviteResult, { ok: false }>) {
   return t(result.error === 'rate_limited' ? 'team.errorRateLimited' : 'team.errorForbidden')
 }
 
-export function InviteDialog({ brandId, mine, onClose, onChanged }: { brandId: string; mine: Role; onClose: () => void; onChanged: (words: string | null) => Promise<void> }) {
+export function InviteDialog({ brandId, mine, seatPlan, onClose, onChanged }: { brandId: string; mine: Role; seatPlan: SeatPlan | null; onClose: () => void; onChanged: (words: string | null) => Promise<void> }) {
   const { t, list } = useI18n()
   const send = useServerFn(sendInvites)
   const [text, setText] = useState('')
@@ -98,6 +100,7 @@ export function InviteDialog({ brandId, mine, onClose, onChanged }: { brandId: s
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const title = useId()
+  const typed = readEmails(t, text).emails.filter((email) => validEmail.safeParse(email).success)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -122,24 +125,29 @@ export function InviteDialog({ brandId, mine, onClose, onChanged }: { brandId: s
   }
 
   return (
-    <Dialog labelledBy={title} onClose={onClose}>
-      <form onSubmit={(e) => void submit(e)} className="space-y-4" noValidate>
-        <h2 id={title} className="pe-10 text-lg font-semibold">{t('team.invitePeople')}</h2>
-        <Field label={t('team.emails')} type="text" inputMode="email" autoComplete="off" placeholder={t('team.emailsHint')} value={text} onChange={(e) => setText(e.target.value)} autoFocus required />
-        <fieldset className="space-y-2">
-          <legend className="mb-1.5 text-sm font-medium text-zinc-700">{t('team.role')}</legend>
-          {grantable(mine).map((one) => (
-            <label key={one} className="flex cursor-pointer items-center gap-3 rounded-2xl border border-zinc-200 px-4 py-3 transition-colors has-checked:border-brand-500 has-checked:bg-brand-50 has-focus-visible:ring-4 has-focus-visible:ring-brand-100">
-              <input type="radio" name="role" className="size-4 accent-brand-600" checked={role === one} onChange={() => setRole(one)} />
-              <span>
-                <span className="block text-sm font-medium">{t(ROLE[one])}</span>
-                <span className="block text-xs text-zinc-500">{t(ROLE_DETAIL[one])}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        <FormError message={error} />
-        <Button type="submit" disabled={saving || !text.trim()}>{t('team.sendInvite')}</Button>
+    <Dialog labelledBy={title} onClose={onClose} wide={Boolean(seatPlan)}>
+      <form onSubmit={(e) => void submit(e)} className={`grid gap-4 ${seatPlan ? 'sm:grid-cols-[1fr_19rem] sm:grid-rows-[auto_1fr] sm:gap-x-8' : ''}`} noValidate>
+        <div className="min-w-0 space-y-4">
+          <h2 id={title} className="pe-10 text-lg font-semibold">{t('team.invitePeople')}</h2>
+          <Field label={t('team.emails')} type="text" inputMode="email" autoComplete="off" placeholder={t('team.emailsHint')} value={text} onChange={(e) => setText(e.target.value)} autoFocus required />
+          <fieldset className="space-y-2">
+            <legend className="mb-1.5 text-sm font-medium text-zinc-700">{t('team.role')}</legend>
+            {grantable(mine).map((one) => (
+              <label key={one} className="flex cursor-pointer items-center gap-3 rounded-2xl border border-zinc-200 px-4 py-3 transition-colors has-checked:border-brand-500 has-checked:bg-brand-50 has-focus-visible:ring-4 has-focus-visible:ring-brand-100">
+                <input type="radio" name="role" className="size-4 accent-brand-600" checked={role === one} onChange={() => setRole(one)} />
+                <span>
+                  <span className="block text-sm font-medium">{t(ROLE[one])}</span>
+                  <span className="block text-xs text-zinc-500">{t(ROLE_DETAIL[one])}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        {seatPlan && <Bill plan={seatPlan} emails={typed} />}
+        <div className="space-y-4">
+          <FormError message={error} />
+          <Button type="submit" disabled={saving || !text.trim()}>{t('team.sendInvites', { count: typed.length || 1 })}</Button>
+        </div>
       </form>
     </Dialog>
   )

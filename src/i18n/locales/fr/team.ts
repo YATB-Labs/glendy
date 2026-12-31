@@ -6,7 +6,6 @@ export default {
   membersTab: 'Membres',
   invitesTab: 'Invitations',
   invitePeople: 'Inviter des personnes',
-  sendInvite: 'Envoyer l’invitation',
   emails: 'Adresses e-mail',
   emailsHint: 'Séparez les adresses par des virgules',
   emailInvalid: 'Vérifiez cette adresse : {email}',

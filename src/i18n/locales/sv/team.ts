@@ -6,7 +6,6 @@ export default {
   membersTab: 'Medlemmar',
   invitesTab: 'Inbjudningar',
   invitePeople: 'Bjud in personer',
-  sendInvite: 'Skicka inbjudan',
   emails: 'E-postadresser',
   emailsHint: 'Separera adresser med kommatecken',
   emailInvalid: 'Kontrollera den här adressen: {email}',

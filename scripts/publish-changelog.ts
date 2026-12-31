@@ -4,7 +4,7 @@
 //   npm run changelog:publish -- <file> --draft [--remote]                      # staff-only draft
 //   npm run changelog:publish -- --release <slug> [--remote]                    # publish that saved draft as stored
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -16,7 +16,7 @@ import {
   parseRelease,
   rewriteChangelogImageUrls,
 } from '../src/lib/changelog.ts'
-import { deployEnv } from './deploy-config.ts'
+import { deployEnv, remoteD1Config } from './deploy-config.ts'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -43,16 +43,6 @@ const wranglerEnv = (): NodeJS.ProcessEnv => {
   const { CLOUDFLARE_ACCOUNT_ID: account_id } = deployEnv()
   if (!account_id) throw new Error('Set CLOUDFLARE_ACCOUNT_ID and D1_DATABASE_ID in .env.production.local. See .env.example.')
   return { ...process.env, CLOUDFLARE_ACCOUNT_ID: account_id }
-}
-
-const remoteConfig = (): { dir: string; extra: string[] } | null => {
-  if (!values.remote) return null
-  const { CLOUDFLARE_ACCOUNT_ID: account_id, D1_DATABASE_ID: database_id } = deployEnv()
-  if (!account_id || !database_id) throw new Error('Set CLOUDFLARE_ACCOUNT_ID and D1_DATABASE_ID in .env.production.local. See .env.example.')
-  const dir = mkdtempSync(join(tmpdir(), 'glendy-publish-'))
-  const config = join(dir, 'wrangler.json')
-  writeFileSync(config, JSON.stringify({ name: 'glendy', account_id, d1_databases: [{ binding: 'DB', database_name: 'glendy-db', database_id }] }))
-  return { dir, extra: ['--remote', '--config', config] }
 }
 
 const d1Target = (config: string[]) => (config.length ? config : ['--local', ...persist])
@@ -134,9 +124,9 @@ const upsertSql = (path: string, draft: boolean) => {
   }
 }
 
-const config = remoteConfig()
+const config = values.remote ? remoteD1Config() : null
 try {
-  const extra = config?.extra ?? []
+  const extra = config?.args ?? []
   if (values.release) {
     const slug = values.release.replaceAll("'", "''")
     const [row] = d1Rows(`SELECT slug, body, published_at AS publishedAt FROM changelog_entry WHERE slug = '${slug}';`, extra)

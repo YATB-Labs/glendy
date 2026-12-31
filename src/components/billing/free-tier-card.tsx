@@ -2,7 +2,6 @@ import { UsageBar } from '#/components/billing/usage-bar'
 import { GlendyMark } from '#/components/glendy-mark'
 import { CARD } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { CALLS_PER_PLAN_UNIT } from '#/lib/billing'
 import type { FreeWeeklyUsage } from '#/server/billing/agent-calls'
 
 /** `mascot` is off when the plan card below already shows one. */
@@ -26,7 +25,7 @@ export function FreeTierCard({ free, mascot }: { free: FreeWeeklyUsage; mascot: 
       <div className="mt-5 space-y-4 border-t border-zinc-100 pt-5">
         {exhausted && (
           <p data-testid="free-tier-blocked" role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
-            {t('billing.freeUsedUp', { limit: formatCalls(free.limit), calls: formatCalls(CALLS_PER_PLAN_UNIT) })}
+            {t('billing.freeAllUsed', { limit: formatCalls(free.limit) })}
           </p>
         )}
         <div>

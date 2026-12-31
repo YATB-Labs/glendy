@@ -103,14 +103,15 @@ function Manage({ billing }: { billing: Billing }) {
       <CallPlanCard
         key={billing.calls.selectedBrandId}
         brandId={billing.calls.selectedBrandId}
-        brandName={billing.calls.selectedBrandName}
         plan={billing.plan}
+        members={billing.members}
       />
       {billing.autoReplies && (
         <WatermarkCard
           key={`replies-${billing.calls.selectedBrandId}`}
           brandId={billing.calls.selectedBrandId}
           plan={billing.plan}
+          members={billing.members}
           sample={{ name: billing.calls.selectedBrandName, text: t('replies.defaultReplyThanks') }}
         />
       )}

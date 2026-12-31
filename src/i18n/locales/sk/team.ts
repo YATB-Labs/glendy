@@ -6,7 +6,6 @@ export default {
   membersTab: 'Členovia',
   invitesTab: 'Pozvánky',
   invitePeople: 'Pozvať ľudí',
-  sendInvite: 'Odoslať pozvánku',
   emails: 'E-mailové adresy',
   emailsHint: 'Adresy oddeľte čiarkami',
   emailInvalid: 'Skontrolujte túto adresu: {email}',

@@ -2,6 +2,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookie, setCookie } from '@tanstack/react-start/server'
 import { z } from 'zod'
+import { getSeatPlan } from '#/server/billing/seats'
 import { renameBrand, renameBrandInput, requireBrand } from '#/server/brands'
 import { ACTIVE_BRAND_COOKIE, requireVerifiedUser, verifiedUser, webActor } from '#/server/session'
 import { getPublicConfig } from '#/server/viewer'
@@ -28,8 +29,8 @@ export const fetchTeamPage = createServerFn({ method: 'GET' }).handler(async () 
   const who = await webActor()
   const team = await listMembers(who, {})
   if (!team.ok) return team
-  const invites = canManage(team.role) ? await listInvites(who, { brandId: team.brandId }) : null
-  return { ...team, invites: invites?.ok ? invites.invites : [], now: Date.now() }
+  const [invites, seatPlan] = canManage(team.role) ? await Promise.all([listInvites(who, { brandId: team.brandId }), getSeatPlan(who, { brandId: team.brandId })]) : [null, null]
+  return { ...team, seatPlan, invites: invites?.ok ? invites.invites : [], now: Date.now() }
 })
 
 export const renameTeam = createServerFn({ method: 'POST' })

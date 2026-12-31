@@ -9,8 +9,8 @@ import { AUTO_REPLY_ADDON_PRICE } from '#/lib/billing'
 import { heroAgents, pricingTiers } from '#/lib/site'
 
 const WORDS = {
-  free: { name: 'landing.pricingFreeName', per: 'landing.pricingFreePer', callsPer: 'landing.pricingFreeCalls', note: null, replies: 'landing.pricingFreeReplies' },
-  monthly: { name: 'landing.pricingMonthlyName', per: 'landing.pricingMonthlyPer', callsPer: 'landing.pricingMonthlyCalls', note: 'landing.pricingMonthlyEstimate', replies: 'landing.pricingMonthlyReplies' },
+  free: { name: 'landing.pricingFreeName', per: 'landing.pricingFreePer', replies: 'landing.pricingFreeReplies' },
+  monthly: { name: 'landing.pricingMonthlyName', per: 'landing.pricingSeatPer', replies: 'landing.pricingMonthlyReplies' },
 } as const
 
 /** The agents that make the calls, as a row of circles that overlap up to, but not over, each logo. */
@@ -45,7 +45,8 @@ function Included({ children }: { children: ReactNode }) {
 }
 
 export function Pricing({ autoReplies }: { autoReplies: boolean }) {
-  const { t, locale } = useI18n()
+  const { t, rich, locale } = useI18n()
+  const strong = (words: ReactNode) => <span className="font-bold text-zinc-950">{words}</span>
   return (
     <section id="pricing" aria-labelledby="pricing-heading" className="scroll-mt-4 px-4 py-16 sm:py-20">
       <h2 id="pricing-heading" className="mx-auto max-w-2xl text-center font-display text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">
@@ -69,9 +70,14 @@ export function Pricing({ autoReplies }: { autoReplies: boolean }) {
               <div className="mt-6 flex-1 space-y-4">
                 <Included>
                   <p className="text-base text-zinc-700">
-                    <span className="font-bold text-zinc-950">{new Intl.NumberFormat(locale).format(tier.calls)}</span> {t(words.callsPer)}
+                    {tier.calls === null ? (
+                      rich('landing.pricingUnlimitedCalls', { strong })
+                    ) : (
+                      <>
+                        {strong(new Intl.NumberFormat(locale).format(tier.calls))} {t('landing.pricingFreeCalls')}
+                      </>
+                    )}
                   </p>
-                  {words.note && <p className="text-sm text-zinc-500">{t(words.note)}</p>}
                   <AgentLogos />
                 </Included>
                 {autoReplies && (

@@ -6,7 +6,6 @@ export default {
   membersTab: 'Jäsenet',
   invitesTab: 'Kutsut',
   invitePeople: 'Kutsu ihmisiä',
-  sendInvite: 'Lähetä kutsu',
   emails: 'Sähköpostiosoitteet',
   emailsHint: 'Erota osoitteet pilkuilla',
   emailInvalid: 'Tarkista tämä osoite: {email}',

@@ -6,7 +6,6 @@ export default {
   membersTab: 'Członkowie',
   invitesTab: 'Zaproszenia',
   invitePeople: 'Zaproś osoby',
-  sendInvite: 'Wyślij zaproszenie',
   emails: 'Adresy e-mail',
   emailsHint: 'Oddziel adresy przecinkami',
   emailInvalid: 'Sprawdź ten adres: {email}',

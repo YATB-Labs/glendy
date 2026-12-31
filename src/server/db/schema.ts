@@ -1800,6 +1800,9 @@ export const agentCallSubscription = sqliteTable(
       .references(() => byomSubscriptionStatus.code),
     quantity: integer('quantity').notNull().default(1),
     autoReplyAddon: integer('auto_reply_addon', { mode: 'boolean' }).notNull().default(false),
+    // Stripe's metadata `seats: 'members'`: `quantity` follows the brand's member count (src/server/billing/seats.ts). False for
+    // a plan sold per 100,000 calls, until scripts/backfill-seats.ts has moved it.
+    billedPerMember: integer('billed_per_member', { mode: 'boolean' }).notNull().default(false),
     cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }).notNull().default(false),
     currentPeriodStart: ms('current_period_start'),
     currentPeriodEnd: ms('current_period_end'),
@@ -1853,6 +1856,7 @@ export const agentCallPeriodUsage = sqliteTable(
   (t) => [primaryKey({ columns: [t.brandId, t.periodStartMs] })],
 )
 
+// Nothing reads or writes it since the plan has no call limit.
 export const agentCallLimitAlert = sqliteTable(
   'agent_call_limit_alert',
   {
@@ -1866,8 +1870,8 @@ export const agentCallLimitAlert = sqliteTable(
 )
 
 // One row per billing event already sent to PostHog (src/server/billing/analytics.ts) or, with a `slack:` key, to Slack
-// (src/server/billing/slack-alerts.ts), so a repeated Stripe delivery is not sent again. The emails about calls that came
-// back claim theirs here too: `email:plan_renewed:<brand>:<period>` and `loops:free_calls_reset:<week>:<user>`.
+// (src/server/billing/slack-alerts.ts), so a repeated Stripe delivery is not sent again. The email about free calls that
+// came back claims its own here too: `loops:free_calls_reset:<week>:<user>`.
 export const billingAnalyticsEvent = sqliteTable('billing_analytics_event', {
   eventKey: text('event_key').primaryKey(),
   createdAt: timestamps.createdAt,

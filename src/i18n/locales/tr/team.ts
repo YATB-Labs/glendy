@@ -6,7 +6,6 @@ export default {
   membersTab: 'Üyeler',
   invitesTab: 'Davetler',
   invitePeople: 'Kişi davet et',
-  sendInvite: 'Davet gönder',
   emails: 'E-posta adresleri',
   emailsHint: 'Adresleri virgülle ayır',
   emailInvalid: 'Bu adresi kontrol et: {email}',

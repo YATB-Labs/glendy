@@ -6,7 +6,6 @@ export default {
   membersTab: 'Членове',
   invitesTab: 'Покани',
   invitePeople: 'Канене на хора',
-  sendInvite: 'Изпращане на покана',
   emails: 'Имейл адреси',
   emailsHint: 'Разделяйте адресите със запетаи',
   emailInvalid: 'Проверете този адрес: {email}',

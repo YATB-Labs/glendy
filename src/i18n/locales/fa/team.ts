@@ -6,7 +6,6 @@ export default {
   membersTab: 'اعضا',
   invitesTab: 'دعوت‌ها',
   invitePeople: 'دعوت افراد',
-  sendInvite: 'ارسال دعوت',
   emails: 'نشانی‌های ایمیل',
   emailsHint: 'نشانی‌ها را با ویرگول جدا کنید',
   emailInvalid: 'این نشانی را بررسی کنید: {email}',

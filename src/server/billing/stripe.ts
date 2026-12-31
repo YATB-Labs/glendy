@@ -12,6 +12,10 @@ export class StripeError extends Error {
   }
 }
 
+/** The saved card was declined, or there is none (`resource_missing`), such as after a promotion code made Checkout free. */
+export const paymentRefused = (error: unknown) =>
+  error instanceof StripeError && (error.status === 402 || (error.status === 400 && error.code === 'resource_missing'))
+
 /** Stripe's form encoding of nested params: `{ a: { b: [1] } }` is `a[b][0]=1`. */
 export function formEncode(params: Record<string, unknown>) {
   const out = new URLSearchParams()
