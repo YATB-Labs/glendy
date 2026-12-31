@@ -15,9 +15,9 @@ export default {
   fileTooLarge: '{name} is {size}. The limit is 10 MB a slide.',
   fileRefused: '{name}: {reason}',
 
-  libraryIntro: 'Styles your agent follows when it designs your carousels.',
+  libraryAbout: 'Saved styles your agent follows when it designs for you.',
   libraryEmptyTitle: 'What’s your style?',
-  libraryEmptyPitch: `Show ${siteConfig.name} the slides you wish you’d made and say what you love about them. Your carousels start out looking like you.`,
+  libraryEmptyAbout: `Show ${siteConfig.name} the slides you wish you’d made and say what you love about them. Your designs start out looking like you.`,
   libraryEmptyStarters: ' Or start from one of the starters below.',
   libraryJustAdded: 'Just added · make it yours',
   newStyle: 'New style',

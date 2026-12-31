@@ -1,6 +1,6 @@
 # Styles
 
-A **style** is a saved look a creator wants their carousels to have. It has a name, free-form **instructions** that describe the style in the creator's own words, and up to 20 **reference slides**: screenshots of carousels or single slides they love. A creator can keep several styles. This round covers create, update and delete; nothing else.
+A **style** is a saved look a creator wants their designs to have. It has a name, free-form **instructions** that describe the style in the creator's own words, and up to 20 **reference slides**: screenshots of carousels or single slides they love. A creator can keep several styles. This round covers create, update and delete; nothing else.
 
 This round designs creating and managing styles, and the data they are stored as.
 
@@ -36,7 +36,7 @@ A style's guidance is one plain-text field, **Instructions**. The creator writes
 
 ## Where styles live
 
-A sidebar entry, **Carousel Styles** at `/styles`, after Video to carousel. `NAV` in `src/routes/_app.tsx` gains `{ label: 'Carousel Styles', to: '/styles' }`.
+A sidebar entry, **Styles** at `/styles`, after Video to carousel. `NAV` in `src/routes/_app.tsx` gains `{ label: 'Styles', to: '/styles' }`.
 
 - A style belongs to the brand, not to one conversion, and later features (captions, publish) can use it too. Tucking it inside Video to carousel would hide it.
 - The follow-up picker on `/carousels/new` will link to **New style**, so a creator can find styles from the place they need one.
@@ -52,7 +52,7 @@ Routes are files under `src/routes/_app/`: `styles.index.tsx` (`/styles`), `styl
 
 The mascot (happy), "What's your style?", one sentence, and **New style**. Same dashed panel as the Video to carousel empty state.
 
-> Show Glendy the slides you wish you'd made and say what you love about them. Your carousels start out looking like you.
+> Show Glendy the slides you wish you'd made and say what you love about them. Your designs start out looking like you.
 
 ### 2. Library (`/styles`)
 
@@ -175,8 +175,8 @@ The brand comes from `siteConfig.name` ("Glendy"). The rest is sentence case, li
 | Where | Copy |
 | --- | --- |
 | Sidebar | Styles |
-| Page subtitle | Styles your agent follows when it designs your carousels. |
-| Empty state | **What's your style?** Show Glendy the slides you wish you'd made and say what you love about them. Your carousels start out looking like you. |
+| Page subtitle | Saved styles your agent follows when it designs for you. |
+| Empty state | **What's your style?** Show Glendy the slides you wish you'd made and say what you love about them. Your designs start out looking like you. |
 | Primary button | New style |
 | Empty style card | Empty so far. Add a slide or some instructions. |
 | Title placeholder | Name this style |

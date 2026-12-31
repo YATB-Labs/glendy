@@ -113,8 +113,8 @@ export function StyleLibrary({ brandId, styles, starters }: { brandId: string; s
     <main className="mx-auto max-w-5xl px-4 pt-10 pb-20">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('common.navStyles')}</h1>
-          <p className="mt-1 text-sm text-zinc-600">{t('styles.libraryIntro')}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('common.navSavedStyles')}</h1>
+          <p className="mt-1 text-sm text-zinc-600">{t('styles.libraryAbout')}</p>
         </div>
         {styles.length > 0 && <NewStyleLink count={styles.length} />}
       </div>
@@ -123,7 +123,7 @@ export function StyleLibrary({ brandId, styles, starters }: { brandId: string; s
           <GlendyMark size={72} mood="happy" className="mx-auto" />
           <h2 className="mt-4 text-lg font-semibold tracking-tight">{t('styles.libraryEmptyTitle')}</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-zinc-600">
-            {t('styles.libraryEmptyPitch')}
+            {t('styles.libraryEmptyAbout')}
             {starters.length > 0 && t('styles.libraryEmptyStarters')}
           </p>
           <div className="mt-6">
@@ -485,7 +485,7 @@ export function StyleEditor({
     <Root className={onUse ? 'flex-1 px-6 pb-6' : 'mx-auto max-w-5xl px-4 pt-8 pb-20'}>
       {!onUse && (
         <Link to="/styles" className="text-sm font-medium text-brand-700 hover:underline">
-          <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t('common.navStyles')}
+          <span aria-hidden className="inline-block rtl:-scale-x-100">←</span> {t('common.navSavedStyles')}
         </Link>
       )}
 
