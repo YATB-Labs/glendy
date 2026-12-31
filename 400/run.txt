@@ -1,0 +1,22 @@
+  ✓ the plan is saved from Stripe
+
+1. Free weekly calls came back
+  ✓ the cron tells Loops about the one person on the free tier who used calls last week, and names their brand
+    sent to Loops: [{"userId":"free","eventName":"free_calls_reset","eventProperties":{"brandNames":"free Studio"}}]
+    D1 claims: ["loops:free_calls_reset:1798416000000:free"]
+  ✓ a second run sends nothing more
+  ✓ and the claim is still one row
+
+2. The monthly plan renewed
+  ✓ the new period reaches D1
+  ✓ it sends nothing before the payment
+  ✓ a failed payment sends nothing
+  ✓ a paid plan change sends nothing
+    email to paid@example.com: "paid Studio's plan renewed, so all 200,000 monthly MCP calls are available again. See your usage: http://localhost:3157/billing?brand=paid-brand"
+  ✓ the paid renewal emails the owner once
+    D1 claims: ["email:plan_renewed:paid-brand:1798750451000","loops:free_calls_reset:1798416000000:free"]
+  ✓ a second delivery sends nothing more
+  ✓ the weekday cron adds nothing for the plan
+  ✓ and there is one claim for each email
+
+12 checks passed
