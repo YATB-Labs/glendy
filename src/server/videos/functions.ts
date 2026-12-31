@@ -110,7 +110,7 @@ export const fetchVideoReview = createServerFn({ method: 'GET' })
   })
 
 export const createVideoCommentFn = createServerFn({ method: 'POST' })
-  .validator(createVideoCommentInput)
+  .validator(createVideoCommentInput.omit({ forGuests: true }))
   .handler(async ({ data }) => createVideoComment(await reviewer(), data))
 
 export const createVideoCommentReplyFn = createServerFn({ method: 'POST' })

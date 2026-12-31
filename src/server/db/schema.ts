@@ -2159,7 +2159,7 @@ export const videoComment = sqliteTable(
     fromGuest: integer('from_guest', { mode: 'boolean' }).notNull().default(false),
     // Whether only the team sees it, or everyone who can open the video's link. A reply in a team-only thread is team only.
     teamOnly: integer('team_only', { mode: 'boolean' }).notNull().default(true),
-    // A reply an agent wrote for guests that nobody in the team has approved yet (src/server/videos/agent-replies.ts).
+    // A reply or comment an agent wrote for guests that nobody in the team has approved yet (src/server/videos/agent-replies.ts).
     // Always team only until then, so whatever keeps those from guests keeps this too.
     unsent: integer('unsent', { mode: 'boolean' }).notNull().default(false),
     body: text('body').notNull(),

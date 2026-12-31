@@ -212,8 +212,8 @@ type ListProps = {
   shared: boolean
   /** Null on the review page, where nobody can send: the agent has its key. */
   replies: WaitingReplies | null
-  /** Opens the window that changes this reply. */
-  onEdit: (replyId: string) => void
+  /** Opens the window that changes a reply or new comment that waits. */
+  onEdit: (commentId: string) => void
   onChange: () => Promise<void>
 }
 
@@ -227,7 +227,7 @@ export function VideoComments({ threads, earlier, ...list }: ListProps & { threa
   const resolved = threads.length - open.length
   const listed = showResolved ? threads : open
   const goes = [...threads, ...earlier].flatMap((thread) => (thread.id === deleting ? [thread, ...thread.replies] : thread.replies.filter((reply) => reply.id === deleting)))
-  const discards = goes[0]?.id === deleting && 'unsent' in goes[0] && goes[0].unsent
+  const discards = goes[0]?.unsent
   const row = (thread: VideoCommentThread) => <Thread key={thread.id} thread={thread} onDelete={setDeleting} {...list} />
 
   return (
@@ -259,12 +259,12 @@ export function VideoComments({ threads, earlier, ...list }: ListProps & { threa
       )}
       {deleting && (
         <DeleteDialog
-          title={t(discards ? 'videos.discardTitle' : 'videos.deleteCommentTitle')}
-          warning={t(discards ? 'videos.discardWarning' : goes.some((comment) => comment.attachments.length > 0) ? 'videos.deleteKeepsFilesWarning' : goes.length > 1 ? 'videos.deleteThreadWarning' : 'videos.deleteCommentWarning')}
+          title={t(discards ? 'videos.discardDraftTitle' : 'videos.deleteCommentTitle')}
+          warning={t(discards && goes.length === 1 ? 'videos.discardWarning' : goes.some((comment) => comment.attachments.length > 0) ? 'videos.deleteKeepsFilesWarning' : goes.length > 1 ? 'videos.deleteThreadWarning' : 'videos.deleteCommentWarning')}
           confirm={t(discards ? 'videos.discard' : 'videos.deleteComment')}
           onDelete={async () => {
             const result = await deleteVideoCommentFn({ data: { commentId: deleting, onlyUnsent: discards } })
-            return !result.ok && result.error === 'not_waiting' ? t('videos.replyAlreadySent') : result
+            return !result.ok && result.error === 'not_waiting' ? t('videos.commentAlreadySent') : result
           }}
           onClose={() => setDeleting(null)}
           onDeleted={async () => {
@@ -386,6 +386,17 @@ function Thread({ thread, shown, onShow, onOpenFile, now, shared, replies, onEdi
   const [error, setError] = useState<string | null>(null)
   const { timeMs, versionNumber, resolvedAt } = thread
   const waiting = waitingIn(thread)
+  /** The card of a reply or new comment that waits. */
+  const card = (comment: Waiting['reply']) => {
+    const waits = waiting.find((one) => one.reply === comment)
+    return (
+      waits && (
+        <WaitingComment waiting={waits} replies={replies} shared={shared} onEdit={onEdit} onDiscard={onDelete}>
+          <ReplyProof reply={comment} shown={shown} onShow={onShow} onOpenFile={onOpenFile} />
+        </WaitingComment>
+      )
+    )
+  }
 
   async function resolve() {
     setSaving(true)
@@ -400,31 +411,24 @@ function Thread({ thread, shown, onShow, onOpenFile, now, shared, replies, onEdi
     <li className="border-t border-zinc-100 py-3">
       <div className="flex items-start gap-3">
         {versionNumber !== null && <Place at={{ versionNumber, timeMs }} shown={shown} onShow={onShow} />}
-        <Words comment={thread} now={now} resolved={resolvedAt !== null} teamOnly={shared && thread.teamOnly} />
+        {card(thread) ?? <Words comment={named(thread)} now={now} resolved={resolvedAt !== null} teamOnly={shared && thread.teamOnly} />}
       </div>
-      <Attachments files={thread.attachments} onOpenFile={onOpenFile} />
+      {!thread.unsent && <Attachments files={thread.attachments} onOpenFile={onOpenFile} />}
       {thread.replies.length > 0 && (
         <ul className="mt-3 space-y-3 border-s-2 border-zinc-100 ps-3">
-          {thread.replies.map((reply) => {
-            const waits = waiting.find((one) => one.reply === reply)
-            const proof = <ReplyProof reply={reply} shown={shown} onShow={onShow} onOpenFile={onOpenFile} />
-            if (waits)
-              return (
-                <WaitingReply key={reply.id} waiting={waits} replies={replies} shared={shared} onEdit={onEdit} onDiscard={onDelete}>
-                  {proof}
-                </WaitingReply>
-              )
-            return (
-              <li key={reply.id}>
-                {/* Once sent, it is of the person who approved it. */}
-                <Words comment={reply.teamOnly ? reply : { ...reply, agent: null }} now={now} teamOnly={shared && reply.teamOnly && !thread.teamOnly} />
-                {proof}
-                <button type="button" aria-label={t('videos.deleteReply')} onClick={() => onDelete(reply.id)} className={LINK}>
-                  {t('common.delete')}
-                </button>
-              </li>
-            )
-          })}
+          {thread.replies.map((reply) => (
+            <li key={reply.id}>
+              {card(reply) ?? (
+                <>
+                  <Words comment={named(reply)} now={now} teamOnly={shared && reply.teamOnly && !thread.teamOnly} />
+                  <ReplyProof reply={reply} shown={shown} onShow={onShow} onOpenFile={onOpenFile} />
+                  <button type="button" aria-label={t('videos.deleteReply')} onClick={() => onDelete(reply.id)} className={LINK}>
+                    {t('common.delete')}
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
         </ul>
       )}
       <FormError message={error} />
@@ -432,12 +436,17 @@ function Thread({ thread, shown, onShow, onOpenFile, now, shared, replies, onEdi
         <button type="button" aria-expanded={replying} onClick={() => setReplying(!replying)} className={LINK}>
           {t('videos.reply')}
         </button>
-        <button type="button" disabled={saving} onClick={() => void resolve()} className={LINK}>
-          {t(resolvedAt ? 'videos.reopen' : 'videos.resolve')}
-        </button>
-        <button type="button" aria-label={t('videos.deleteComment')} onClick={() => onDelete(thread.id)} className={LINK}>
-          {t('common.delete')}
-        </button>
+        {/* One that waits has Send and Discard instead. */}
+        {!thread.unsent && (
+          <>
+            <button type="button" disabled={saving} onClick={() => void resolve()} className={LINK}>
+              {t(resolvedAt ? 'videos.reopen' : 'videos.resolve')}
+            </button>
+            <button type="button" aria-label={t('videos.deleteComment')} onClick={() => onDelete(thread.id)} className={LINK}>
+              {t('common.delete')}
+            </button>
+          </>
+        )}
       </div>
       {replying && (
         <ReplyForm
@@ -454,21 +463,21 @@ function Thread({ thread, shown, onShow, onOpenFile, now, shared, replies, onEdi
   )
 }
 
-/** A reply an agent wrote for a guest. It waits here until someone in the team sends or discards it. */
-function WaitingReply({
-  waiting: { reply, to, lastCommentId },
+/** A reply or new comment an agent wrote for guests. It waits here until someone in the team sends or discards it. */
+function WaitingComment({
+  waiting: { reply, to, last },
   replies,
   shared,
   onEdit,
   onDiscard,
   children,
-}: { waiting: Waiting; onDiscard: (replyId: string) => void; children: ReactNode } & Pick<ListProps, 'replies' | 'shared' | 'onEdit'>) {
+}: { waiting: Waiting; onDiscard: (commentId: string) => void; children: ReactNode } & Pick<ListProps, 'replies' | 'shared' | 'onEdit'>) {
   const { t } = useI18n()
   const body = replies?.wordsOf(reply) ?? reply.body
   return (
-    <li className="rounded-2xl bg-brand-50 p-3 text-sm">
+    <div className="min-w-0 flex-1 rounded-2xl bg-brand-50 p-3 text-sm">
       <p className="flex flex-wrap items-center gap-x-2 leading-6">
-        <span className="font-medium">{t('videos.replyTo', { name: to.author.name ?? t('videos.guest') })}</span>
+        <span className="font-medium">{to ? t('videos.replyTo', { name: to.author.name ?? t('videos.guest') }) : t('videos.newComment')}</span>
         <span className="rounded-full bg-white px-2 text-xs/6 font-medium text-brand-700">{t('videos.aiDraft')}</span>
       </p>
       <p dir="auto" className="break-words whitespace-pre-wrap text-zinc-700">
@@ -483,7 +492,7 @@ function WaitingReply({
             {/* Nobody outside the team could read it while the video is only theirs. */}
             {shared && (
               <>
-                <button type="button" disabled={body.trim() === ''} onClick={() => replies.send([{ commentId: reply.id, body: body.trim(), lastCommentId }])} className={buttonClass('primary', 'sm')}>
+                <button type="button" disabled={body.trim() === ''} onClick={() => replies.send([{ commentId: reply.id, body: body.trim(), lastCommentId: last?.id ?? null }])} className={buttonClass('primary', 'sm')}>
                   {t('videos.send')}
                 </button>
                 <button type="button" onClick={() => onEdit(reply.id)} className={LINK}>
@@ -497,11 +506,14 @@ function WaitingReply({
           </div>
         )
       )}
-    </li>
+    </div>
   )
 }
 
 const LABEL = 'rounded-full bg-zinc-100 px-2 text-xs/6 font-medium text-zinc-700'
+
+/** Once an agent's words are sent, they are of the person who approved them. */
+export const named = <C extends { agent: string | null; teamOnly: boolean }>(comment: C) => (comment.teamOnly ? comment : { ...comment, agent: null })
 
 type Written = { body: string; agent?: string | null; author: { name: string | null; you: boolean; guest: boolean }; createdAt: Date }
 
