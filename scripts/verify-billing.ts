@@ -4,17 +4,15 @@
 //    unmetered; a brand call that fails inside the tool does not count; the 100th brand call is admitted, the 101st is refused
 //    with weekly_free_limit_reached (100 / 100, the Monday 00:00 UTC reset, a /billing link). A second brand of the same user shares the exhausted allowance. /billing and /mcp
 //    show the block. Moving the count into last week's row (a new UTC week) admits calls again from 0.
-// 2. Monthly plan ($20/month per 100,000 MCP calls, the sandbox price STRIPE_CALL_PLAN_PRICE_ID from .dev.vars): subscribe Brand 1
-//    through Stripe Checkout, which offers the quantity, at quantity 1 with card 4242. Every later change is made in the real
-//    Stripe Customer Portal. With the free allowance spent, subscribed calls are admitted from the plan and never touch the
-//    free count. /mcp says the plan brands keep working while Brand 2 has no plan, and shows no free-limit banner once every
-//    brand has one.
+// 2. Monthly plan ($20/month per member, unlimited MCP calls, the sandbox price STRIPE_CALL_PLAN_PRICE_ID from .dev.vars):
+//    subscribe Brand 1 through Stripe Checkout, which asks for one seat and offers no quantity, with card 4242. With the free
+//    allowance spent, subscribed calls are admitted and never touch the free count, also past 100,000 in a period. /mcp says
+//    the plan brands keep working while Brand 2 has no plan, and shows no free-limit banner once every brand has one.
 //    100k and >1M weekly Slack alerts land once each on a local mock of Slack's chat.postMessage; a Slack ok:false leaves
-//    the MCP call unharmed. The call that reaches 100,000 is admitted; the next is refused with monthly_limit_reached, the
-//    owner is emailed once, and /billing shows the blocked banner. "Add calls" raises the quantity to 2 in the portal, which
-//    charges Stripe's proration and unblocks at once; reaching 200,000 blocks and emails again. A decrease in the portal is
-//    scheduled at period end, so the plan keeps 2 units. A Stripe billing-cycle reset starts a fresh period count. Cancel
-//    and renew in the portal, then canceling in Stripe puts Brand 1 back on the (spent) free allowance.
+//    the MCP call unharmed. A second person accepts an invite: Stripe's quantity is 2 and the next bill has the proration.
+//    Removed on /team, it is 1 again. A quantity raised in the real Customer Portal goes back to the member count. A Stripe
+//    billing-cycle reset starts a fresh period count. Cancel and renew in the portal, then canceling in Stripe puts Brand 1
+//    back on the (spent) free allowance.
 // 3. No SLACK_ALERTS_CHANNEL_ID secret: calls are counted, nothing is posted.
 // 4. Billing off (self-hosted): no Billing sidebar item, /billing returns 404, MCP calls succeed unmetered past the free limit.
 // 2i. The billing funnel (docs/billing-funnel.md) on a local PostHog receiver: each step above sends its event once, a
@@ -22,7 +20,7 @@
 // Usage: npm run verify:billing
 //
 // Promotion codes (npm run verify:billing-promo, its own state): a sandbox 100%-off code redeemed in the monthly plan's
-// Checkout, which then asks for no card. The plan turns on, takes a unit and renews at $0. The coupon and customer are
+// Checkout, which then asks for no card. The plan turns on, takes a second member and renews at $0. The coupon and customer are
 // deleted at the end. Run it after verify:billing, not alongside: both rewrite .dev.vars and hear every event of the one
 // sandbox account.
 //
@@ -38,7 +36,7 @@
 //
 // The auto-reply add-on (npm run verify:billing-addon, its own state): needs STRIPE_AUTO_REPLY_ADDON_PRICE_ID too. With the
 // monthly plan alone the rule editor keeps the watermark on and offers the add-on. Bought there, it goes on the same
-// subscription as a second item, a calls unit is added beside it, a declined card changes nothing, and a removal made in
+// subscription as a second item, a second member is added beside it, a declined card changes nothing, and a removal made in
 // Stripe or on /billing, or a canceled subscription, locks the watermark again. Then the same pages with the auto-reply flag
 // off (nothing about it shows) and with billing off (the watermark is free to turn off).
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -56,6 +54,8 @@ import { FAKE_AI_PORT, startFakeAi, type FakeAiRequest } from './fake-ai.ts'
 import { checksPassed, codeSentTo, d1Rows, expectEqual, hydrated, ok, pickOption, finishWelcomeStory, sleep, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
+/** The Subscribe button of a team of one. */
+const SUBSCRIBE = 'Subscribe for 1 person · $20/mo'
 const SPENT = `${FREE_WEEKLY_MCP_LIMIT} / ${FREE_WEEKLY_MCP_LIMIT}`
 const origDevVars = readFileSync('.dev.vars', 'utf8')
 const parsedDevVars = parseEnv(origDevVars) as Record<string, string | undefined>
@@ -248,15 +248,25 @@ async function signUp(page: Page) {
   ok(`signed up ${user.email} and finished onboarding`)
 }
 
-function seedMcpToken() {
+function seedMcpToken(person = userId()) {
   const accessToken = `glendy_at_${randomBytes(24).toString('hex')}`
   const refreshToken = `glendy_rt_${randomBytes(24).toString('hex')}`
   const future = Date.now() + 3600_000
-  d1Rows(`insert into mcp_oauth_client (id, name, redirect_uris) values ('cli-billing', 'Billing Verify Agent', '["http://localhost/cb"]')`)
+  d1Rows(`insert or ignore into mcp_oauth_client (id, name, redirect_uris) values ('cli-billing', 'Billing Verify Agent', '["http://localhost/cb"]')`)
   d1Rows(
-    `insert into mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) values ('gr-billing', ${sql(userId())}, 'cli-billing', 'localhost', 'mcp', ${sql(`${BASE}/api/mcp`)}, ${sql(sha256(accessToken))}, ${future}, ${sql(sha256(refreshToken))}, ${future})`,
+    `insert into mcp_oauth_grant (id, user_id, client_id, redirect_host, scope, resource, access_token_hash, access_expires_at, refresh_token_hash, refresh_expires_at) values (${sql(`gr-${person}`)}, ${sql(person)}, 'cli-billing', 'localhost', 'mcp', ${sql(`${BASE}/api/mcp`)}, ${sql(sha256(accessToken))}, ${future}, ${sql(sha256(refreshToken))}, ${future})`,
   )
   return accessToken
+}
+
+/** The brand's owner invites a second person, who has an account, and they accept: both as an agent does it. */
+async function secondMember(token: string, brandId: string) {
+  const email = `mate+${run}@example.com`
+  d1Rows(`insert into user (id, name, email, email_verified) values ('mate', 'Mate Member', ${sql(email)}, 1)`)
+  const mate = seedMcpToken('mate')
+  const invited = await mcpCall(token, 900, 'invite_member', { brandId, emails: [email], role: 'member' })
+  const [{ inviteId }] = invited.structuredContent.results as { inviteId: string }[]
+  return { token: mate, accept: () => mcpCall(mate, 901, 'accept_invite', { inviteId }) }
 }
 
 async function startWebhookGate() {
@@ -411,10 +421,10 @@ async function openPortalPlan(page: Page) {
   await page.getByTestId('update-subscription-button').waitFor()
 }
 
-async function changeUnits(page: Page, step: 'increment' | 'decrement', confirm: RegExp) {
+async function raiseQuantity(page: Page) {
   await page.getByText('Adjust plan').click()
-  await page.getByTestId(`quantity-input-${step}-button`).click()
-  await portalButton(page, confirm).click()
+  await page.getByTestId('quantity-input-increment-button').click()
+  await portalButton(page, /^Confirm/).click()
 }
 
 async function backFromPortal(page: Page) {
@@ -442,10 +452,6 @@ const periodUsed = (brandId: string, periodStartMs?: number) =>
       `select call_count as n from agent_call_period_usage where brand_id = ${sql(brandId)} ${periodStartMs === undefined ? '' : `and period_start_ms = ${periodStartMs}`} order by period_start_ms desc limit 1`,
     )[0]?.n ?? 0,
   )
-const limitAlerts = (brandId: string) =>
-  d1Rows(`select limit_calls, sent_at is not null as sent from agent_call_limit_alert where brand_id = ${sql(brandId)} order by limit_calls`)
-    .map((r) => `${r.limit_calls}:${r.sent}`)
-    .join(',')
 const text = async (page: Page, testId: string) => (await page.getByTestId(testId).innerText()).replace(/\s+/g, ' ').trim()
 
 async function journey(page: Page) {
@@ -465,7 +471,7 @@ async function journey(page: Page) {
   expectEqual('free card shows no calls used', await text(page, 'free-tier-usage'), `0 / ${FREE_WEEKLY_MCP_LIMIT} free MCP calls this week`)
   expectEqual('free card names the Monday 00:00 UTC reset', /^Resets Mon, \w{3} \d{1,2} · 00:00 UTC$/.test(await text(page, 'free-tier-reset')), true)
   expectEqual('no pay-as-you-go calls on /billing', await page.getByText(/pay[- ]as[- ]you[- ]go|backup calls|prepaid/i).count(), 0)
-  await page.getByRole('button', { name: 'Subscribe · $20/mo per 100,000 calls' }).waitFor()
+  await page.getByRole('button', { name: SUBSCRIBE }).waitFor()
 
   console.log('\n1b. Real MCP calls: list_brands and unowned targets are free, brand calls count')
   expectEqual('list_brands succeeds', (await mcpCall(token, 1, 'list_brands', {})).isError, false)
@@ -501,7 +507,7 @@ async function journey(page: Page) {
   const message = String(blocked.structuredContent.message)
   expectEqual(
     'the message says how many are used, when it resets, and how to subscribe',
-    [SPENT, 'Monday 00:00 UTC', resetsAt, `${BASE}/billing/upgrade?brand=${encodeURIComponent(brand1Id)}`, '$20/mo'].filter((part) => !message.includes(part)).join(', '),
+    [SPENT, 'Monday 00:00 UTC', resetsAt, `${BASE}/billing/upgrade?brand=${encodeURIComponent(brand1Id)}`, '$20/month per person'].filter((part) => !message.includes(part)).join(', '),
     '',
   )
   expectEqual('the refused call is not counted', freeUsed(), FREE_WEEKLY_MCP_LIMIT)
@@ -520,7 +526,7 @@ async function journey(page: Page) {
   expectEqual(
     'blocked banner on /billing',
     await text(page, 'free-tier-blocked'),
-    `All ${FREE_WEEKLY_MCP_LIMIT} free MCP calls used this week. Subscribe below for 100,000 calls/mo, or wait for Monday's reset.`,
+    `All ${FREE_WEEKLY_MCP_LIMIT} free MCP calls used this week. Subscribe below for unlimited calls, or wait for Monday's reset.`,
   )
   await shot(page, 'free-blocked')
   await page.goto(`${BASE}/mcp`)
@@ -547,18 +553,18 @@ async function journey(page: Page) {
 }
 
 async function planJourney(page: Page, token: string, brand1Id: string, brand2Id: string) {
-  console.log('\n2. Monthly plan: $20/month per 100,000 calls with card 4242')
+  console.log('\n2. Monthly plan: $20/month per person with card 4242')
   const billingUrl1 = `${BASE}/billing?brand=${encodeURIComponent(brand1Id)}`
   expectEqual('weekly monitor counted the successful free calls on Brand 1', weekCount(brand1Id), 102)
   d1Rows(`update agent_call_free_weekly_usage set call_count = ${FREE_WEEKLY_MCP_LIMIT} where user_id = ${sql(userId())} and week_start_ms = ${weekStartMs()}`)
   await page.goto(billingUrl1)
   await hydrated(page, 'button')
-  await page.getByText('$20/mo per 100,000 MCP calls').waitFor()
+  await page.getByText('$20/mo per person, unlimited MCP calls').waitFor()
   await shot(page, 'plan-subscribe')
-  await page.getByRole('button', { name: 'Subscribe · $20/mo per 100,000 calls' }).click()
+  await page.getByRole('button', { name: SUBSCRIBE }).click()
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
-  await page.getByTestId('line-item-adjustable-qty').waitFor()
-  expectEqual('Stripe Checkout offers the quantity, starting at 1', await text(page, 'line-item-adjustable-qty'), 'Qty 1')
+  await page.getByText(/\$20\.00/).first().waitFor()
+  expectEqual('Stripe Checkout offers no other quantity', await page.getByTestId('line-item-adjustable-qty').count(), 0)
   await shot(page, 'stripe-checkout')
   await cancelCheckout(page)
   await page.getByText('No charge. The monthly plan is still available below.').waitFor()
@@ -566,7 +572,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await page.reload()
   await hydrated(page, 'button')
   // A second Checkout, left open without its cancel link. Both sessions then expire, as Stripe does after 24 hours.
-  await page.getByRole('button', { name: 'Subscribe · $20/mo per 100,000 calls' }).click()
+  await page.getByRole('button', { name: SUBSCRIBE }).click()
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 })
   const { id: customer } = d1Rows('select stripe_customer_id as id from brand_billing_customer')[0]
   const open = await stripeGet<{ data: { id: string }[] }>(`/v1/checkout/sessions?customer=${customer}&status=open`)
@@ -574,7 +580,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   for (const { id } of open.data) await stripeWrite('POST', `/v1/checkout/sessions/${id}/expire`)
   await page.goto(billingUrl1)
   await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Subscribe · $20/mo per 100,000 calls' }).click()
+  await page.getByRole('button', { name: SUBSCRIBE }).click()
   await payWithCard(page)
   await page.getByText(/The monthly plan is on for|Turning on the monthly plan/).first().waitFor()
   await gate.release()
@@ -582,14 +588,14 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   expectEqual('plan card shows Active', await page.getByTestId('call-plan-status').innerText(), 'Active')
   expectEqual('subscription row is active at quantity 1', `${subStatus(brand1Id)}:${planRow(brand1Id).quantity}`, 'active:1')
   expectEqual('subscription row holds the Stripe period start', typeof planRow(brand1Id).current_period_start, 'number')
-  expectEqual('usage starts at 0 of 100,000', await page.getByTestId('call-plan-usage').innerText(), '0 / 100,000 calls')
+  expectEqual('the card shows one seat and no calls yet', `${await text(page, 'call-plan-seats')}, ${await text(page, 'call-plan-calls')}`, '1 seat, 0 calls this billing period')
   expectEqual('the free card is gone for the subscribed brand', await page.getByTestId('free-tier-usage').count(), 0)
   await shot(page, 'plan-active')
 
   for (let i = 0; i < 3; i++) {
     expectEqual(`subscribed MCP call ${i + 1} succeeds with the free allowance spent`, (await mcpCall(token, 50 + i, 'list_styles', { brandId: brand1Id })).isError, false)
   }
-  expectEqual('period usage counted the 3 calls', periodUsed(brand1Id), 3)
+  await until('period usage counted the 3 calls', () => periodUsed(brand1Id) === 3 || null, 10_000)
   expectEqual('subscribed calls never touch the free count', freeUsed(), FREE_WEEKLY_MCP_LIMIT)
   expectEqual('the unsubscribed second brand is still blocked', (await mcpCall(token, 53, 'list_styles', { brandId: brand2Id })).structuredContent.error, 'weekly_free_limit_reached')
   await until('weekly count', async () => weekCount(brand1Id) === 105 || null, 10_000)
@@ -606,7 +612,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   const removeCopiedPlan = copyPlanRow(brand1Id, brand2Id)
   await page.reload()
   await page.getByTestId('mcp-usage-pill').waitFor()
-  expectEqual('with every brand on a plan, /mcp shows the plan pill', await text(page, 'mcp-usage-pill'), 'Monthly plan')
+  expectEqual('with every brand on a plan, /mcp shows the plan pill', await text(page, 'mcp-usage-pill'), 'Monthly plan · Unlimited MCP calls')
   expectEqual('and no free-limit banner with every free call used', await page.getByTestId('mcp-quota-exhausted-banner').count(), 0)
   expectEqual('the free count is still spent', freeUsed(), FREE_WEEKLY_MCP_LIMIT)
   await shot(page, 'mcp-all-brands-on-plan')
@@ -629,7 +635,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
     slackPosts.filter((p) => p.path === '/api/chat.postMessage' && p.authorization === `Bearer ${SLACK_TOKEN}` && p.contentType === 'application/json; charset=utf-8' && p.channel === SLACK_CHANNEL).length,
     2,
   )
-  const named = ['Reached 100,000 external agent calls this week', `(${brand1Id})`, 'Plan: subscription (1 × 100,000/mo)', 'Week (UTC): Mon ']
+  const named = ['Reached 100,000 external agent calls this week', `(${brand1Id})`, 'Plan: subscription (1 seat, unlimited calls)', 'Week (UTC): Mon ']
   expectEqual('100k alert names the milestone, brand, plan and week', named.filter((part) => !slackPosts[0].text.includes(part)).join(', '), '')
   expectEqual('escalation is marked exceeded 1M', slackPosts[1].text.includes('Exceeded 1,000,000') && slackPosts[1].text.includes('Alert: exceeded_1m'), true)
   expectEqual('blocks carry the same text', JSON.stringify(slackPosts[1].blocks), JSON.stringify([{ type: 'section', text: { type: 'mrkdwn', text: slackPosts[1].text } }]))
@@ -651,70 +657,58 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   expectEqual('ok:false leaves the 1.1M claim unsent', d1Rows(`select sent_at from agent_call_weekly_alert where threshold = 1100000`)[0].sent_at, null)
   slackAnswer = { ok: true }
 
-  console.log('\n2c. The 100,000 limit: the call that reaches it is admitted, the next is refused and the owner is emailed once')
+  console.log('\n2c. No limit: the calls past 100,000 in a period are admitted')
   const periodStart = Number(planRow(brand1Id).current_period_start)
-  const mail = new RegExp(`To: ${user.email.replace(/[.+]/g, '\\$&')}\\s+Subject: ${user.name} Studio reached its monthly MCP call limit`)
-  const mailsSent = () => serverLog.match(new RegExp(mail.source, 'g'))?.length ?? 0
-  d1Rows(`update agent_call_period_usage set call_count = 99999 where brand_id = ${sql(brand1Id)} and period_start_ms = ${periodStart}`)
-  expectEqual('the call that reaches 100,000 is admitted', (await mcpCall(token, 100, 'list_styles', { brandId: brand1Id })).isError, false)
-  await new Promise((r) => setTimeout(r, 1000))
-  expectEqual('reaching the limit sends no email yet', `${limitAlerts(brand1Id) || 'none'}:${mailsSent()}`, 'none:0')
-  const limited = await mcpCall(token, 102, 'list_styles', { brandId: brand1Id })
-  expectEqual('the next call is refused', limited.isError, true)
-  expectEqual('with monthly_limit_reached', limited.structuredContent.error, 'monthly_limit_reached')
-  expectEqual('naming used and limit', `${limited.structuredContent.used}/${limited.structuredContent.limit}`, '100000/100000')
-  expectEqual('and pointing to /billing', limited.structuredContent.billingUrl, billingUrl1)
-  const limitMessage = String(limited.structuredContent.message)
-  expectEqual('the message offers another $20/mo unit', ['+$20/mo', billingUrl1].filter((part) => !limitMessage.includes(part)).join(', '), '')
-  expectEqual('the message offers no pack', /pay-as-you-go|pack/i.test(limitMessage), false)
-  expectEqual('the free count stays untouched', freeUsed(), FREE_WEEKLY_MCP_LIMIT)
-  expectEqual('brand-less list_brands still works when blocked', (await mcpCall(token, 103, 'list_brands', {})).isError, false)
-  await until('limit alert claimed and sent', async () => limitAlerts(brand1Id) === '100000:1' || null, 15_000)
-  expectEqual('another blocked call', (await mcpCall(token, 104, 'list_styles', { brandId: brand1Id })).structuredContent.error, 'monthly_limit_reached')
-  await new Promise((r) => setTimeout(r, 1000))
-  expectEqual('blocked calls do not alert again', limitAlerts(brand1Id), '100000:1')
-  expectEqual('the owner was emailed once about the block', mailsSent(), 1)
-  await page.reload()
-  await hydrated(page, 'button')
-  await page.getByTestId('call-plan-blocked').waitFor()
-  expectEqual('usage shows the full limit', await page.getByTestId('call-plan-usage').innerText(), '100,000 / 100,000 calls')
-  await shot(page, 'plan-blocked')
-
-  console.log('\n2d. Adding a unit in the portal: Stripe charges the proration and MCP is unblocked at once')
   const subId = String(d1Rows(`select stripe_subscription_id as id from agent_call_subscription where brand_id = ${sql(brand1Id)}`)[0].id)
-  await page.getByRole('button', { name: 'Add calls' }).click()
-  await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
-  await changeUnits(page, 'increment', /^Confirm/)
-  await page.waitForURL(`${BASE}/billing?*portal=returned*`, { timeout: 60_000 })
-  await hydrated(page, 'button')
-  expectEqual('back from the portal, /billing already shows 2 units', await text(page, 'call-plan-usage'), '100,000 / 200,000 calls')
-  await page.getByTestId('call-plan-blocked').waitFor({ state: 'detached' })
-  expectEqual('quantity is 2 in D1', planRow(brand1Id).quantity, 2)
-  const invoices = await stripeGet<{ data: { status: string; amount_paid: number; billing_reason: string }[] }>(`/v1/invoices?subscription=${subId}&limit=1`)
-  expectEqual('Stripe invoiced the proration and the saved card paid it', `${invoices.data[0].billing_reason}:${invoices.data[0].status}:${invoices.data[0].amount_paid > 0}`, 'subscription_update:paid:true')
-  expectEqual('the very next MCP call is admitted', (await mcpCall(token, 107, 'list_styles', { brandId: brand1Id })).isError, false)
-  expectEqual('it counts against the expanded plan past 100,000', periodUsed(brand1Id), 100_001)
+  const stripeQuantity = async () => (await stripeGet<{ items: { data: { quantity: number }[] } }>(`/v1/subscriptions/${subId}`)).items.data[0].quantity
+  d1Rows(`update agent_call_period_usage set call_count = 100000 where brand_id = ${sql(brand1Id)} and period_start_ms = ${periodStart}`)
+  expectEqual('call 100,001 is admitted', (await mcpCall(token, 100, 'list_styles', { brandId: brand1Id })).isError, false)
+  await until('the call is counted', () => periodUsed(brand1Id) === 100_001 || null, 10_000)
   expectEqual('the free count stays untouched', freeUsed(), FREE_WEEKLY_MCP_LIMIT)
-  await shot(page, 'plan-upgraded')
-
-  d1Rows(`update agent_call_period_usage set call_count = 199999 where brand_id = ${sql(brand1Id)} and period_start_ms = ${periodStart}`)
-  expectEqual('the call that reaches 200,000 is admitted', (await mcpCall(token, 108, 'list_styles', { brandId: brand1Id })).isError, false)
-  expectEqual('the next call is refused again', (await mcpCall(token, 110, 'list_styles', { brandId: brand1Id })).structuredContent.error, 'monthly_limit_reached')
-  await until('200,000 alert claimed and sent', async () => limitAlerts(brand1Id) === '100000:1,200000:1' || null, 15_000)
-  await until('the owner is emailed about the 200,000 block', async () => mailsSent() === 2 || null, 10_000)
-
-  console.log('\n2e. A decrease in the portal is scheduled at period end')
   await page.reload()
+  await hydrated(page, 'button')
+  expectEqual('/billing shows the count', await text(page, 'call-plan-calls'), '100,001 calls this billing period')
+  await shot(page, 'plan-unlimited')
+
+  console.log('\n2d. A second person joins, and is removed: Stripe follows')
+  const mate = await secondMember(token, brand1Id)
+  expectEqual('an invite that waits changes nothing in Stripe', await stripeQuantity(), 1)
+  expectEqual('they accept', (await mate.accept()).isError, false)
+  await until('Stripe has two seats', async () => (await stripeQuantity()) === 2 || null, 30_000)
+  await until('D1 has two seats', () => planRow(brand1Id).quantity === 2 || null, 30_000)
+  const preview = await stripeWrite<{ amount_due: number }>('POST', '/v1/invoices/create_preview', { subscription: subId })
+  expectEqual('nothing is charged now, and the next bill has two seats and the days before it', preview.amount_due > 4000, true)
+  expectEqual('the new member calls on the plan', (await mcpCall(mate.token, 105, 'list_styles', { brandId: brand1Id })).isError, false)
+  await page.reload()
+  await hydrated(page, 'button')
+  expectEqual('/billing shows two seats', await text(page, 'call-plan-seats'), '2 seats')
+  await page.getByText('$40/mo', { exact: true }).waitFor()
+  await shot(page, 'plan-two-seats')
+  await page.getByRole('link', { name: 'Manage team' }).click()
+  await page.waitForURL(`${BASE}/team`)
+  await page.getByTestId('member-row').filter({ hasText: 'Mate Member' }).getByRole('button', { name: /More for/ }).click()
+  await page.getByRole('menuitem', { name: 'Remove from team' }).click()
+  await page.getByRole('dialog').getByText('The paid seat goes too. Its unused days become credit on the next bill.').waitFor()
+  await shot(page, 'remove-paid-seat')
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove from team' }).click()
+  await until('Stripe has one seat again', async () => (await stripeQuantity()) === 1 || null, 30_000)
+  await until('D1 has one seat again', () => planRow(brand1Id).quantity === 1 || null, 30_000)
+  expectEqual('someone removed has no calls there', (await mcpCall(mate.token, 106, 'list_styles', { brandId: brand1Id })).structuredContent.error, 'not_found')
+
+  console.log('\n2e. A quantity raised in the portal goes back to the member count')
+  await page.goto(billingUrl1)
   await hydrated(page, 'button')
   await openPortalPlan(page)
   await page.getByTestId('update-subscription-button').click()
-  await changeUnits(page, 'decrement', /^Confirm/)
-  await page.getByText(/^Updates to .+ on /).waitFor({ timeout: 30_000 })
-  await shot(page, 'portal-decrease-scheduled')
-  await backFromPortal(page)
-  const scheduled = await stripeGet<{ schedule: { phases: { items: { quantity: number }[] }[] } | null }>(`/v1/subscriptions/${subId}?expand[]=schedule`)
-  expectEqual('Stripe schedules 2 units now, then 1', scheduled.schedule?.phases.map((p) => p.items[0].quantity).join(','), '2,1')
-  expectEqual('D1 holds 2 units until the period ends', planRow(brand1Id).quantity, 2)
+  await raiseQuantity(page)
+  await until('the portal raised it', () => eventNames().filter((e) => e === 'subscription_upgraded').length === 2 || null, 60_000)
+  await page.goto(`${billingUrl1}&portal=returned`)
+  await hydrated(page, 'button')
+  await until('Stripe is back at one seat', async () => (await stripeQuantity()) === 1 || null, 30_000)
+  await until('D1 is back at one seat', () => planRow(brand1Id).quantity === 1 || null, 30_000)
+  await until('Stripe reports both changes', () => eventNames().filter((e) => e === 'subscription_downgraded').length === 2 || null, 30_000)
+  await sleep(3000)
+  expectEqual('and it stays there', `${await stripeQuantity()}:${planRow(brand1Id).quantity}`, '1:1')
 
   console.log('\n2f. Renewal: a new Stripe billing period starts a fresh count')
   const renew = await fetch(`https://api.stripe.com/v1/subscriptions/${subId}`, {
@@ -727,11 +721,11 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   await until('webhook moves the period start', async () => Number(planRow(brand1Id).current_period_start) > periodStart || null, 30_000)
   const newStart = Number(planRow(brand1Id).current_period_start)
   expectEqual('the first call of the new period is admitted', (await mcpCall(token, 111, 'list_styles', { brandId: brand1Id })).isError, false)
-  expectEqual('the new period counts from 1', periodUsed(brand1Id, newStart), 1)
-  expectEqual('the old period keeps its 200,000 history', periodUsed(brand1Id, periodStart), 200_000)
+  await until('the new period counts from 1', () => periodUsed(brand1Id, newStart) === 1 || null, 10_000)
+  expectEqual('the old period keeps its history', periodUsed(brand1Id, periodStart), 100_002)
   await page.reload()
   await hydrated(page, 'button')
-  expectEqual('/billing shows the new period', await page.getByTestId('call-plan-usage').innerText(), '1 / 200,000 calls')
+  expectEqual('/billing shows the new period', await text(page, 'call-plan-calls'), '1 call this billing period')
 
   console.log('\n2g. Cancel and renew in the portal')
   const cancelFlag = () => d1Rows(`select cancel_at_period_end as c from agent_call_subscription where brand_id = ${sql(brand1Id)}`)[0].c
@@ -757,19 +751,12 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   expectEqual('renewing clears the cancellation in D1', cancelFlag(), 0)
   await page.getByTestId('call-plan-status').getByText('Active').waitFor()
 
-  console.log('\n2g2. One unit less, then two more on a card that declines')
-  const [item] = (await stripeGet<{ items: { data: { id: string }[] } }>(`/v1/subscriptions/${subId}`)).items.data
-  await stripeWrite('POST', `/v1/subscriptions/${subId}`, { 'items[0][id]': item.id, 'items[0][quantity]': '1', proration_behavior: 'none' })
-  await until('the decrease reaches D1', async () => planRow(brand1Id).quantity === 1 || null, 30_000)
+  console.log('\n2g2. A renewal on a card that declines')
   const { id: customerId } = d1Rows('select stripe_customer_id as id from brand_billing_customer')[0]
   const declines = await stripeWrite<{ id: string }>('POST', '/v1/payment_methods/pm_card_chargeCustomerFail/attach', { customer: String(customerId) })
-  await stripeWrite('POST', `/v1/subscriptions/${subId}`, {
-    default_payment_method: declines.id,
-    'items[0][id]': item.id,
-    'items[0][quantity]': '3',
-    'billing_cycle_anchor[type]': 'now',
-    proration_behavior: 'none',
-  })
+  // The credit from the removed seat would pay the bill without the card.
+  await stripeWrite('POST', `/v1/customers/${customerId}`, { balance: '0' })
+  await stripeWrite('POST', `/v1/subscriptions/${subId}`, { default_payment_method: declines.id, 'billing_cycle_anchor[type]': 'now', proration_behavior: 'none' })
   await until('the declined charge reaches D1', async () => subStatus(brand1Id) === 'past_due' || null, 30_000)
 
   console.log('\n2h. Plan ends in Stripe: Brand 1 is back on the spent free allowance')
@@ -780,7 +767,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   expectEqual('MCP call after the plan ends meets the spent free allowance', after.structuredContent.error, 'weekly_free_limit_reached')
   await page.reload()
   await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Subscribe · $20/mo per 100,000 calls' }).waitFor()
+  await page.getByRole('button', { name: SUBSCRIBE }).waitFor()
   expectEqual('/billing shows the free card again, spent', await text(page, 'free-tier-usage'), `${SPENT} free MCP calls this week`)
   await shot(page, 'plan-ended')
   await funnelEvents(brand1Id)
@@ -790,8 +777,7 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
 async function funnelEvents(brandId: string) {
   console.log('\n2i. The billing funnel in PostHog')
   const expected = [
-    'billing_portal_opened', // Add calls
-    'billing_portal_opened', // the decrease
+    'billing_portal_opened', // the raised quantity
     'billing_portal_opened', // cancel
     'billing_portal_opened', // renew
     'checkout_canceled:expired',
@@ -802,12 +788,13 @@ async function funnelEvents(brandId: string) {
     'checkout_started',
     'free_weekly_limit_reached',
     'subscription_cancel_scheduled',
-    'subscription_downgraded',
+    'subscription_downgraded', // the member removed
+    'subscription_downgraded', // the raised quantity taken back
     'subscription_ended',
     'subscription_payment_failed',
     'subscription_resumed',
-    'subscription_upgraded', // Add calls
-    'subscription_upgraded', // on the declined card
+    'subscription_upgraded', // the member who joined
+    'subscription_upgraded', // in the portal
   ].join(' ')
   await until('the last event', async () => eventNames().includes('subscription_ended') || null, 10_000)
   expectEqual('each step sent its event once', eventNames().sort().join(' '), expected)
@@ -834,30 +821,28 @@ async function promoJourney(page: Page, code: string) {
   console.log('\n1. Monthly plan with a 100%-off code and no card')
   await page.goto(`${BASE}/billing?brand=${encodeURIComponent(brandId)}`)
   await hydrated(page, 'button')
-  await page.getByRole('button', { name: 'Subscribe · $20/mo per 100,000 calls' }).click()
+  await page.getByRole('button', { name: SUBSCRIBE }).click()
   await redeemFree(page, code, 'plan')
   await page.getByText(/The monthly plan is on for/).waitFor({ timeout: 30_000 })
   expectEqual('plan card shows Active', await page.getByTestId('call-plan-status').innerText(), 'Active')
   expectEqual('subscription row is active at quantity 1', `${subStatus(brandId)}:${planRow(brandId).quantity}`, 'active:1')
   await shot(page, 'plan-active-free')
   expectEqual('an MCP call succeeds', (await mcpCall(token, 1, 'list_styles', { brandId })).isError, false)
-  expectEqual('it draws on the plan, not the free allowance', `${periodUsed(brandId)}:${freeUsed()}`, '1:0')
+  await until('it counts on the plan, not the free allowance', () => `${periodUsed(brandId)}:${freeUsed()}` === '1:0' || null, 10_000)
 
   const { id: subId, customer } = d1Rows(`select stripe_subscription_id as id, stripe_customer_id as customer from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]
   const invoices = await stripeGet<{ data: { status: string; amount_paid: number }[] }>(`/v1/invoices?subscription=${subId}`)
   expectEqual('Stripe settled a $0 invoice', invoices.data.map((i) => `${i.status}:${i.amount_paid}`).join(','), 'paid:0')
   expectEqual('Stripe holds no payment method', (await stripeGet<{ data: unknown[] }>(`/v1/customers/${customer}/payment_methods`)).data.length, 0)
 
-  console.log('\n1b. The free plan takes more units and renews without a card')
-  await page.getByRole('button', { name: 'Add calls' }).click()
-  await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
-  await changeUnits(page, 'increment', /^Confirm/)
-  await page.waitForURL(`${BASE}/billing?*portal=returned*`, { timeout: 60_000 })
+  console.log('\n1b. The free plan takes a second member and renews without a card')
+  await (await secondMember(token, brandId)).accept()
+  await until('2 seats, still active', () => `${subStatus(brandId)}:${planRow(brandId).quantity}` === 'active:2' || null, 30_000)
+  const renewal = await stripeWrite<{ amount_due: number }>('POST', '/v1/invoices/create_preview', { subscription: String(subId) })
+  expectEqual('nothing is due at the next renewal', renewal.amount_due, 0)
+  await page.reload()
   await hydrated(page, 'button')
-  expectEqual('2 units, still active', `${subStatus(brandId)}:${planRow(brandId).quantity}`, 'active:2')
-  const renewal = await stripeWrite<{ subtotal: number; amount_due: number }>('POST', '/v1/invoices/create_preview', { subscription: String(subId) })
-  expectEqual('the next renewal is 2 units at nothing due', `${renewal.subtotal}:${renewal.amount_due}`, '4000:0')
-  await shot(page, 'plan-free-two-units')
+  await shot(page, 'plan-free-two-seats')
 
   const sessions = await stripeGet<{ data: { payment_status: string; amount_total: number; payment_intent: string | null }[] }>(`/v1/checkout/sessions?customer=${customer}`)
   expectEqual(
@@ -1115,7 +1100,7 @@ const addonRow = (brandId: string) =>
   d1Rows(`select status || ':' || quantity || ':' || auto_reply_addon as s from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]?.s
 type SubItems = { status: string; items: { data: { id: string; quantity: number; price: { id: string } }[] } }
 const addonPriceId = parsedDevVars.STRIPE_AUTO_REPLY_ADDON_PRICE_ID?.trim()
-const stripeItems = (sub: SubItems) => sub.items.data.map((i) => `${i.price.id === addonPriceId ? 'addon' : 'calls'}x${i.quantity}`).sort().join('+')
+const stripeItems = (sub: SubItems) => sub.items.data.map((i) => `${i.price.id === addonPriceId ? 'addon' : 'seats'}x${i.quantity}`).sort().join('+')
 
 async function addonJourney(page: Page) {
   await signUp(page)
@@ -1173,7 +1158,7 @@ async function addonJourney(page: Page) {
   await payWithCard(checkout, { declineFirst: false })
   await checkout.getByText(/The monthly plan is on for/).waitFor({ timeout: 30_000 })
   await checkout.close()
-  expectEqual('D1: one unit, no add-on', addonRow(brandId), 'active:1:0')
+  expectEqual('D1: one seat, no add-on', addonRow(brandId), 'active:1:0')
   await offer().getByText(/^Charged to your saved card today, for the days until/).waitFor({ timeout: 30_000 })
   await shot(page, 'addon-editor-offer')
 
@@ -1186,7 +1171,7 @@ async function addonJourney(page: Page) {
   const { id: subId, customer } = d1Rows(`select stripe_subscription_id as id, stripe_customer_id as customer from agent_call_subscription where brand_id = ${sql(brandId)}`)[0]
   const live = () => stripeGet<SubItems>(`/v1/subscriptions/${subId}`)
   expectEqual('D1: the plan is as it was, with the add-on', addonRow(brandId), 'active:1:1')
-  expectEqual('Stripe holds two items', stripeItems(await live()), 'addonx1+callsx1')
+  expectEqual('Stripe holds two items', stripeItems(await live()), 'addonx1+seatsx1')
   const [invoice] = (await stripeGet<{ data: { status: string; amount_paid: number; billing_reason: string }[] }>(`/v1/invoices?subscription=${subId}&limit=1`)).data
   expectEqual('and the card paid for it', `${invoice.billing_reason}:${invoice.status}:${invoice.amount_paid > 0}`, 'subscription_update:paid:true')
   expectEqual('the saved rule changes only when they save', ruleWatermark(), 1)
@@ -1199,11 +1184,12 @@ async function addonJourney(page: Page) {
   await card.getByRole('heading', { name: 'The no-watermark add-on is on' }).waitFor()
   await shot(page, 'addon-on')
 
-  console.log('\n4. The plan still works with two items: more calls, the portal, and a renewal webhook')
+  console.log('\n4. The plan still works with two items: a second member, the portal, and a renewal webhook')
+  await (await secondMember(seedMcpToken(), brandId)).accept()
+  await until('D1 has two seats and the add-on', () => addonRow(brandId) === 'active:2:1' || null, 30_000)
+  expectEqual('and so does Stripe', stripeItems(await live()), 'addonx1+seatsx2')
   await openBilling()
-  await page.getByRole('button', { name: 'Add 100,000 calls · $20/mo' }).click()
-  await page.getByText('0 / 200,000 calls').waitFor({ timeout: 30_000 })
-  expectEqual('D1: two units and the add-on', addonRow(brandId), 'active:2:1')
+  await page.getByText('$60/mo', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Manage subscription' }).click()
   await page.waitForURL(/billing\.stripe\.com/, { timeout: 30_000 })
   await page.getByTestId('return-url-link').waitFor()
@@ -1220,7 +1206,7 @@ async function addonJourney(page: Page) {
   const addonItem = (await live()).items.data.find((i) => i.price.id === addonPriceId)!
   await stripeWrite('POST', `/v1/subscriptions/${subId}`, { 'items[0][id]': addonItem.id, 'items[0][deleted]': 'true', proration_behavior: 'always_invoice' })
   await until('the webhook clears the add-on', () => addonRow(brandId) === 'active:2:0' || null, 30_000)
-  ok('D1: the plan keeps its two units without the add-on')
+  ok('D1: the plan keeps its two seats without the add-on')
   expectEqual('the editor locks the watermark on again', await editor(), LOCKED)
   expectEqual('while the rule keeps its own choice', ruleWatermark(), 0)
 
@@ -1231,7 +1217,7 @@ async function addonJourney(page: Page) {
   await card.getByRole('button', { name: 'Cancel add-on' }).click()
   await card.getByRole('button', { name: 'Remove watermark' }).waitFor({ timeout: 30_000 })
   expectEqual('D1: the add-on is off, the plan is not', addonRow(brandId), 'active:2:0')
-  expectEqual('Stripe holds the calls alone', stripeItems(await live()), 'callsx2')
+  expectEqual('Stripe holds the seats alone', stripeItems(await live()), 'seatsx2')
   const { balance } = await stripeGet<{ balance: number }>(`/v1/customers/${customer}`)
   expectEqual('the unused days are credit', balance < 0, true)
   await shot(page, 'addon-canceled')
@@ -1244,7 +1230,7 @@ async function addonJourney(page: Page) {
   await card.getByRole('button', { name: 'Remove watermark' }).click()
   await card.getByText("The payment didn't go through, so nothing changed.", { exact: false }).waitFor({ timeout: 30_000 })
   await shot(page, 'addon-declined')
-  expectEqual('Stripe: still active with the calls alone', `${(await live()).status}:${stripeItems(await live())}`, 'active:callsx2')
+  expectEqual('Stripe: still active with the seats alone', `${(await live()).status}:${stripeItems(await live())}`, 'active:seatsx2')
   expectEqual('D1 agrees', addonRow(brandId), 'active:2:0')
 
   console.log('\n8. Canceling the whole subscription takes the add-on with it')
@@ -1256,8 +1242,8 @@ async function addonJourney(page: Page) {
   await until('the webhook ends the plan', () => subStatus(brandId) === 'canceled' || null, 30_000)
   expectEqual('the editor locks the watermark on', await editor(), LOCKED)
   await openBilling()
-  await card.getByText(NEEDS_PLAN).waitFor()
-  ok('/billing offers the monthly plan first again')
+  await card.getByText('Needs the monthly plan, $40/mo. $60/mo in total.').waitFor()
+  ok('/billing offers the monthly plan first again, for both members')
   await until('the add-on events', () => eventNames().filter((e) => e === 'auto_reply_addon_removed').length === 2 || null, 10_000)
   expectEqual('PostHog got each add-on change once', eventNames().filter((e) => e.startsWith('auto_reply_addon')).sort().join(' '), [...Array(3).fill('auto_reply_addon_added'), ...Array(2).fill('auto_reply_addon_removed')].join(' '))
 }
