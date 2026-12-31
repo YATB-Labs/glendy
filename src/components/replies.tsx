@@ -131,8 +131,8 @@ export function RepliesAccount({ account, brandId }: { account: Account; brandId
             {t('accounts.reconnect')}
           </a>
         ) : (
-          // Its own selection can't be asked for any more: the person picks again under Accounts on /posts.
-          <Link to="/posts" className={buttonClass('primary', 'sm')}>
+          // Its own selection can't be asked for any more: the person picks again under Accounts on /accounts.
+          <Link to="/accounts" className={buttonClass('primary', 'sm')}>
             {t('replies.chooseAccess')}
           </Link>
         ))}

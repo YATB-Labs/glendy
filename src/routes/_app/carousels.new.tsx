@@ -58,7 +58,7 @@ function PickerPage() {
       {data.accounts.length === 0 ? (
         <Empty>
           {t('carousels.pickNoAccounts')}{' '}
-          <Link to="/posts" className="font-medium text-brand-700 hover:underline">
+          <Link to="/accounts" className="font-medium text-brand-700 hover:underline">
             {t('carousels.pickManageAccounts')}
           </Link>
         </Empty>

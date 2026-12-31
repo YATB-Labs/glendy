@@ -20,16 +20,16 @@ export type ViewerStatus = Viewer['status']
 
 export type Area = 'guest-only' | 'onboarding' | 'app'
 
-export type Destination = '/login' | '/onboarding' | '/mcp' | '/posts'
+export type Destination = '/login' | '/onboarding' | '/mcp' | '/accounts'
 
 /** All of a viewer that decides where they go. */
 type Entrant = { status: 'anonymous' } | { status: 'needs-onboarding' } | { status: 'ready'; agentConnected: boolean }
 
-/** Where a viewer belongs, and so where a login ends: onboarding until it is finished, then /mcp until an agent is connected, then /posts. */
+/** Where a viewer belongs, and so where a login ends: onboarding until it is finished, then /mcp until an agent is connected, then /accounts. */
 function homeOf(viewer: Entrant): Destination {
   if (viewer.status === 'anonymous') return '/login'
   if (viewer.status === 'needs-onboarding') return '/onboarding'
-  return viewer.agentConnected ? '/posts' : '/mcp'
+  return viewer.agentConnected ? '/accounts' : '/mcp'
 }
 
 const ALLOWED: Record<Area, ReadonlySet<ViewerStatus>> = {

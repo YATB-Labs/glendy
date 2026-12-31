@@ -76,7 +76,7 @@ async function refused(page: Page, email: string, password: string) {
   await logIn(page, email, password)
   await page.getByRole('alert').getByText('Invalid email or password').waitFor()
 }
-async function accepted(page: Page, email: string, password: string, lands = '/posts') {
+async function accepted(page: Page, email: string, password: string, lands = '/accounts') {
   await logIn(page, email, password)
   await page.waitForURL(BASE + lands)
 }
@@ -138,7 +138,7 @@ try {
   await phone.getByRole('heading', { name: 'Your password is saved' }).waitFor()
   await shots(phone, 'reset-password-saved')
   expectEqual('no session is left', d1Rows('select count(*) as n from session')[0].n, 0)
-  await laptop.goto(`${BASE}/posts`)
+  await laptop.goto(`${BASE}/accounts`)
   await laptop.waitForURL(`${BASE}/login`)
   ok('a browser that was signed in is sent to log in')
   await refused(phone, email, ORIGINAL)
@@ -188,14 +188,14 @@ try {
   await laptop.getByRole('button', { name: 'Change password' }).click()
   await laptop.getByText('Password saved. Your other devices were logged out.').waitFor()
   await shots(laptop, 'change-password-saved')
-  await phone.goto(`${BASE}/posts`)
+  await phone.goto(`${BASE}/accounts`)
   await phone.waitForURL(`${BASE}/login`)
   ok('the other browser is logged out')
   expectEqual('the agent stays connected', await reconnected(), 'works')
   expectEqual('an email says the password changed', (await changedMail(email, 2)).includes('Your other devices were logged out.'), true)
-  await laptop.goto(`${BASE}/posts`)
+  await laptop.goto(`${BASE}/accounts`)
   await hydrated(laptop, ACCOUNT)
-  expectEqual('this one stays signed in', laptop.url(), `${BASE}/posts`)
+  expectEqual('this one stays signed in', laptop.url(), `${BASE}/accounts`)
   await refused(phone, email, AFTER_RESET)
   await accepted(phone, email, AFTER_CHANGE)
   ok('only the changed password works')

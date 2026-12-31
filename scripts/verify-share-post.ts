@@ -80,10 +80,10 @@ export async function verifySharePost({ page, base, conversionId, carouselId }: 
   const [makes, cooks] = [await reconnects('dana.makes'), await reconnects('dana.cooks')]
   expectEqual(
     'Reconnect leads to Meta with posting asked for, and for TikTok to its consent or to the Accounts page',
-    `${makes.startsWith('/api/auth/instagram?')} ${makes.includes('feature=publish')} ${cooks.startsWith('/api/auth/tiktok?') || cooks === '/posts'}`,
+    `${makes.startsWith('/api/auth/instagram?')} ${makes.includes('feature=publish')} ${cooks.startsWith('/api/auth/tiktok?') || cooks === '/accounts'}`,
     'true true true',
   )
-  expectEqual('+ Connect leads to the Accounts page', await sheet.getByRole('link', { name: '+ Connect' }).getAttribute('href'), '/posts')
+  expectEqual('+ Connect leads to the Accounts page', await sheet.getByRole('link', { name: '+ Connect' }).getAttribute('href'), '/accounts')
   const notice = sheet.getByRole('note')
   const noticeText = await notice.textContent()
   await shots(page, 'share-post-compose')

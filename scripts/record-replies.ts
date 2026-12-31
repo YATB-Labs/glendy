@@ -217,9 +217,9 @@ const pauseStudioRules = () =>
       where a.platform = 'instagram' and a.platform_account_id = '${STUDIO}')`,
   )
 
-/** The Accounts sheet on /posts, open. */
+/** The Accounts sheet on /accounts, open. */
 async function openAccounts(page: Page) {
-  await page.goto(`${BASE}/posts`)
+  await page.goto(`${BASE}/accounts`)
   await hydrated(page, 'main button')
   await click(page, page.getByRole('button', { name: /^Accounts/ }), 1200)
   return page.getByRole('dialog')
@@ -245,7 +245,7 @@ async function main() {
       await beat(page, 1800)
       await click(page, page.getByLabel('@dana.studio'), 600)
       await click(page, page.getByRole('button', { name: 'Continue' }))
-      await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
+      await page.waitForURL((url) => url.origin === BASE && url.pathname === '/accounts')
       await page.getByText('@dana.studio is connected.').waitFor()
       await beat(page, 2000)
       await page.goto(`${BASE}/replies`)
@@ -411,7 +411,7 @@ async function main() {
       writeFileSync(DEV_VARS, flagOff)
       await startServer()
       await record(browser, storageState, 'e-flag-off', async (page) => {
-        await page.goto(`${BASE}/posts`)
+        await page.goto(`${BASE}/accounts`)
         await hydrated(page, 'main button')
         await beat(page, 2000)
         await page.goto(`${BASE}/replies`)

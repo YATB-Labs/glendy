@@ -175,7 +175,7 @@ try {
   const after = await call(tok1, 'list_posts', { carouselId: 'sch_cr1' })
   expect(after.structuredContent.posts.length === 0, 'list_posts after cancel: none left')
 
-  // sync_posts: the same operation and cooldown as Refresh posts on /posts.
+  // sync_posts: the same operation and cooldown as Refresh posts on /accounts.
   expect(names.includes('sync_posts'), 'tools/list has sync_posts')
   const synced = await call(tok1, 'sync_posts', { brandId: 'sch_b3' })
   const outcomes = (r: typeof synced) => JSON.stringify(Object.fromEntries((r.structuredContent.accounts as { accountId: string; outcome: string }[]).map((a) => [a.accountId, a.outcome])))

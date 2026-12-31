@@ -960,7 +960,7 @@ describe('style editing tools', () => {
 })
 
 describe('sync_posts tool', () => {
-  it('refreshes through the same operation as the /posts button', async () => {
+  it('refreshes through the same operation as Refresh posts on /accounts', async () => {
     expect(listMcpTools().map((t) => t.name)).toContain('sync_posts')
 
     const batches: { id: string }[][] = []

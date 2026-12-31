@@ -52,7 +52,7 @@ Do all of this on one board. When I ask for a change, use your judgment: edit th
    - A topic. I tell you what I want to talk about, and you rewrite my favorite carousel for it.
    - Photos of me. I attach them, or give you a folder or a Google Drive link. Add them to my Uploads and put them in place of the empty pictures.
    - Footage of me, such as B-roll. I attach it. Take one frame a second, pick the one or two best different shots of me from each clip, show me, and add the ones I like to my Uploads as backgrounds.
-   - A video I already made, turned into a carousel. I connect TikTok, Instagram or Facebook at ${url}/posts and you use convert_post, or I attach the video. convert_post makes a board of its own for the video: read the transcript and cut the stills there, then bring the slides to this board with import_frames. For an attached video, take one frame a second, lay the frames out as a storyboard with what I say in each part, and make the slides from that.
+   - A video I already made, turned into a carousel. I connect TikTok, Instagram or Facebook at ${url}/accounts and you use convert_post, or I attach the video. convert_post makes a board of its own for the video: read the transcript and cut the stills there, then bring the slides to this board with import_frames. For an attached video, take one frame a second, lay the frames out as a storyboard with what I say in each part, and make the slides from that.
 5. Finish it with me. Put the slides I like in the Final Carousel, check each one, and keep changing them until I'm happy. Save the look as a style for next time. Then offer to export, schedule or post it, and never post without my OK.`
 
 /** `brief` goes in the server instructions, which some clients cut at a few thousand characters. The guide adds `detail`. */
@@ -69,7 +69,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Accounts',
-    brief: `list_brands first. An omitted brandId means the active one (set_active_brand). list_post_targets needs a carouselId or mediaIds, and lists the brand's connected accounts. None? Only the creator can connect TikTok, Instagram or Facebook, at ${url}/posts.`,
+    brief: `list_brands first. An omitted brandId means the active one (set_active_brand). list_post_targets needs a carouselId or mediaIds, and lists the brand's connected accounts. None? Only the creator can connect TikTok, Instagram or Facebook, at ${url}/accounts.`,
     detail: `- A blocked account says why: needs_reauth or missing_scope means the creator reconnects it on the same page. pending_review means TikTok still has to approve posting, so post to the other accounts, or export and post by hand.
 - Only converting their videos and posting need an account. Don't let this step hold up the first carousel.`,
   },
@@ -126,10 +126,10 @@ const SECTIONS: Section[] = [
   {
     title: 'Convert a video',
     brief: `sync_posts, poll list_post_syncs, then list_convertible_posts. convert_post makes a blank board and starts on the video. Show the creator its url at once, in a browser if you can. Then poll get_carousel until videoStatus is "ready", read get_transcript, and build the slides.`,
-    detail: `- Convert to carousel at ${url}/posts gives the creator a prompt with the post and the style they picked. It starts nothing: your convert_post call does.
+    detail: `- Convert to carousel at ${url}/accounts gives the creator a prompt with the post and the style they picked. It starts nothing: your convert_post call does.
 - Without that prompt, ask which style to use.
 - For a video file the creator attaches, convert_post does not apply. If you can run commands, sample it at about one frame a second (ffmpeg), get what is said with your own transcription or from the captions on screen, and lay out a storyboard: each part of the story with its words and its best frame. Show it, then upload the frames you use and build the slides.
-- Views and likes are at ${url}/posts, not in the tools. Ask the creator which videos did well, and start there.
+- Views and likes are at ${url}/accounts, not in the tools. Ask the creator which videos did well, and start there.
 - Convert one video at a time. Follow the order of its story, and go back to get_transcript to fill gaps.
 - For a series, put the series title and the episode's subtitle on the opener, and consider a slide that recaps earlier episodes.
 - cut_frame takes stills from the video: pass every moment you need in timesMs, in one call. Stills often look weak on a slide, so prefer the creator's uploaded photos and graphics you design.`,

@@ -226,7 +226,7 @@ async function main() {
   if (block('Server-side guards and auth hardening', ['login-guards'])) {
     expectEqual('landing renders', landing.status, 200)
     expectEqual('landing links to sign-up', landing.body.includes('href="/signup"'), true)
-    expectEqual('anonymous /posts redirects to /login', (await statusAndLocation('/posts')).location, '/login')
+    expectEqual('anonymous /accounts redirects to /login', (await statusAndLocation('/accounts')).location, '/login')
     expectEqual('anonymous /onboarding redirects to /login', (await statusAndLocation('/onboarding')).location, '/login')
     const noCaptcha = await statusAndLocation('/api/auth/sign-up/email', {
       method: 'POST',
@@ -397,7 +397,7 @@ async function main() {
     await second.getByText('Screen 3 of 8').waitFor({ state: 'attached' })
     await phone.close()
     ok('a second browser opens the story on that screen')
-    expectEqual('unfinished user is sent from /posts to the welcome story', await landedOn(page, '/posts'), '/onboarding/welcome')
+    expectEqual('unfinished user is sent from /accounts to the welcome story', await landedOn(page, '/accounts'), '/onboarding/welcome')
     expectEqual('unfinished user is sent from /login to the welcome story', await landedOn(page, '/login'), '/onboarding/welcome')
     expectEqual('step 1 user cannot skip ahead to connect', await landedOn(page, '/onboarding/connect'), '/onboarding/welcome')
     expectEqual('About you stays closed until the story is finished', await landedOn(page, '/onboarding/you'), '/onboarding/welcome')
@@ -801,7 +801,7 @@ async function main() {
       await page.getByText('Waiting for your agent to connect…').waitFor()
       await shots(page, 'onboarding-agent')
       expectEqual('the agent step holds Continue back until an agent connects', await proceed.isDisabled(), true)
-      expectEqual('no page of the app opens before that, and the connect step is not shown again', await landedOn(page, '/posts'), '/onboarding/agent')
+      expectEqual('no page of the app opens before that, and the connect step is not shown again', await landedOn(page, '/accounts'), '/onboarding/agent')
       expectEqual('the agent step stays open to come back to', await landedOn(page, '/onboarding/agent'), '/onboarding/agent')
       expectEqual('the first-session prompt waits for an agent', await landedOn(page, '/onboarding/start'), '/onboarding/agent')
       await page.goto(`${BASE}/onboarding/agent`)
@@ -823,7 +823,7 @@ async function main() {
       await page.getByRole('heading', { name: 'New to glendy?' }).waitFor()
       await page.getByText("I'm new to glendy.").waitFor()
       await shots(page, 'onboarding-start')
-      expectEqual('the app stays closed until Continue on the first-session prompt', await landedOn(page, '/posts'), '/onboarding/start')
+      expectEqual('the app stays closed until Continue on the first-session prompt', await landedOn(page, '/accounts'), '/onboarding/start')
       expectEqual('the first-session prompt opens once an agent is connected', await landedOn(page, '/onboarding/start'), '/onboarding/start')
       await hydrated(page, 'pre + div button')
       await proceed.click()
@@ -844,11 +844,11 @@ async function main() {
       ok('/mcp waits for the connection, then shows the first-session prompt, and the agent in Connected agents')
       // Leave no grant behind for the hand-off checks later on.
       removeAgent()
-      await page.goto(`${BASE}/posts`)
+      await page.goto(`${BASE}/accounts`)
       await page.getByRole('heading', { level: 1, name: 'Accounts' }).waitFor()
       await page.locator('main').getByText(`${user.name} Studio`).waitFor()
       await shots(page, 'analytics')
-      ok('finishing onboarding lands on /mcp, and /posts shows the brand')
+      ok('finishing onboarding lands on /mcp, and /accounts shows the brand')
       expectEqual(
         'the analytics page lists every connected account with its newest posts, 24 at most',
         await page.getByRole('region').evaluateAll((sections) =>
@@ -898,12 +898,12 @@ async function main() {
           }),
         )
       expectEqual(
-        'a video post card on /posts offers Convert to carousel',
+        'a video post card on /accounts offers Convert to carousel',
         (await convertState('TikTok @dana.kim'))[0],
         'Convert to carousel',
       )
       expectEqual(
-        'carousel and photo posts on /posts show their icon and no Convert; a text post shows it disabled with a short reason',
+        'carousel and photo posts on /accounts show their icon and no Convert; a text post shows it disabled with a short reason',
         [...new Set(await convertState("Facebook Dana's Bakery"))].sort().join(' | '),
         'Carousel | Convert to carousel (disabled): No video to convert | Photo',
       )
@@ -911,7 +911,7 @@ async function main() {
       await page.getByRole('region', { name: 'TikTok @dana.kim' }).getByRole('button', { name: 'Convert to carousel' }).first().click()
       const askToConnect = page.getByRole('dialog').getByText(/^Connect \S+ to your AI app to get the prompt$/)
       await askToConnect.waitFor({ timeout: 10_000 })
-      ok("a post card's Convert on /posts opens the hand-off sheet, which asks to connect an agent first while none is")
+      ok("a post card's Convert on /accounts opens the hand-off sheet, which asks to connect an agent first while none is")
       await page.keyboard.press('Escape')
       await askToConnect.waitFor({ state: 'detached' })
 
@@ -936,7 +936,7 @@ async function main() {
           d1Rows(`update social_account set last_synced_at = ${hourAgo} where id = ${accountOf(name)}`)
         }
         await page.reload()
-        expectEqual('before a refresh, /posts lacks the TikTok video posted since the last sync', await newestCaption(), 'Video 1 #fake')
+        expectEqual('before a refresh, /accounts lacks the TikTok video posted since the last sync', await newestCaption(), 'Video 1 #fake')
         const studioBefore = syncedAt('dana.studio')
 
         await hydrated(page, 'button[aria-pressed]')
@@ -1041,7 +1041,7 @@ async function main() {
       await page.getByRole('button', { name: /^(Continue|Skip for now)$/ }).click()
       await finishWithAgent(page, BASE)
       d1Rows(`delete from mcp_oauth_grant where user_id = (select id from user where email = '${user.email}')`)
-      await page.goto(`${BASE}/posts`)
+      await page.goto(`${BASE}/accounts`)
     }
 
     if (block('Publishing: the composer (fake TikTok and Meta servers)', ['publish', 'calendar'])) {
@@ -1534,7 +1534,7 @@ async function main() {
         await page.waitForURL(editorUrl)
         ok('a carousel in that list opens in the editor')
 
-        await page.goto(`${BASE}/posts`)
+        await page.goto(`${BASE}/accounts`)
         await hydrated(page, 'main li button')
         const convertedPost = d1Rows(`select post_id as id from video_conversion where id = '${conversionId}'`)[0].id
         const convertAgain = page.locator('main li').filter({ has: page.locator(`img[src="/api/posts/${convertedPost}/cover"]`) }).getByRole('button', { name: 'Convert to carousel' })
@@ -1542,7 +1542,7 @@ async function main() {
         const dialog = page.getByRole('dialog', { name: 'Convert to carousel' })
         const fromVideo = dialog.getByRole('region', { name: 'From this video' })
         await fromVideo.getByRole('link').first().waitFor()
-        expectEqual("a converted post's Convert on /posts lists every carousel made from it", await fromVideo.getByRole('link').count(), Number(carouselCount().n))
+        expectEqual("a converted post's Convert on /accounts lists every carousel made from it", await fromVideo.getByRole('link').count(), Number(carouselCount().n))
         await page.keyboard.press('Escape')
         // By element: a role locator calls the dialog gone once it is hidden, before its close event resets the button.
         await page.locator('dialog', { hasText: 'From this video' }).waitFor({ state: 'detached' })
@@ -1607,16 +1607,16 @@ async function main() {
         verifyR2Cleared(held)
 
         await page.getByRole('navigation', { name: 'App' }).getByRole('link', { name: 'Accounts' }).click()
-        await page.waitForURL(`${BASE}/posts`)
+        await page.waitForURL(`${BASE}/accounts`)
       }
     }
 
     // After the carousel journey, which starts on an empty Carousels page and ends by deleting every carousel.
     if (block('Uploads page: upload, naming, rename, download and the tray (fake AI server)', ['media-library'])) await verifyUploadsPage({ page, base: BASE, brandSql: thisBrand })
 
-    if (block('Managing connected accounts on /posts', ['analytics'])) {
-      // The blocks before it may be skipped (--features), so start from /posts.
-      await page.goto(`${BASE}/posts`)
+    if (block('Managing connected accounts on /accounts', ['analytics'])) {
+      // The blocks before it may be skipped (--features), so start from /accounts.
+      await page.goto(`${BASE}/accounts`)
       const brandConnections = `select a.handle, a.display_name as name, c.status, (select count(*) from connection_token t where t.connection_id = c.id) as tokens
         from social_connection c join social_account a on a.id = c.social_account_id join brand b on b.id = c.brand_id
         join user u on u.id = b.owner_user_id where u.email = '${user.email}'`
@@ -1652,7 +1652,7 @@ async function main() {
         .getAttribute('src')
 
       const other = await page.context().newPage()
-      await other.goto(`${BASE}/posts`)
+      await other.goto(`${BASE}/accounts`)
       await openSheet(other)
       await row(other, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()
       await row(other, '@dana.cooks').getByText(/glendy stops syncing it and its posts leave your Accounts page/i).waitFor()
@@ -1694,9 +1694,9 @@ async function main() {
       await page.waitForURL((url) => url.port === String(FAKE_META_PORT))
       await page.getByLabel('@dana.studio').check()
       await page.getByRole('button', { name: 'Continue' }).click()
-      await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
+      await page.waitForURL((url) => url.origin === BASE && url.pathname === '/accounts')
       await sheet(page).getByText('@dana.studio is connected.').waitFor()
-      ok('reconnecting returns to /posts with the sheet open on the result')
+      ok('reconnecting returns to /accounts with the sheet open on the result')
       expectEqual(
         'reconnecting brings the same connection back to active with a new token',
         JSON.stringify(connection('dana.studio')),
@@ -1717,7 +1717,7 @@ async function main() {
       expectEqual(
         "switching posting off changes only glendy's picks: no trip to TikTok, and its grant stays",
         JSON.stringify([new URL(page.url()).pathname, kimGrant()]),
-        JSON.stringify(['/posts', JSON.stringify([{ keepsPublishScope: 1, features: 'view' }])]),
+        JSON.stringify(['/accounts', JSON.stringify([{ keepsPublishScope: 1, features: 'view' }])]),
       )
       expectEqual('the last feature on stays on: its switch is disabled', await kim.getByRole('switch', { name: 'View posts' }).isDisabled(), true)
       await shots(page, 'access-switches')
@@ -1747,7 +1747,7 @@ async function main() {
         new URL(page.url()).searchParams.get('config_id'),
         devVars.META_INSTAGRAM_VIEW_PUBLISH_COMMENTS_CONFIG_ID,
       )
-      await page.goto(`${BASE}/posts`)
+      await page.goto(`${BASE}/accounts`)
       await openSheet(page)
 
       await row(page, "Dana's Bakery").getByRole('button', { name: 'Disconnect' }).click()
@@ -1759,7 +1759,7 @@ async function main() {
         '[[{"kind":"instagram","key":"makes"}],[{"kind":"page","key":"bakery"}]]',
       )
       await page.keyboard.press('Escape')
-      await page.waitForURL(`${BASE}/posts`)
+      await page.waitForURL(`${BASE}/accounts`)
       const remaining = 'TikTok @dana.kim,Instagram @dana.studio'
       expectEqual(
         'the analytics page now shows only the accounts still connected',
@@ -1785,11 +1785,11 @@ async function main() {
         }),
       )
       addAgent()
-      expectEqual('finished user with an agent is sent from /onboarding to /posts', await landedOn(page, '/onboarding'), '/posts')
-      expectEqual('finished user never sees the welcome story', await landedOn(page, '/onboarding/welcome'), '/posts')
-      expectEqual('finished user with an agent is sent from /signup to /posts', await landedOn(page, '/signup'), '/posts')
+      expectEqual('finished user with an agent is sent from /onboarding to /accounts', await landedOn(page, '/onboarding'), '/accounts')
+      expectEqual('finished user never sees the welcome story', await landedOn(page, '/onboarding/welcome'), '/accounts')
+      expectEqual('finished user with an agent is sent from /signup to /accounts', await landedOn(page, '/signup'), '/accounts')
       removeAgent()
-      await page.goto(`${BASE}/posts`)
+      await page.goto(`${BASE}/accounts`)
 
       section('App sidebar')
       const nav = page.getByRole('navigation', { name: 'App' })
@@ -1802,9 +1802,13 @@ async function main() {
             )
             .join(', '),
         ),
-        '/calendar idle, /posts page, /carousels idle, /styles idle, /uploads idle, /team idle, /mcp idle, /replies idle',
+        '/calendar idle, /accounts page, /carousels idle, /styles idle, /uploads idle, /team idle, /mcp idle, /replies idle',
       )
-      expectEqual('an old link to /brand, which was removed, lands on /posts', await landedOn(page, '/brand'), '/posts')
+      expectEqual('an old link to /brand, which was removed, lands on /accounts', await landedOn(page, '/brand'), '/accounts')
+      await page.goto(`${BASE}/posts?platform=tiktok&error=denied`)
+      await page.locator('dialog:modal').waitFor()
+      expectEqual('an old link to /posts lands on /accounts and keeps its connect result', page.url(), `${BASE}/accounts?platform=tiktok&error=denied`)
+      await page.goto(`${BASE}/accounts`)
       expectEqual('with no support address set, /support is not found', (await page.request.get(`${BASE}/support`)).status(), 404)
       // A click on server-rendered markup before hydration can be lost.
       await hydrated(page, ACCOUNT)
@@ -1815,7 +1819,7 @@ async function main() {
       await nav.getByRole('link', { name: 'Auto replies' }).click()
       await page.getByRole('heading', { name: 'Auto replies', level: 1 }).waitFor()
       expectEqual('Auto replies opens /replies', new URL(page.url()).pathname, '/replies')
-      await page.goto(`${BASE}/posts`)
+      await page.goto(`${BASE}/accounts`)
       await page.setViewportSize({ width: 390, height: 844 })
       await nav.getByRole('link', { name: 'Accounts' }).waitFor()
       expectEqual(
@@ -1832,8 +1836,8 @@ async function main() {
     }
 
     // Leaves no channel connected, so the account counts of the blocks after it don't change.
-    if (block('YouTube: connect a channel, its videos on /posts, post a Short, disconnect (fake YouTube server)', ['youtube'])) {
-      await page.goto(`${BASE}/posts`)
+    if (block('YouTube: connect a channel, its videos on /accounts, post a Short, disconnect (fake YouTube server)', ['youtube'])) {
+      await page.goto(`${BASE}/accounts`)
       const youtube = sheet(page).getByRole('region', { name: 'YouTube accounts' })
       let consent = new URLSearchParams()
       async function connectYoutube(button: string, untick?: string) {
@@ -1843,7 +1847,7 @@ async function main() {
         consent = new URL(page.url()).searchParams
         if (untick) await page.getByLabel(untick).uncheck()
         await page.getByRole('button', { name: button }).click()
-        await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
+        await page.waitForURL((url) => url.origin === BASE && url.pathname === '/accounts')
       }
       await connectYoutube('Cancel')
       await sheet(page).getByText('No problem. You can connect YouTube anytime.').waitFor()
@@ -1879,7 +1883,7 @@ async function main() {
         JSON.stringify([channel.followers, channel.posts, channel.covers]),
         '[12300,53,53]',
       )
-      await page.goto(`${BASE}/posts`)
+      await page.goto(`${BASE}/accounts`)
       const videos = page.getByRole('region', { name: 'YouTube @danakim' })
       expectEqual(
         'the Accounts page shows each video by title with views, likes, comments and shares, and a dash for a count YouTube withholds',
@@ -1899,7 +1903,7 @@ async function main() {
 
       await verifyYoutubeShort({ page, base: BASE, thisBrand, ...shortVideos() })
 
-      await page.goto(`${BASE}/posts`)
+      await page.goto(`${BASE}/accounts`)
       await openSheet(page)
       await shots(page, 'youtube-accounts')
       await row(page, '@danakim').getByRole('button', { name: 'Disconnect' }).click()
@@ -2524,7 +2528,7 @@ async function main() {
         1,
       )
 
-      await page.goto(`${BASE}/posts`)
+      await page.goto(`${BASE}/accounts`)
       // Log out next: a click on server-rendered markup before hydration is lost.
       await hydrated(page, 'main button')
     }
@@ -2532,10 +2536,10 @@ async function main() {
     if (block('Returning user', ['login-guards', 'auth-onboarding'])) {
       d1Rows(`delete from mcp_oauth_grant where user_id = (select id from user where email = '${user.email}')`)
       expectEqual('signed in with no agent, /login opens /mcp', await landedOn(page, '/login'), '/mcp')
-      expectEqual('signed in with no agent, the rest of the app still opens', await landedOn(page, '/posts'), '/posts')
+      expectEqual('signed in with no agent, the rest of the app still opens', await landedOn(page, '/accounts'), '/accounts')
       await hydrated(page, 'main button')
       await logOutFromMenu(page, BASE)
-      expectEqual('after log out, /posts redirects to /login', await landedOn(page, '/posts'), '/login')
+      expectEqual('after log out, /accounts redirects to /login', await landedOn(page, '/accounts'), '/login')
 
       // A click on server-rendered markup before hydration is lost, and the form never switches to the code.
       await hydrated(page, 'button')
@@ -2576,8 +2580,8 @@ async function main() {
       const repeatCode = await codeSentTo(() => serverLog, user.email, since)
       await page.getByLabel('Code').fill(repeatCode)
       await page.getByRole('button', { name: 'Create account' }).click()
-      await page.waitForURL(`${BASE}/posts`)
-      ok('existing user who signs up again is just signed in (lands on /posts)')
+      await page.waitForURL(`${BASE}/accounts`)
+      ok('existing user who signs up again is just signed in (lands on /accounts)')
       await logOutFromMenu(page, BASE)
       await page.goto(`${BASE}/login`)
       await page.getByLabel('Email').fill(user.email)
@@ -2587,8 +2591,8 @@ async function main() {
       ok('the second sign-up password was not attached (login rejected)')
       await page.getByLabel('Password').fill(user.password)
       await submitWhenTurnstileReady(page, 'Log in')
-      await page.waitForURL(`${BASE}/posts`)
-      ok('the original password still works, and a login with an agent connected lands on /posts')
+      await page.waitForURL(`${BASE}/accounts`)
+      ok('the original password still works, and a login with an agent connected lands on /accounts')
       await logOutFromMenu(page, BASE)
     }
 
@@ -2634,7 +2638,7 @@ async function main() {
       await finishWithAgent(page, BASE, { recover: true })
       expectEqual('with an agent connected, the weekday job tells Loops nothing more', await followUps(), reported)
       expectEqual('Continue after the agent is gone logs no_agent', serverLog.includes("reason: 'no_agent'"), true)
-      await page.goto(`${BASE}/posts`)
+      await page.goto(`${BASE}/accounts`)
       await page.getByText('No accounts connected yet.').waitFor()
       await shots(page, 'posts-no-accounts')
       ok('Skip for now and an agent finish onboarding on /mcp, and the Accounts page shows its no-accounts empty state')
@@ -2649,13 +2653,13 @@ async function main() {
       ok('with no accounts, Video to carousel and Auto replies each show their empty state')
       if (wants('calendar')) await verifyCalendarNoAccounts(page, BASE)
 
-      await page.goto(`${BASE}/posts`)
+      await page.goto(`${BASE}/accounts`)
       await openSheet(page)
       const sheetTiktok = sheet(page).getByRole('region', { name: 'TikTok accounts' })
       await startPicked(sheetTiktok, '+ Add a TikTok account', 'TikTok')
       await page.waitForURL((url) => url.port === String(FAKE_TIKTOK_PORT))
       await page.getByRole('button', { name: 'Authorize as @dana.cooks' }).click()
-      await page.waitForURL((url) => url.origin === BASE && url.pathname === '/posts')
+      await page.waitForURL((url) => url.origin === BASE && url.pathname === '/accounts')
       await sheet(page).getByText('@dana.cooks is connected.').waitFor()
       ok('a creator who skipped connects an account later from the Accounts page')
       await row(page, '@dana.cooks').getByRole('button', { name: 'Disconnect' }).click()

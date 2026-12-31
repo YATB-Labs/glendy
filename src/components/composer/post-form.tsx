@@ -205,7 +205,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
       <div className="flex flex-col items-center rounded-3xl border-2 border-dashed border-zinc-200 px-6 py-8 text-center">
         <GlendyMark size={48} />
         <p className="mt-3 text-sm font-medium text-zinc-900">{t('publishing.formNoAccounts')}</p>
-        <a href="/posts" className={`mt-4 ${buttonClass('secondary', 'sm')}`}>
+        <a href="/accounts" className={`mt-4 ${buttonClass('secondary', 'sm')}`}>
           {t('publishing.formConnect')}
         </a>
       </div>
@@ -257,7 +257,7 @@ export function PostForm({ brandId, reel, targets, choices, media, state, dispat
           )
         })}
         <a
-          href="/posts"
+          href="/accounts"
           className="inline-flex h-12 items-center rounded-full border border-dashed border-zinc-300 px-4 text-sm text-zinc-600 transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
         >
           {t('publishing.connectMore')}

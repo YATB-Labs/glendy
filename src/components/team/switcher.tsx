@@ -85,7 +85,7 @@ export function TeamSwitcher({ teams, invites: waiting, billing }: { teams: Swit
                     <span className="min-w-0 flex-1 text-sm">
                       <span className="block truncate font-medium"><bdi>{invite.brandName}</bdi></span>
                       <span className="mt-1.5 flex gap-2">
-                        <Button role="menuitem" type="button" size="sm" className="w-auto!" disabled={pending} onClick={() => void run(join({ data: { inviteId: invite.inviteId } }).then((result) => result.ok), () => window.location.assign('/posts'))}>
+                        <Button role="menuitem" type="button" size="sm" className="w-auto!" disabled={pending} onClick={() => void run(join({ data: { inviteId: invite.inviteId } }).then((result) => result.ok), () => window.location.assign('/accounts'))}>
                           {t('team.join')}
                         </Button>
                         <Button role="menuitem" type="button" size="sm" variant="secondary" className="w-auto!" disabled={pending} onClick={() => void run(decline({ data: { inviteId: invite.inviteId } }).then((result) => result.ok && (setDeclined([...declined, invite.inviteId]), true)))}>

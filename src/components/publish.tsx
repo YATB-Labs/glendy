@@ -72,7 +72,7 @@ export const reconnectHref = (target: Pick<PublishTarget, 'platform' | 'connecti
         ['connection', target.connectionId],
         ...target.reconnectFeatures.map((f) => ['feature', f]),
       ])}`
-    : '/posts'
+    : '/accounts'
 
 /** What an unconfirmed post says beside its error: the platform may have posted it. */
 export const UNCONFIRMED_NOTE = 'publishing.unconfirmedNote' satisfies PlainKey

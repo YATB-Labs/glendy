@@ -16,7 +16,7 @@ import { freshState } from './verify-state.ts'
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3157'}`
 const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
-const APP_PAGES = ['/calendar', '/posts', '/carousels', '/carousels/new', '/styles', '/styles/new', '/uploads', '/mcp', '/support']
+const APP_PAGES = ['/calendar', '/accounts', '/carousels', '/carousels/new', '/styles', '/styles/new', '/uploads', '/mcp', '/support']
 
 let failed = 0
 const check = (ok: boolean, msg: string) => {
@@ -231,10 +231,10 @@ try {
     await shot(page, `app${path.replaceAll('/', '-')}-es`)
   }
   // Moving between pages in the browser keeps the language too.
-  await page.locator('nav a[href="/posts"]').click()
-  await page.waitForURL(`${BASE}/posts`)
+  await page.locator('nav a[href="/accounts"]').click()
+  await page.waitForURL(`${BASE}/accounts`)
   await page.locator('main').getByText('Language Studio').waitFor()
-  await allSpanish('/posts through its link')
+  await allSpanish('/accounts through its link')
 
   // What opens over a page, and the editor. The page stays right to left from here, as a language like Arabic sets it.
   const turn = () => page.evaluate(() => void (document.documentElement.dir = 'rtl'))

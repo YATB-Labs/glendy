@@ -18,7 +18,7 @@ const OUT = process.argv[2]
 if (OUT) mkdirSync(OUT, { recursive: true })
 if (await fetch(BASE).then(() => true, () => false)) throw new Error(`${BASE} already answers: pass a free VERIFY_PORT`)
 const STATE = process.env.VERIFY_STATE ?? freshState(Date.now())
-const PAGES = ['/calendar', '/posts', '/carousels', '/styles', '/uploads', '/team', '/mcp', '/support']
+const PAGES = ['/calendar', '/accounts', '/carousels', '/styles', '/uploads', '/team', '/mcp', '/support']
 const SUPPORT = { VITE_PUBLIC_SUPPORT_EMAIL: 'help@example.com', VITE_PUBLIC_SUPPORT_BOOKING_URL: 'https://example.com/book' }
 
 let failed = 0
@@ -190,7 +190,7 @@ try {
     if (OUT) await page.waitForTimeout(400)
   }
 
-  const html = await (await page.request.get(`${BASE}/posts`)).text()
+  const html = await (await page.request.get(`${BASE}/accounts`)).text()
   check(/<aside data-rail="true"/.test(html), "the server's own HTML has the rail, so a reload doesn't jump")
   await page.reload()
   await hydrated(page, 'aside button[aria-expanded]')
@@ -350,7 +350,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   const phone = await aside.evaluate((el) => `${el.getBoundingClientRect().width} ${document.documentElement.scrollWidth <= innerWidth} ${[...el.querySelectorAll('nav svg')].some((svg) => svg.checkVisibility())}`)
   check(
-    phone === '390 true false' && (await labelsFit()) && (await nav.locator('a[href="/posts"]').isVisible()) && (await page.locator(ACCOUNT).isVisible()) && !(await aside.getByRole('button', { name: 'Expandir la barra lateral' }).isVisible()),
+    phone === '390 true false' && (await labelsFit()) && (await nav.locator('a[href="/accounts"]').isVisible()) && (await page.locator(ACCOUNT).isVisible()) && !(await aside.getByRole('button', { name: 'Expandir la barra lateral' }).isVisible()),
     'on a phone the top bar is as before: text sections, the account button, no toggle',
   )
   await shot(page, 'phone')

@@ -1,4 +1,4 @@
-// The connected-accounts header button and management sheet (on /posts and /calendar): every connected account with its state,
+// The connected-accounts header button and management sheet (on /accounts and /calendar): every connected account with its state,
 // and connect, reconnect and disconnect (docs/design/connected-accounts.md).
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'

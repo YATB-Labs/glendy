@@ -28,6 +28,7 @@ import { Route as WatchRouteImport } from './routes/watch'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
 import { Route as DotwellKnownOauthProtectedResourceRouteImport } from './routes/[.]well-known/oauth-protected-resource'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
+import { Route as AppAccountsRouteImport } from './routes/_app/accounts'
 import { Route as AppBillingRouteImport } from './routes/_app/billing'
 import { Route as AppBrandRouteImport } from './routes/_app/brand'
 import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
@@ -208,6 +209,11 @@ const DotwellKnownOauthProtectedResourceRoute =
 const AppAccountRoute = AppAccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAccountsRoute = AppAccountsRouteImport.update({
+  id: '/accounts',
+  path: '/accounts',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBillingRoute = AppBillingRouteImport.update({
@@ -681,6 +687,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/account': typeof AppAccountRoute
+  '/accounts': typeof AppAccountsRoute
   '/billing': typeof AppBillingRoute
   '/brand': typeof AppBrandRoute
   '/calendar': typeof AppCalendarRoute
@@ -784,6 +791,7 @@ export interface FileRoutesByTo {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/account': typeof AppAccountRoute
+  '/accounts': typeof AppAccountsRoute
   '/billing': typeof AppBillingRoute
   '/brand': typeof AppBrandRoute
   '/calendar': typeof AppCalendarRoute
@@ -892,6 +900,7 @@ export interface FileRoutesById {
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceRoute
   '/_app/account': typeof AppAccountRoute
+  '/_app/accounts': typeof AppAccountsRoute
   '/_app/billing': typeof AppBillingRoute
   '/_app/brand': typeof AppBrandRoute
   '/_app/calendar': typeof AppCalendarRoute
@@ -999,6 +1008,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/account'
+    | '/accounts'
     | '/billing'
     | '/brand'
     | '/calendar'
@@ -1102,6 +1112,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/account'
+    | '/accounts'
     | '/billing'
     | '/brand'
     | '/calendar'
@@ -1209,6 +1220,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/_app/account'
+    | '/_app/accounts'
     | '/_app/billing'
     | '/_app/brand'
     | '/_app/calendar'
@@ -1497,6 +1509,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/accounts': {
+      id: '/_app/accounts'
+      path: '/accounts'
+      fullPath: '/accounts'
+      preLoaderRoute: typeof AppAccountsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/billing': {
@@ -2128,6 +2147,7 @@ const OnboardingRouteRouteWithChildren = OnboardingRouteRoute._addFileChildren(
 
 interface AppRouteChildren {
   AppAccountRoute: typeof AppAccountRoute
+  AppAccountsRoute: typeof AppAccountsRoute
   AppBillingRoute: typeof AppBillingRoute
   AppBrandRoute: typeof AppBrandRoute
   AppCalendarRoute: typeof AppCalendarRoute
@@ -2155,6 +2175,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAccountRoute: AppAccountRoute,
+  AppAccountsRoute: AppAccountsRoute,
   AppBillingRoute: AppBillingRoute,
   AppBrandRoute: AppBrandRoute,
   AppCalendarRoute: AppCalendarRoute,

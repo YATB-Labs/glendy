@@ -9,8 +9,8 @@ import { startReconnect } from './accounts'
 const RETURN_PATH: Record<ReturnTo, string> = {
   onboarding: '/onboarding/connect',
   // The posts and settings screens arrive in later phases.
-  app: '/posts',
-  settings: '/posts',
+  app: '/accounts',
+  settings: '/accounts',
   replies: '/replies',
   publish: '/calendar',
 }

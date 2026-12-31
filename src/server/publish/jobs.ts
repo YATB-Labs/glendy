@@ -30,7 +30,7 @@ export type PublishTarget = {
   blocked: 'needs_reauth' | 'missing_scope' | 'unsupported' | 'pending_review' | 'creator_must_post' | null
   connectionId: ConnectionId
   /** What Reconnect asks for: the connection's own features plus posting, so reconnecting to post never drops comment
-   *  replies. Null when glendy can't ask for exactly that selection now; the person picks under Accounts on /posts. */
+   *  replies. Null when glendy can't ask for exactly that selection now; the person picks under Accounts on /accounts. */
   reconnectFeatures: ConnectFeature[] | null
   /** Posting's switch on the account (accessOf), while the picker is on (COMMENT_AUTO_REPLY_ENABLED) and the connection
    *  is active; else null, and Reconnect uses reconnectFeatures. */

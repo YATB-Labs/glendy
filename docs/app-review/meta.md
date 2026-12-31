@@ -80,14 +80,14 @@ A post that Meta may have accepted, but that Glendy couldn't confirm, ends `unco
 1. Use an account with a role on the Glendy app. For Instagram, also add the account as an Instagram Tester and accept the invite (instagram.com, then Settings, then Apps and websites, then Tester Invites). See `.claude/skills/verify/features/meta.md`.
 2. Record on production, `https://glendy.ai`. Check that `https://glendy.ai/api/auth/instagram/callback` and `https://glendy.ai/api/auth/facebook/callback` are in the app's Valid OAuth Redirect URIs.
 3. Prepare a JPEG or PNG photo between 4:5 and 1.91:1, and an MP4 between 3 seconds and 15 minutes.
-4. Start from a clean account, so the screencast shows the full login. Disconnect it under "Manage accounts" on `/posts` first if it was connected before.
+4. Start from a clean account, so the screencast shows the full login. Disconnect it under "Manage accounts" on `/accounts` first if it was connected before.
 5. Record at 1080p with the address bar visible. Meta reviewers watch without sound, so add captions or on-screen notes that name each permission as it is used.
 
 ## Screencast A: instagram_basic and instagram_content_publish
 
 Meta's requirement for `instagram_content_publish` is to "demonstrate the complete Facebook login process", show the user granting the permission, and "demonstrate creating a new photo post and publish the post to the business user's Instagram feed".
 
-1. **Sign in.** Open `https://glendy.ai`, log in and open "Manage accounts" on `/posts` (a user who hasn't finished onboarding sees the Connect step at `/onboarding/connect` instead).
+1. **Sign in.** Open `https://glendy.ai`, log in and open "Manage accounts" on `/accounts` (a user who hasn't finished onboarding sees the Connect step at `/onboarding/connect` instead).
 2. **Log in to Meta.** Choose "+ Add an Instagram account". Show Meta's dialog: the Facebook login, the business portfolio that owns the account, the Instagram account selected, and the permission list, including content publishing. Continue.
 3. **Show the account.** Back in Glendy, show "@handle is connected." with the follower count, which comes from `instagram_basic`.
 4. **Open Publish.** Choose Publish in the sidebar and select the Instagram account. Point at "Posting to Instagram as @handle".
@@ -98,9 +98,9 @@ Meta's requirement for `instagram_content_publish` is to "demonstrate the comple
 
 ## Screencast B: pages_show_list, pages_read_engagement and pages_manage_posts
 
-1. **Log in to Meta.** In "Manage accounts" on `/posts` (or the Connect step), choose "+ Add a Facebook Page". Show the Facebook login, the business portfolio (`business_management`), and the list of Pages with one selected (`pages_show_list`). Show the permission list and continue.
+1. **Log in to Meta.** In "Manage accounts" on `/accounts` (or the Connect step), choose "+ Add a Facebook Page". Show the Facebook login, the business portfolio (`business_management`), and the list of Pages with one selected (`pages_show_list`). Show the permission list and continue.
 2. **Show the Page.** Show "{Page name} is connected." with its follower count.
-3. **Read engagement.** On `/posts`, show the Page's imported posts and their share counts. Reaction and comment totals need `pages_read_user_content`, which Glendy doesn't request. The published post read back with its link in step 6 also uses `pages_read_engagement`.
+3. **Read engagement.** On `/accounts`, show the Page's imported posts and their share counts. Reaction and comment totals need `pages_read_user_content`, which Glendy doesn't request. The published post read back with its link in step 6 also uses `pages_read_engagement`.
 4. **Open Publish.** Choose Publish in the sidebar and select the Page. Point at "Posting to the Facebook Page {name}".
 5. **Photo post.** Choose the photo, type a caption and press "Post to Facebook". Wait for "Posted".
 6. **Show it on Facebook.** Press "View the post" and show the post on the Page with the photo and caption.
@@ -239,7 +239,7 @@ Before recording:
 
 | Step | Show | Caption |
 | --- | --- | --- |
-| 1 | Log in to glendy. Open "Manage accounts" on `/posts`, choose "+ Add an Instagram account" and tick "Manage comments". | "The creator connects Instagram and asks glendy to manage comments." |
+| 1 | Log in to glendy. Open "Manage accounts" on `/accounts`, choose "+ Add an Instagram account" and tick "Manage comments". | "The creator connects Instagram and asks glendy to manage comments." |
 | 2 | Meta's whole login: the Facebook email and password page, the business portfolio, the Instagram account, and the permission list with comments on it. Hold on that list for a few seconds, then approve. | "The creator grants instagram_manage_comments." |
 | 3 | `/replies` with "Replies on", and the rule: its keyword and its replies. Turn it on. | "The rule: when someone comments this keyword, glendy replies." |
 | 4 | As the commenter, comment the keyword on the post in Instagram. | "A follower comments on the creator's post." |
