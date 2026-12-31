@@ -71,6 +71,15 @@ export default {
   save: 'Save',
   errorNameTaken: 'The name {name} is already in use. Choose another.',
 
+  delete: 'Delete team',
+  deleteTitle: 'Delete {team}?',
+  deleteBody: 'Everyone loses access right away. Posts, carousels, styles, uploads, videos and connected accounts are deleted, and scheduled posts won’t go out. This can’t be undone.',
+  deleteWallet: 'Money left in the image wallet is lost.',
+  deleteConfirm: 'Type {team} to confirm',
+  errorPlanActive: 'This team has a paid plan. Cancel it in billing first, then delete the team.',
+  errorPlanUnknown: 'We couldn’t check this team’s plan with Stripe. Try again in a few minutes.',
+  openBilling: 'Open billing',
+
   switch: 'Team: {team}. Switch team',
   switchWithInvites: 'Team: {team}. Switch team or answer an invite',
   waiting: 'Invites for you',

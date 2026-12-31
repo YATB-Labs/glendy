@@ -1,13 +1,15 @@
 // Drives teams in installed Chrome with four people: an owner who invites, a new person who makes an account from the
 // emailed link, a creator with a team of their own, and someone with the wrong account. It covers roles, a transfer,
-// removing, renaming, the team switcher (also on the rail and a phone), billing for a member, and the same over MCP.
+// removing, renaming, deleting, the team switcher (also on the rail and a phone), billing for a member, and the same over MCP.
 // Usage: `npm run verify:team [-- <out-dir>]` starts its own `vite dev` on port 3193 (VERIFY_PORT) on a fresh state and the
 // fake .dev.vars, with billing on. With an output dir it saves screenshots at 1280 and 390 px, and a video of each person.
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { chromium, type Browser, type Page, type Request } from 'playwright-core'
 import { installFakeDevVarsForVerify, restoreDevVarsAfterVerify } from './verify-fake-dev-vars.ts'
-import { codeSentTo, d1Rows, emailTo, expectEqual, failureShot, hydrated, ok, pickOption, section, shots, signInAgent, signUpAndOnboard, submitWhenTurnstileReady, until } from './verify-harness.ts'
+import { codeSentTo, d1Rows, emailTo, expectEqual, failureShot, hydrated, ok, pickOption, r2Keys, section, shots, signInAgent, signUpAndOnboard, submitWhenTurnstileReady, until } from './verify-harness.ts'
 import { freshState } from './verify-state.ts'
 
 const BASE = `http://localhost:${process.env.VERIFY_PORT ?? '3193'}`
@@ -72,11 +74,25 @@ async function switchTo(page: Page, team: string) {
   await hydrated(page, SWITCHER)
 }
 
-installFakeDevVarsForVerify(BASE)
-const server = spawn('npx', ['vite', 'dev', '--port', new URL(BASE).port, '--strictPort'], {
+/** The deleted team's plan, as Stripe answers it when the app asks. */
+const PRICE = 'price_verify_call_plan'
+const plan = {
+  id: 'sub_verify',
+  customer: 'cus_verify',
+  status: 'active',
+  livemode: false,
+  cancel_at_period_end: false,
+  items: { data: [{ id: 'si_1', quantity: 1, price: { id: PRICE, currency: 'usd', unit_amount: 2000, recurring: { interval: 'month', interval_count: 1 } } }] },
+}
+let stripeStatus = 200
+const stripe = createServer((_, res) => res.writeHead(stripeStatus, { 'content-type': 'application/json' }).end(JSON.stringify(plan)))
+await new Promise<void>((resolve) => stripe.listen(0, resolve))
+
+installFakeDevVarsForVerify(BASE, { STRIPE_SECRET_KEY: 'sk_test_verify', STRIPE_CALL_PLAN_PRICE_ID: PRICE })
+const server = spawn('npx', ['vite', 'dev', '--config', 'scripts/vite-fake-stripe.config.ts', '--port', new URL(BASE).port, '--strictPort'], {
   stdio: ['ignore', 'pipe', 'pipe'],
   detached: true,
-  env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', BILLING_ENABLED: 'true' as never },
+  env: { ...process.env, GLENDY_LOCAL_BINDINGS: '1', BILLING_ENABLED: 'true', FAKE_STRIPE_URL: `http://localhost:${(stripe.address() as AddressInfo).port}` } as unknown as NodeJS.ProcessEnv,
 })
 server.stdout.on('data', (d: Buffer) => (log += d.toString()))
 server.stderr.on('data', (d: Buffer) => (log += d.toString()))
@@ -270,14 +286,14 @@ try {
   const nameOf = (id: string) => String(d1Rows(`select name from brand where id = '${id}'`)[0].name)
   const teamId = joined.brandId as string
   /** The request the owner's page sent, from someone else's browser. */
-  const replay = async (page: Page, swap: (body: string) => string) => {
-    const { 'content-type': type, 'x-tsr-serverfn': fn, accept } = sent!.headers()
+  const replay = async (page: Page, swap: (body: string) => string, request = sent!) => {
+    const { 'content-type': type, 'x-tsr-serverfn': fn, accept } = request.headers()
     return page.evaluate(
       async ([url, headers, body]) => {
         const res = await fetch(url, { method: 'POST', headers, body })
         return `${res.status} ${await res.text()}`
       },
-      [sent!.url(), { 'content-type': type, 'x-tsr-serverfn': fn, accept }, swap(sent!.postData()!)] as const,
+      [request.url(), { 'content-type': type, 'x-tsr-serverfn': fn, accept }, swap(request.postData()!)] as const,
     )
   }
   const hijack = (body: string) => body.replace(/ *North Studio */, 'Hijacked')
@@ -336,6 +352,169 @@ try {
   await nora.getByRole('listbox').waitFor()
   expectEqual('the roles in ru fit the phone', await sideways(nora), false)
   await shots(nora, 'phone-ru-roles')
+  await nora.keyboard.press('Escape')
+  await nora.context().addCookies([{ name: 'glendy_locale', value: 'en', url: BASE }])
+
+  // Nora owns West Studio and has no other team. Carl is an admin of it with his own team too, and Olive a member.
+  section('Before the delete: files, a scheduled post and a paid plan')
+  const teamName = nameOf(teamId)
+  const exists = (id: string) => d1Rows(`select id from brand where id = '${id}'`).length === 1
+  d1Rows(`update brand_member set role = 'admin' where brand_id = '${teamId}' and user_id = (select user_id from profile where display_name = 'Carl Creator')`)
+  const png = await nora.screenshot()
+  const { uploads: [slot] } = (await agent('request_media_upload', { brandId: teamId, files: [{ fileName: 'shot.png', contentType: 'image/png', size: png.length }] })) as { uploads: { uploadUrl: string; headers: Record<string, string>; uploadToken: string }[] }
+  expectEqual('an upload arrives', (await fetch(slot.uploadUrl, { method: 'PUT', headers: slot.headers, body: new Uint8Array(png) })).ok, true)
+  await agent('finalize_media_upload', { uploadTokens: [slot.uploadToken] })
+  const teamFiles = () => r2Keys(`brands/${teamId}/`)
+  console.log(`    files of ${teamName}: ${teamFiles().length}`)
+  expectEqual('the team has files in R2', teamFiles().length > 0, true)
+  d1Rows(`insert into social_account (id, platform, platform_account_id, handle) values ('verify-acct', 'tiktok', 'verify-acct', 'verify')`)
+  const otherFiles = r2Keys(`brands/${ownBrand}/`).length
+  /** A post that is due, on an account that both teams use. */
+  const duePost = (id: string, brandId: string) => {
+    d1Rows(`insert into publish_post (id, brand_id, source, caption, created_by_user_id, scheduled_at) select '${id}', '${brandId}', (select code from post_source limit 1), 'Due', owner_user_id, 1 from brand where id = '${brandId}'`)
+    d1Rows(`insert into publish_job (id, post_id, brand_id, created_by_user_id, social_account_id, platform, caption, settings, status) select '${id}', '${id}', '${brandId}', owner_user_id, 'verify-acct', 'tiktok', 'Due', '{}', 'scheduled' from brand where id = '${brandId}'`)
+  }
+  duePost('due-deleted', teamId)
+  duePost('due-kept', ownBrand)
+  d1Rows(`insert into agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, current_period_start, current_period_end, stripe_synced_at) select 'sub_verify', id, owner_user_id, 'cus_verify', 'active', 1, ${Date.now() - 86_400_000}, ${Date.now() + 86_400_000}, ${Date.now()} from brand where id = '${teamId}'`)
+
+  section('An owner with a paid plan can’t delete the team')
+  const deleter = (current = await person(browser, 'delete-owner'))
+  await deleter.context().addCookies(await nora.context().cookies())
+  let deleteSent: Request | undefined
+  deleter.on('request', (request) => {
+    if (request.method() === 'POST' && request.postData()?.includes('confirmName')) deleteSent = request
+  })
+  const openDelete = async () => {
+    await deleter.locator(SWITCHER).click()
+    await deleter.getByRole('menuitem', { name: 'Delete team' }).click()
+  }
+  const confirm = deleter.getByRole('dialog').getByRole('textbox')
+  const deleteButton = deleter.getByRole('dialog').getByRole('button', { name: 'Delete team' })
+  await go(deleter, '/posts')
+  await deleter.locator(SWITCHER).click()
+  await shots(deleter, 'delete-menu')
+  await deleter.keyboard.press('Escape')
+  await openDelete()
+  expectEqual('the button waits for the name, and the field has the focus', [await deleteButton.isDisabled(), await confirm.evaluate((el) => el === document.activeElement)].join(), 'true,true')
+  await shots(deleter, 'delete-dialog')
+  await confirm.pressSequentially(teamName.toLowerCase(), { delay: 40 })
+  expectEqual('another spelling is not the name', await deleteButton.isDisabled(), true)
+  await confirm.fill('')
+  await confirm.pressSequentially(teamName, { delay: 40 })
+  await deleteButton.click()
+  await deleter.getByRole('alert').getByText(/Cancel it in billing first/).waitFor()
+  expectEqual('the plan blocks it', exists(teamId), true)
+  await shots(deleter, 'delete-blocked')
+  await deleter.getByRole('dialog').getByRole('link', { name: 'Open billing' }).click()
+  await deleter.waitForURL(`${BASE}/billing`)
+  ok('the message leads to billing')
+  await hydrated(deleter, SWITCHER)
+  await shots(deleter, 'delete-billing')
+  stripeStatus = 500
+  await go(deleter, '/posts')
+  await openDelete()
+  await confirm.fill(teamName)
+  await deleteButton.click()
+  await deleter.getByRole('alert').getByText(/couldn’t check this team’s plan/).waitFor()
+  expectEqual('so does a Stripe that doesn’t answer', exists(teamId), true)
+  await shots(deleter, 'delete-plan-unknown')
+  stripeStatus = 200
+  // Resumed in Stripe's portal, and its webhook isn't here yet.
+  d1Rows(`update agent_call_subscription set cancel_at_period_end = 1 where stripe_subscription_id = 'sub_verify'`)
+  await deleteButton.click()
+  await deleter.getByRole('alert').getByText(/Cancel it in billing first/).waitFor()
+  expectEqual('and a plan that was just resumed there', exists(teamId), true)
+
+  section('Who can’t delete it')
+  // With the plan set to end, only the role is in the way.
+  plan.cancel_at_period_end = true
+  const guest = (current = await person(browser, 'delete-member'))
+  await guest.context().addCookies(await carl.context().cookies())
+  await go(guest, '/posts')
+  await switchTo(guest, teamName)
+  await guest.locator(SWITCHER).click()
+  await guest.getByRole('menuitem', { name: 'Rename team' }).waitFor()
+  expectEqual('an admin has Rename team and no Delete team', await guest.getByRole('menuitem', { name: 'Delete team' }).count(), 0)
+  await shots(guest, 'delete-as-admin')
+  await guest.keyboard.press('Escape')
+  await go(olive, '/posts')
+  expectEqual('the member has the team open', await activeTeam(olive), `Team: ${teamName}. Switch team`)
+  await olive.locator(SWITCHER).click()
+  expectEqual('a member has no Delete team', await olive.getByRole('menuitem', { name: 'Delete team' }).count(), 0)
+  await shots(olive, 'delete-as-member')
+  await olive.keyboard.press('Escape')
+  const same = (body: string) => body
+  // The replays below are requests of this page too.
+  const original = deleteSent
+  for (const [who, page, swap, code] of [
+    ['an admin', guest, same, 'forbidden'],
+    ['a member', olive, same, 'forbidden'],
+    ['an owner for a team they aren’t in', deleter, (body: string) => body.replace(teamId, ownBrand).replace(teamName, 'Carl Creator Studio'), 'not_found'],
+    ['an owner with the wrong name', deleter, (body: string) => body.replace(teamName, 'Something else'), 'name_mismatch'],
+  ] as const) {
+    const answer = await replay(page, swap, original)
+    console.log(`    direct request from ${who}: ${answer}`)
+    expectEqual(`the server refuses ${who}`, [answer.includes(code), exists(teamId), exists(ownBrand)].join(), 'true,true,true')
+  }
+  expectEqual('MCP has no tool for it', await agent('delete_brand', { brandId: teamId }).then(() => 'answered', () => 'refused'), 'refused')
+
+  section('An owner deletes the team')
+  await go(guest, '/team')
+  await go(deleter, '/posts')
+  await openDelete()
+  await confirm.pressSequentially(teamName, { delay: 40 })
+  await shots(deleter, 'delete-ready')
+  const deletedAt = Date.now()
+  await deleteButton.click()
+  await deleter.waitForURL(`${BASE}/onboarding/brand`)
+  expectEqual('the team is gone, with a plan set to end', exists(teamId), false)
+  ok('an owner without another team lands on the step that makes one')
+  await hydrated(deleter, 'input[name=brandName]')
+  await shots(deleter, 'delete-last-team')
+  for (const path of ['/posts', '/team', '/billing', '/mcp']) {
+    await deleter.goto(BASE + path)
+    expectEqual(`${path} leads there too`, new URL(deleter.url()).pathname, '/onboarding/brand')
+  }
+  await hydrated(deleter, 'input[name=brandName]')
+  await deleter.getByLabel('Brand name').fill('Nora Starts Over')
+  await deleter.getByRole('button', { name: 'Continue' }).click()
+  await deleter.waitForURL((url) => url.pathname !== '/onboarding/brand')
+  await go(deleter, '/posts')
+  expectEqual('and the app opens with the new one', await activeTeam(deleter), 'Team: Nora Starts Over. Switch team')
+  await shots(deleter, 'delete-new-team')
+
+  section('Everyone else lands on their next team')
+  await guest.bringToFront()
+  await guest.waitForTimeout(700)
+  await guest.reload()
+  await hydrated(guest, SWITCHER)
+  expectEqual('Carl’s open page shows his own team', await activeTeam(guest), 'Team: Carl Creator Studio. Switch team')
+  await guest.locator(SWITCHER).click()
+  expectEqual('and the switcher no longer has the deleted one', await guest.getByRole('menuitemradio', { name: new RegExp(teamName) }).count(), 0)
+  await shots(guest, 'delete-member-next-team')
+  await guest.waitForTimeout(700)
+  await guest.keyboard.press('Escape')
+  for (const [who, call] of [['Nora', agent], ['Carl', carlAgent]] as const) {
+    const left = (await call('list_brands')).brands as { id: string; name: string; active: boolean }[]
+    console.log(`    ${who}'s list_brands: ${JSON.stringify(left.map(({ name, active }) => ({ name, active })))}`)
+    expectEqual(`${who}’s agent works in another brand`, [left.some((b) => b.id === teamId), left.filter((b) => b.active).length].join(), 'false,1')
+  }
+
+  section('What it leaves')
+  const brandTables = d1Rows(`select m.name from sqlite_master m, pragma_table_info(m.name) c where m.type = 'table' and c.name = 'brand_id'`).map((row) => String(row.name))
+  const left = brandTables.filter((table) => d1Rows(`select 1 from "${table}" where brand_id = '${teamId}' limit 1`).length)
+  console.log(`    ${brandTables.length} tables have a brand_id. Rows of the deleted team: ${left.join(', ')}`)
+  expectEqual('only the payment and usage records', left.filter((table) => !/^(agent_call_|wallet_|image_generation$)/.test(table)).join(), '')
+  const cron = await fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent('*/5 * * * *')}`)
+  expectEqual('the publishing cron runs', cron.ok, true)
+  const status = (id: string) => String(d1Rows(`select status from publish_job where id = '${id}'`)[0]?.status ?? 'gone')
+  await until('the other team’s due post to start', () => (status('due-kept') === 'scheduled' ? null : true))
+  expectEqual('it starts the other team’s due post, and has none of the deleted one', status('due-deleted'), 'gone')
+  // A minute's wait, then the retries for the search index, which local dev doesn't have.
+  await until('the deleted team’s files to go', () => (teamFiles().length ? null : true), 180_000)
+  ok(`its files left R2 after ${Math.round((Date.now() - deletedAt) / 1000)} s`)
+  expectEqual('another team’s files are untouched', r2Keys(`brands/${ownBrand}/`).length, otherFiles)
   expectEqual('no page or hydration error', errors.join('\n'), '')
   console.log('\nAll team checks passed')
 } catch (error) {
@@ -354,5 +533,6 @@ try {
   } catch {
     // Already gone.
   }
+  stripe.close()
   restoreDevVarsAfterVerify()
 }

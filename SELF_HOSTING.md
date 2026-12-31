@@ -369,7 +369,7 @@ Bindings are declared in `wrangler.jsonc`. "Deploy" means `npm run deploy` creat
 | Images (`IMAGES`) | Small copies of uploads | Nothing |
 | KV (`KV`) | The snapshot of [open metrics](#open-metrics) | Deploy, or `KV_NAMESPACE_ID` for one you made |
 | Workers Cache (`SharedPage`) | The edge copy of [open metrics](#open-metrics), and of nothing else | Deploy |
-| Workflows (10) | Imports, publishing, conversion, exports, image generation and replies | Deploy |
+| Workflows (11) | Imports, publishing, conversion, exports, image generation, replies and clean-up after a deleted team | Deploy |
 | Durable Objects (`MEDIA_PROCESSOR`, `CAROUSEL_LIVE`) | The container's host, and live editing | Deploy |
 | Containers | ffmpeg | Deploy, with Docker running |
 | Browser Rendering (`BROWSER`) | Draws exported slides | Nothing |

@@ -15,6 +15,7 @@ A brand has many people, each with one role. A person can be in many brands.
 | Change or remove admins and members | Yes | Yes | No |
 | Rename the brand | Yes | Yes | No |
 | Make, change or remove an owner, and answer for an owner's invite | Yes | No | No |
+| Delete the brand | Yes | No | No |
 | See and manage billing and the image wallet | Yes | Yes | No |
 
 Admins can't touch owners, so an admin can't promote themselves and take over. A brand always has an owner. To transfer
@@ -94,6 +95,48 @@ Links, invites, cookies and MCP use the brand's id, so none of them break. Email
 alerts already sent keep the old name. An invite's page and a resent invite show the new one. The name on an existing
 Stripe customer is not updated.
 
+## Deleting
+
+An owner deletes a brand from the team switcher, after typing its name. `deleteBrand` in `src/server/team/delete.ts` does
+it. There is no MCP tool, so an agent can't delete a team.
+
+It is a real delete, with no way back. Every table that belongs to a brand already cascades from `brand`, and nothing in
+the schema has a deleted flag. With a flag, every query, cron and webhook would need to check it, and one that didn't
+could still publish for the brand.
+
+**A paid plan blocks it.** The owner first cancels in Stripe's portal. glendy never cancels or refunds by itself. It reads
+the plan from Stripe first, so a change made there a moment ago counts, and deletes nothing while Stripe doesn't answer.
+
+| Stripe status | Delete |
+| --- | --- |
+| `active`, `trialing` | Blocked, unless the plan is set to end with its period: then nothing more is charged |
+| `past_due`, `unpaid`, `paused`, `incomplete` | Blocked, because Stripe can still charge |
+| `canceled`, `incomplete_expired`, no plan | Allowed |
+
+What happens to each thing a brand has:
+
+| What | On delete |
+| --- | --- |
+| Members, invites, styles, carousels, uploads, videos with their guest links and comments, posts, schedules, auto-reply rules and activity, OAuth states | Rows cascade |
+| Connected accounts | Rows and stored tokens cascade. Each grant is revoked at its platform, unless another brand depends on it |
+| Imported posts and metrics of those accounts | Stay, as after Disconnect: they belong to the account, which other brands can share. `pruneYoutubeData` deletes YouTube's within a day |
+| Scheduled and running posts | The rows are gone, so nothing starts. A running one stops before its next call to the platform |
+| Files in R2 (`brands/{id}/`, `staging/{id}/`) and vectors in `ASSET_INDEX` | `BrandCleanupWorkflow` deletes them a minute later. A day after that it deletes the files that running work saved late, and every vector again |
+| Other running Workflows (exports, edits, analyses, replies, syncs) | They find no row and end |
+| An agent's grant | Stays, because it is the person's. Its active brand is cleared, and it falls back to their first brand |
+| Subscriptions, wallet ledger, top-ups, call counts, image generations | Stay, as records of payments and use. The prompts of the images are cleared |
+| Stripe customer | Stays in Stripe, with its invoices |
+| Money in the image wallet | Lost. The dialog says so |
+
+Everyone in the brand lands on the brand they joined first of those left. Someone with none is sent to the onboarding
+step that makes one.
+
+`deleteBrand` starts the cleanup before it deletes the brand, so a failure can't leave files behind without one. The
+cleanup waits a minute and does nothing if the brand is still there.
+
+`delete.test.ts` fails when a new table with a `brand_id` doesn't cascade, so decide there what happens to it. A new R2
+prefix for a brand's files goes under `brands/{id}/`.
+
 ## Billing
 
 - **One Stripe customer for each brand.** Stripe's portal shows everything a customer has, so a customer that several
@@ -110,6 +153,10 @@ Stripe customer is not updated.
 
 - A signed file link that was already handed out works until it expires.
 - Invites that a removed or demoted person sent stay open. Owners and admins see who sent each one and can revoke it.
+- A Stripe Checkout that was open when the brand was deleted can still be paid. The Slack alert shows the brand as
+  deleted. Refund it in Stripe, and cancel the subscription if it was for a plan.
+- Nobody gets an email when their team is deleted.
+- If a platform doesn't answer the revoke, the grant stays there until the person removes glendy in the platform's settings.
 - A board that a removed person has open still hears that it changed, but not what changed.
 
 ## Decisions

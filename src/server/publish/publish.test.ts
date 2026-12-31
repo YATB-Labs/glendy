@@ -11,7 +11,8 @@ vi.mock('#/server/db/client', () => ({
     return harness.current.db
   },
 }))
-vi.mock('#/server/social/tokens', () => ({ getAccessToken: async () => 'token' }))
+const getAccessToken = vi.hoisted(() => vi.fn(async () => 'token'))
+vi.mock('#/server/social/tokens', () => ({ getAccessToken }))
 const captured = vi.hoisted(() => vi.fn())
 vi.mock('#/server/posthog', async (original) => ({ ...(await original<object>()), captureUserEvent: captured }))
 vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.reject(new Error('the container is not used here')) }))
@@ -385,6 +386,33 @@ describe('PublishWorkflow', () => {
     await postOne(dana, request())
     expect(await runWorkflow()).toEqual({ status: 'failed' })
     expect(job()).toMatchObject({ status: 'failed', error_code: 'timed_out' })
+  })
+
+  it('posts nothing when its brand is deleted while it runs, also with another brand connected to the account', async () => {
+    const posted = vi.fn(async () => 'pub-1')
+    PUBLISHERS.tiktok!.run = async (ctx) => {
+      await ctx.do('upload', async () => null)
+      harness.current.sqlite.exec(`DELETE FROM brand WHERE id = 'b1'`)
+      await ctx.do('post', posted, { once: true })
+      return { platformPostId: 'p1', permalink: null }
+    }
+    await postOne(dana, request())
+    // getAccessToken always answers here, as it would for another brand's connection.
+    expect(await runWorkflow()).toEqual({ status: 'failed' })
+    expect(posted).not.toHaveBeenCalled()
+    expect(await runWorkflow()).toEqual({ status: 'skipped' })
+  })
+
+  it('posts nothing when its brand is deleted while its token is refreshed', async () => {
+    const posted = vi.fn(async () => 'pub-1')
+    PUBLISHERS.tiktok!.run = async (ctx) => ({ platformPostId: await ctx.do('post', posted, { once: true }), permalink: null })
+    await postOne(dana, request())
+    getAccessToken.mockImplementationOnce(async () => {
+      harness.current.sqlite.exec(`DELETE FROM brand WHERE id = 'b1'`)
+      return 'token'
+    })
+    expect(await runWorkflow()).toEqual({ status: 'failed' })
+    expect(posted).not.toHaveBeenCalled()
   })
 
   it('does nothing for a job that already finished', async () => {
