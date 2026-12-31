@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'Video hướng dẫn',
   pageTutorialVideo: `Cách dùng ${siteConfig.name}`,
   pageTutorialSoon: 'Sắp có',
-  pageMonthlyPlan: 'Gói tháng',
   pageUsage: '{used} / {limit} lượt gọi MCP miễn phí · Làm mới vào {date} UTC',
   pageAgentConnected: 'Kết nối: {date}',
   pageAgentLastUsed: 'Dùng lần cuối: {date}',

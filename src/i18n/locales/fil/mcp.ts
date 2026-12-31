@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'Video tutorial',
   pageTutorialVideo: `Paano gamitin ang ${siteConfig.name}`,
   pageTutorialSoon: 'Malapit na',
-  pageMonthlyPlan: 'Buwanang plan',
   pageUsage: '{used} / {limit} libreng MCP call · Magre-reset sa {date} UTC',
   pageAgentConnected: 'Ikinonekta noong {date}',
   pageAgentLastUsed: 'Huling ginamit noong {date}',

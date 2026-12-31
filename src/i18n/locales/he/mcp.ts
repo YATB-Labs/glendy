@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'סרטון הדרכה',
   pageTutorialVideo: `איך משתמשים ב-${siteConfig.name}`,
   pageTutorialSoon: 'בקרוב',
-  pageMonthlyPlan: 'תוכנית חודשית',
   pageUsage: '{used} / {limit} קריאות MCP חינמיות · איפוס ב-{date} UTC',
   pageAgentConnected: 'חובר ב-{date}',
   pageAgentLastUsed: 'שימוש אחרון ב-{date}',

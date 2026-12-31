@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: '動画チュートリアル',
   pageTutorialVideo: `${siteConfig.name}の使い方`,
   pageTutorialSoon: '近日公開',
-  pageMonthlyPlan: '月額プラン',
   pageUsage: '無料MCP呼び出し {used} / {limit}回 · {date} UTCにリセット',
   pageAgentConnected: '接続日：{date}',
   pageAgentLastUsed: '最終使用日：{date}',

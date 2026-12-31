@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'ویڈیو ٹیوٹوریل',
   pageTutorialVideo: `${siteConfig.name} کیسے استعمال کریں`,
   pageTutorialSoon: 'جلد آ رہا ہے',
-  pageMonthlyPlan: 'ماہانہ پلان',
   pageUsage: '{limit} میں سے {used} مفت MCP کالز · ری سیٹ: {date} UTC',
   pageAgentConnected: 'منسلک ہوا: {date}',
   pageAgentLastUsed: 'آخری استعمال: {date}',

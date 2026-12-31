@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'Videonávod',
   pageTutorialVideo: `Ako používať ${siteConfig.name}`,
   pageTutorialSoon: 'Už čoskoro',
-  pageMonthlyPlan: 'Mesačný plán',
   pageUsage: '{used} / {limit} bezplatných MCP volaní · Obnoví sa {date} UTC',
   pageAgentConnected: 'Pripojené {date}',
   pageAgentLastUsed: 'Naposledy použité {date}',

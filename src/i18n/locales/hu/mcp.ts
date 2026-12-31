@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'Oktatóvideó',
   pageTutorialVideo: `Így használd a ${siteConfig.name}t`,
   pageTutorialSoon: 'Hamarosan',
-  pageMonthlyPlan: 'Havi csomag',
   pageUsage: '{used} / {limit} ingyenes MCP-hívás · Megújul: {date} UTC',
   pageAgentConnected: 'Csatlakoztatva: {date}',
   pageAgentLastUsed: 'Utoljára használva: {date}',
