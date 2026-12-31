@@ -1,4 +1,4 @@
-// Carousel Style picker. "New style…" opens the full style editor in a dialog, and the new style is picked once it's used.
+// Style picker. "New style…" opens the full style editor in a dialog, and the new style is picked once it's used.
 import { useEffect, useEffectEvent, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { SheetHeader, useBackdropClose } from '#/components/sheet'
 import { StylePreview, type PreviewStep } from '#/components/style-preview'
@@ -151,7 +151,7 @@ function NewStyleDialog({ brandId, id, onClose }: { brandId: string; id: string;
       className="m-auto h-dvh max-h-none w-full max-w-none bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 sm:h-[calc(100dvh-4rem)] sm:max-w-4xl sm:rounded-3xl"
     >
       <div className="flex h-full flex-col overflow-y-auto outline-none">
-        <SheetHeader id="new-style-title" eyebrow={t('common.navStyles')} title={t('styles.newStyle')} onClose={() => onClose(false)} />
+        <SheetHeader id="new-style-title" eyebrow={t('common.navSavedStyles')} title={t('styles.newStyle')} onClose={() => onClose(false)} />
         <StyleEditor brandId={brandId} id={id} initial={null} onUse={() => onClose(true)} />
       </div>
     </dialog>

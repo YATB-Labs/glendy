@@ -19,9 +19,9 @@ run:
   - npm run verify:flow -- --features carousels
 ---
 
-# Carousel Styles
+# Styles
 
-`/styles`: saved carousel styles with instructions and reference slides.
+`/styles`: saved styles with instructions and reference slides.
 
 Proof: `verify:styles` checks `carousel_style`, its images and R2 after each step, and ends with both empty and no server errors (`106 checks`).
 

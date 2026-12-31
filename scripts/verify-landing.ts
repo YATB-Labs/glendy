@@ -88,7 +88,7 @@ try {
     await page.waitForTimeout(2600)
     check(firstAgent !== (await shown()), `${name}: the headline's agent changes (${firstAgent}, then ${await shown()})`)
     const headings = await page.locator('h2, h3').allInnerTexts()
-    const cards = [words.featureBoardTitle, words.featureStylesTitle, words.featureUploadsTitle]
+    const cards = [words.featureBoardTitle, words.featureSavedStylesTitle, words.featureUploadsTitle]
     const expected = [words.needTitle, words.howTitle, ...steps.map((s) => s.title), words.featuresTitle, ...cards, words.pricingTitle, words.buildItTitle, words.faqTitle, words.founderHeading, words.finalTitle]
     check(expected.every((h) => headings.includes(h)), `${name}: every section heading from the landing catalog is on the page`)
     check((await page.getByText('Placeholder', { exact: true }).count()) === 0, `${name}: no placeholder cards are left`)

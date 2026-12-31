@@ -166,7 +166,7 @@ function Landing() {
           </div>
           <ul className="mx-auto mt-12 grid max-w-6xl gap-5 md:grid-cols-3">
             <Feature title={t('landing.featureBoardTitle')} body={t('landing.featureBoardBody')} art={<BoardDemo />} />
-            <Feature title={t('landing.featureStylesTitle')} body={t('landing.featureStylesBody')} art={<StylesDemo />} />
+            <Feature title={t('landing.featureSavedStylesTitle')} body={t('landing.featureStylesBody')} art={<StylesDemo />} />
             <Feature title={t('landing.featureUploadsTitle')} body={t('landing.featureUploadsBody')} art={<UploadsDemo />} />
           </ul>
           <div className="mx-auto mt-5 grid max-w-6xl items-center gap-8 rounded-[2rem] border-2 border-dashed border-zinc-200 p-6 sm:p-10 md:grid-cols-2 md:px-16">

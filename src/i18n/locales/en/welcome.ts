@@ -18,7 +18,7 @@ export default {
   scratchHeadline: 'Or start a carousel from scratch',
   scratchShows: `On the Carousels page, Create from scratch opens a dialog. A style is picked, a topic is typed, and ${siteConfig.name} drafts the carousel slide by slide.`,
   lookHeadline: 'Save your look once, reuse it everywhere',
-  lookStyleShows: 'A slide changes as a Carousel Style is picked. Uploads holds photos and videos to reuse.',
+  lookSavedStyleShows: 'A slide changes as a style is picked. Uploads holds photos and videos to reuse.',
   calendarHeadline: 'Post now, or schedule it for later',
   calendarShows: 'A carousel is scheduled to three accounts for Thursday at 9:00 AM and appears on the content calendar.',
   setupHeadline: 'Four quick steps to set up',

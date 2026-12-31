@@ -124,7 +124,7 @@ export async function saveBrand(actor: { userId: string }, input: z.infer<typeof
     const brandId = crypto.randomUUID()
     const inserted = await db.insert(brand).values({ id: brandId, ownerUserId: actor.userId, name: input.name }).onConflictDoNothing().returning({ id: brand.id })
     if (inserted.length > 0) {
-      // Not worth failing onboarding over: Carousel Styles offers every missing starter.
+      // Not worth failing onboarding over: the Styles page offers every missing starter.
       await addStarterStyles(brandId, actor.userId).catch((error) => console.error('Starter styles failed', { brandId, error: String(error) }))
       captureUserEvent(actor.userId, { event: 'onboarding_step_completed', properties: { step: 'brand' } })
     } else if (!(await createdBrand(actor.userId))) {
