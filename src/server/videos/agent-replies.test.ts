@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const { editVideoReply, sendVideoReplies, sendVideoRepliesInput } = await import('./agent-replies')
-const { createVideoCommentReply, deleteVideoComment, listVideoComments } = await import('./comments')
+const { createVideoComment, createVideoCommentInput, createVideoCommentReply, deleteVideoComment, listVideoComments } = await import('./comments')
 const { emailReplies } = await import('./reply-emails')
 const { openSharedVideo } = await import('./share')
 
@@ -171,5 +171,74 @@ describe("an agent's reply for guests", () => {
     expect(await editVideoReply(dana, { commentId: 'q', body: 'X' })).toEqual({ ok: false, error: 'not_waiting' })
     must(await deleteVideoComment(dana, { commentId: id, onlyUnsent: true }))
     expect((await thread()).replies).toEqual([])
+  })
+})
+
+describe("an agent's new comment for guests", () => {
+  const start = async (more: object = {}, actor: Parameters<typeof createVideoComment>[0] = claude) =>
+    must(await createVideoComment(actor, createVideoCommentInput.parse({ draftId: 'd1', body: 'Is the ending right?', timeMs: 2000, forGuests: true, ...more }))).commentId
+  const found = async (id: string) => must(await listVideoComments(dana, { videoId: 'v1', status: 'all' })).comments.find((one) => one.id === id)
+  const guestReads = async () => {
+    const opened = must(await openSharedVideo({ userId: 'priya' }, { link: 'tok' }))
+    return opened.video.comments.filter((one) => one.id !== 'q').map((one) => [one.author.name, one.body, one.replies.length])
+  }
+
+  it('waits where only the team sees it, then reaches guests under the name of who sent it, and emails nobody', async () => {
+    const id = await start()
+    expect(await found(id)).toMatchObject({ agent: 'Claude', unsent: true, teamOnly: true })
+    expect(await guestReads()).toEqual([])
+    expect(must(await editVideoReply(sam, { commentId: id, body: 'Does the ending work?' })).thread).toMatchObject({ body: 'Does the ending work?', unsent: true })
+
+    expect(await send([{ commentId: id, body: 'Does the ending work for you?', lastCommentId: undefined, resolve: true }], {}, sam)).toEqual({ ok: true, commentIds: [id] })
+    expect(await found(id)).toMatchObject({ agent: 'Claude', unsent: false, teamOnly: false, timeMs: 2000, resolvedAt: null, author: { name: 'Sam' } })
+    expect(await guestReads()).toEqual([['Sam', 'Does the ending work for you?', 0]])
+    await emailReplies(Date.now() + 600_000)
+    expect(emails).toEqual([])
+    must(await send([{ commentId: id, body: 'Does the ending work for you?', lastCommentId: undefined }]))
+    expect(await send([{ commentId: id, body: 'Other words', lastCommentId: undefined }])).toEqual({ ok: false, error: 'already_sent', commentIds: [id] })
+  })
+
+  it('is for the team only without forGuests, and only an agent leaves one', async () => {
+    const note = await start({ forGuests: false })
+    expect(await found(note)).toMatchObject({ unsent: false, teamOnly: true })
+    expect(await found(await start({}, dana))).toMatchObject({ unsent: false, teamOnly: true })
+    expect(await send([{ commentId: note, body: 'Is the ending right?', lastCommentId: undefined }])).toEqual({ ...NOT_FOUND, commentIds: [note] })
+    expect(await guestReads()).toEqual([])
+  })
+
+  it('keeps what the team said about it from guests, and stops when they said more since the approver looked', async () => {
+    const id = await start()
+    const said = must(await createVideoCommentReply(sam, { commentId: id, body: 'Too blunt?', teamOnly: false })).commentId
+    expect(await createVideoCommentReply(claude, { commentId: id, body: 'X', forGuests: true })).toEqual({ ok: false, error: 'team_only_thread' })
+    const words = { commentId: id, body: 'Is the ending right?' }
+    expect(await send([{ ...words, lastCommentId: undefined }])).toEqual({ ok: false, error: 'thread_changed', commentIds: [id] })
+    must(await send([{ ...words, lastCommentId: said }]))
+    expect(await guestReads()).toEqual([['Dana', 'Is the ending right?', 0]])
+    // Though the comment is dated later, the reply is still the last word in its thread.
+    const answer = await draft('And the music?', { commentId: id })
+    must(await send([{ commentId: answer, body: 'And the music?', lastCommentId: said }]))
+    expect(await guestReads()).toEqual([['Dana', 'Is the ending right?', 1]])
+  })
+
+  it('is not sent on a version that is still uploading, where guests could not see it', async () => {
+    const id = await start({ draftId: 'd2' })
+    expect(await send([{ commentId: id, body: 'Is the ending right?', lastCommentId: undefined }])).toEqual({ ok: false, error: 'version_not_ready', commentIds: [id] })
+    expect(await found(id)).toMatchObject({ unsent: true, teamOnly: true })
+    sql(`UPDATE video_draft SET status = 'ready' WHERE id = 'd2'`)
+    must(await send([{ commentId: id, body: 'Is the ending right?', lastCommentId: undefined }]))
+    expect(await guestReads()).toEqual([['Dana', 'Is the ending right?', 0]])
+  })
+
+  it('goes out together with a reply, or not at all, and can be discarded', async () => {
+    const [reply, id] = [await draft(), await start()]
+    const both = [{ commentId: reply }, { commentId: id, body: 'Is the ending right?', lastCommentId: undefined }]
+    expect(await send([{ ...both[0], lastCommentId: 'old' }, both[1]])).toEqual({ ok: false, error: 'thread_changed', commentIds: [reply] })
+    expect(await guestReads()).toEqual([])
+    must(await send(both))
+    expect([await forGuest(), await guestReads()]).toEqual([[['Dana', 'Six seconds now.']], [['Dana', 'Is the ending right?', 0]]])
+    expect(await deleteVideoComment(dana, { commentId: id, onlyUnsent: true })).toEqual({ ok: false, error: 'not_waiting' })
+    const other = await start()
+    must(await deleteVideoComment(dana, { commentId: other, onlyUnsent: true }))
+    expect(await found(other)).toBeUndefined()
   })
 })

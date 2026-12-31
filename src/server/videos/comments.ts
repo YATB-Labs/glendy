@@ -79,6 +79,7 @@ async function threads(where: SQL | undefined, readerId: string | null) {
     agent: row.agent,
     author: { name: authorName(row), you: row.authorUserId === readerId, guest: row.fromGuest },
     teamOnly: row.teamOnly,
+    unsent: row.unsent,
     createdAt: row.createdAt,
     attachments: attachments(row.id),
   })
@@ -95,7 +96,6 @@ async function threads(where: SQL | undefined, readerId: string | null) {
         .map((row) => ({
           ...written(row),
           teamOnly: root.teamOnly || row.teamOnly,
-          unsent: row.unsent,
           moment: row.momentDraftId && row.momentVersion !== null && row.timeMs !== null ? { draftId: row.momentDraftId, versionNumber: row.momentVersion, timeMs: row.timeMs } : null,
         })),
     }))
@@ -159,7 +159,7 @@ type NewComment = Pick<typeof videoComment.$inferInsert, 'id' | 'draftId' | 'par
 
 /**
  * Saves it once per id: a retry with other words is an edit. The rows are empty when the id is not this comment, also when
- * its author left the team since, or when it is an agent's reply that someone has sent.
+ * its author left the team since, or when someone has sent it to guests for an agent.
  */
 export const saveComment = (row: NewComment) =>
   db
@@ -214,6 +214,10 @@ export const createVideoCommentInput = z.object({
   body,
   timeMs: z.number().int().nonnegative().nullable().default(null).describe('The moment it is about, in milliseconds from the start. Omit for a note on the whole video.'),
   teamOnly,
+  forGuests: z
+    .boolean()
+    .optional()
+    .describe('true: a comment for the people outside the team. It waits, for the team only, until the creator approves it. false or omitted: only the team ever sees it.'),
   requestId,
 })
 
@@ -300,7 +304,7 @@ export async function setVideoCommentResolved(actor: VideoActor, { commentId, re
 
 export const deleteVideoCommentInput = z.object({
   commentId,
-  onlyUnsent: z.boolean().optional().describe("Deletes it only if it is a reply that still waits to be sent. Otherwise it answers not_waiting."),
+  onlyUnsent: z.boolean().optional().describe("Deletes it only if it still waits to be sent. Otherwise it answers not_waiting."),
 })
 
 /** Removes a comment for good. Its files stay in Uploads. The note that starts a thread takes its replies with it. */
