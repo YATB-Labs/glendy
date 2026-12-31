@@ -12,11 +12,11 @@ import { LIVE_STATUSES, SEAT_PRICE_CENTS } from '../src/lib/billing.ts'
 import { remoteD1Config } from './deploy-config.ts'
 
 /** A row of `QUERY`. `billed_per_member` is missing on a database without migration 0114, where every plan still waits. */
-export type Row = { stripe_subscription_id: string; brand_id: string; status: string; quantity: number; billed_per_member?: number; members: string }
+export type Row = { stripe_subscription_id: string; brand_id: string; status: string; quantity: number; billed_per_member?: number; members: string; own_customer: number }
 type Member = { userId: string; role: string; joinedAt: number }
-export type SeatChange = { subscriptionId: string; brandId: string; status: string; quantity: number; seats: number; monthlyCents: number; members: Member[] }
+export type SeatChange = { subscriptionId: string; brandId: string; status: string; quantity: number; seats: number; monthlyCents: number; members: Member[]; ownCustomer: boolean }
 
-const QUERY = `SELECT s.*, (SELECT json_group_array(json_object('userId', m.user_id, 'role', m.role, 'joinedAt', m.created_at)) FROM brand_member m WHERE m.brand_id = s.brand_id) AS members FROM agent_call_subscription s WHERE s.status IN (${LIVE_STATUSES.map((status) => `'${status}'`).join(', ')}) ORDER BY s.created_at`
+const QUERY = `SELECT s.*, (SELECT json_group_array(json_object('userId', m.user_id, 'role', m.role, 'joinedAt', m.created_at)) FROM brand_member m WHERE m.brand_id = s.brand_id) AS members, EXISTS (SELECT 1 FROM brand_billing_customer c WHERE c.brand_id = s.brand_id AND c.stripe_customer_id = s.stripe_customer_id) AS own_customer FROM agent_call_subscription s WHERE s.status IN (${LIVE_STATUSES.map((status) => `'${status}'`).join(', ')}) ORDER BY s.created_at`
 
 /** The plans to move, each with its members in the order they joined. */
 export const planSeats = (rows: Row[]): SeatChange[] =>
@@ -32,15 +32,17 @@ export const planSeats = (rows: Row[]): SeatChange[] =>
         seats: members.length,
         monthlyCents: (members.length - row.quantity) * SEAT_PRICE_CENTS,
         members,
+        ownCustomer: Boolean(row.own_customer),
       }
     })
 
-type Subscription = { id: string; status: string; metadata?: Record<string, string>; items: { data: { id: string; quantity?: number; price: { id: string } }[] } }
+type Subscription = { id: string; status: string; metadata?: Record<string, string>; schedule?: string | null; items: { data: { id: string; quantity?: number; price: { id: string } }[] } }
 
 /** What to send Stripe for one plan, or null when it is done. Only the plan's own item changes, so the auto-reply add-on stays. */
 export function seatUpdate(sub: Subscription, change: SeatChange, priceId: string): Record<string, string> | null {
   if (sub.metadata?.kind !== 'agent_call_plan' || sub.metadata.brand_id !== change.brandId) throw new Error('Stripe says it belongs to something else')
   if (!(LIVE_STATUSES as readonly string[]).includes(sub.status)) throw new Error(`Stripe says it is ${sub.status}`)
+  if (sub.schedule) throw new Error('it has a scheduled change, which would undo this. Release the schedule in Stripe first')
   if (!change.seats) throw new Error('its brand has no members')
   const item = sub.items.data.find((one) => one.price.id === priceId)
   if (!item) throw new Error('it has no item on STRIPE_CALL_PLAN_PRICE_ID')
@@ -55,6 +57,7 @@ const describe = (change: SeatChange) =>
   [
     `${change.subscriptionId}  brand ${change.brandId}  ${change.status}`,
     `  quantity ${change.quantity} -> ${change.seats} (${signed(change.seats - change.quantity)}), ${dollars(change.monthlyCents)}/mo before discounts`,
+    ...(change.ownCustomer ? [] : ['  WARNING: on one person\'s own Stripe customer. Each invite will add to their card, so ask them first.']),
     ...change.members.map((m) => `  seat: ${m.userId}  ${m.role}  joined ${new Date(m.joinedAt).toISOString().slice(0, 10)}`),
   ].join('\n')
 
@@ -91,12 +94,16 @@ async function main() {
   const access = values.apply ? stripeAccess(process.env, Boolean(values.live)) : null
 
   const remote = values.remote ? remoteD1Config() : null
-  let changes: SeatChange[]
+  let rows: Row[]
   try {
-    changes = planSeats(readRows(remote?.args ?? ['--local', ...(values['persist-to'] ? ['--persist-to', values['persist-to']] : [])]))
+    rows = readRows(remote?.args ?? ['--local', ...(values['persist-to'] ? ['--persist-to', values['persist-to']] : [])])
   } finally {
     if (remote) rmSync(remote.dir, { recursive: true, force: true })
   }
+
+  // The old code can't save the metadata, so a plan moved before the deploy would stop following its members.
+  if (access && rows.some((row) => row.billed_per_member === undefined)) throw new Error('This database has no migration 0114. Deploy first, then --apply.')
+  const changes = planSeats(rows)
 
   for (const change of changes) {
     console.log(describe(change))

@@ -66,7 +66,7 @@ export const TEAM_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'invite_member',
-    `Emails people an invite to join a brand. For owners and admins, and only an owner can invite an owner. Confirm the addresses and the role with the user first. On a brand with a paid plan, also tell them that each person who accepts adds ${SEAT_PRICE}/month, prorated on the next bill, and gets unlimited MCP calls. An invite that is declined or expires costs nothing. get_billing has the plan and the number of members. An invite works for 7 days and only for that email; someone new makes an account from it. Inviting an address again sends a new link with the role given now. results has one answer per address: inviteId, or an error (already_member, forbidden, rate_limited, send_failed).`,
+    `Emails people an invite to join a brand. For owners and admins, and only an owner can invite an owner. Confirm the addresses and the role with the user first. When get_billing shows a plan with billedPerMember true, also tell them that each person who accepts adds ${SEAT_PRICE}/month, prorated on the next bill, and gets unlimited MCP calls. An invite that is declined or expires costs nothing. An invite works for 7 days and only for that email; someone new makes an account from it. Inviting an address again sends a new link with the role given now. results has one answer per address: inviteId, or an error (already_member, forbidden, rate_limited, send_failed).`,
     inviteMembersInput.extend({
       brandId: teamToolInput.shape.brandId,
       emails: inviteMembersInput.shape.emails.describe('Email addresses to invite.'),
@@ -116,7 +116,7 @@ export const TEAM_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'remove_member',
-    "Takes someone out of a brand at once. What they made stays. On a brand with a paid plan their seat goes too, and the unused days become credit on the next bill. For owners and admins, and only an owner can remove an owner. With the user's own userId, they leave the brand, which any role can do except the last owner. Confirm with the user first.",
+    "Takes someone out of a brand at once. What they made stays. When get_billing shows a plan with billedPerMember true, their seat goes too, and the unused days become credit on the next bill. For owners and admins, and only an owner can remove an owner. With the user's own userId, they leave the brand, which any role can do except the last owner. Confirm with the user first.",
     removeMemberInput.extend({ brandId: teamToolInput.shape.brandId, userId: removeMemberInput.shape.userId.describe('From list_members.') }),
     { annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false }, brand: 'none' },
     (actor, input) => explained(removeMember(actor, input)),
@@ -168,14 +168,14 @@ async function createPortalLink(actor: McpActor, input: z.infer<typeof teamInput
 export const BILLING_TOOLS: readonly McpTool[] = [
   makeTool(
     'get_billing',
-    `Reads a brand's billing: its paid plan (null without one), how many members it has, the user's free weekly calls, the image wallet's balance, and billingUrl, the page where they manage it all. The plan is ${SEAT_PRICE}/month per member, with unlimited MCP calls for each. For owners and admins.`,
+    `Reads a brand's billing: its paid plan (null without one), how many members it has, the user's free weekly calls, the image wallet's balance, and billingUrl, the page where they manage it all. The plan is ${SEAT_PRICE}/month per member, with unlimited MCP calls for each. With billedPerMember false it was sold earlier: the calls are unlimited, but people who join or leave do not change the bill yet. For owners and admins.`,
     teamToolInput,
     { annotations: READ, brand: 'none' },
     (actor, input) => explained(getBilling(actor, input)),
   ),
   makeTool(
     'create_billing_portal_link',
-    'Makes a link to the Stripe billing portal of a brand with a paid plan, where the user cancels the plan, updates the card and downloads invoices. The number of seats follows the members, so it is not changed there: use invite_member and remove_member. For owners and admins. Give the link only to the user, and make it when they are ready: it stops working after a few minutes. Errors: forbidden, no_plan (with upgradeUrl), payer_only, portal_failed.',
+    'Makes a link to the Stripe billing portal of a brand with a paid plan, where the user cancels the plan, updates the card and downloads invoices. The number of seats is not changed there: it follows the members when get_billing says billedPerMember. For owners and admins. Give the link only to the user, and make it when they are ready: it stops working after a few minutes. Errors: forbidden, no_plan (with upgradeUrl), payer_only, portal_failed.',
     teamToolInput,
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true }, brand: 'none' },
     (actor, input) => explained(createPortalLink(actor, input)),

@@ -241,7 +241,7 @@ Leave this off to run Glendy for yourself or your team: with `BILLING_ENABLED` a
 4. Save the Customer Portal's default configuration in Stripe. The README's environment table lists its settings.
 5. Set up the [AI Gateway](#turn-videos-into-carousels) with Unified Billing credits, and check that it can run `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.6-flare` and `google/nano-banana-3`.
 
-Did you sell plans per 100,000 calls with an earlier version? Their calls are now unlimited, and their quantity stays as it was until you move them to one seat for each member. After you deploy, run `npm run billing:backfill-seats -- --remote` to see what would change. Then set `STRIPE_SECRET_KEY` and `STRIPE_CALL_PLAN_PRICE_ID` in your shell and add `--apply`, and `--live` for a live key. The next renewal bills the new quantity, so tell those customers first.
+Did you sell plans per 100,000 calls with an earlier version? Their calls are now unlimited, and their quantity stays as it was until you move them to one seat for each member. After you deploy, run `npm run billing:backfill-seats -- --remote` to see what would change. Then set `STRIPE_SECRET_KEY` and `STRIPE_CALL_PLAN_PRICE_ID` in your shell and add `--apply`, and `--live` for a live key. The next renewal bills the new quantity, so tell those customers first. Run it again a day later: a Checkout opened before the deploy can still be paid for 24 hours, and it sells the old plan.
 
 Billing also turns on each brand's prepaid wallet on `/billing` and the MCP tool `generate_image`, which spends it. Your gateway credits pay for the images, and each brand pays the cost that the gateway's log records for theirs, with no markup.
 

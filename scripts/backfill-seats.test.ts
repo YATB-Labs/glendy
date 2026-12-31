@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { planSeats, seatUpdate, stripeAccess, type Row } from './backfill-seats'
 
 const members = (...people: [string, string, number][]) => JSON.stringify(people.map(([userId, role, joinedAt]) => ({ userId, role, joinedAt })))
-const row = (over: Partial<Row> = {}): Row => ({ stripe_subscription_id: 'sub_1', brand_id: 'b1', status: 'active', quantity: 1, billed_per_member: 0, members: members(['u2', 'member', 2], ['u1', 'owner', 1]), ...over })
+const row = (over: Partial<Row> = {}): Row => ({ stripe_subscription_id: 'sub_1', brand_id: 'b1', status: 'active', quantity: 1, billed_per_member: 0, members: members(['u2', 'member', 2], ['u1', 'owner', 1]), own_customer: 1, ...over })
 const sub = (over: object = {}) => ({
   id: 'sub_1',
   status: 'active',
@@ -29,6 +29,7 @@ it('changes only the plan’s own item, without proration, and nothing on a seco
 it.each([
   ['another brand’s', { metadata: { kind: 'agent_call_plan', brand_id: 'b2' } }],
   ['ended', { status: 'canceled' }],
+  ['set to change', { schedule: 'sub_sched_1' }],
   ['on another price', { items: { data: [{ id: 'si_x', quantity: 1, price: { id: 'price_x' } }] } }],
 ])('refuses a subscription that is %s in Stripe', (_, over) => {
   expect(() => seatUpdate(sub(over), planSeats([row()])[0], 'price_seat')).toThrow()

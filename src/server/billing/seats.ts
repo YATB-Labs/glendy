@@ -2,7 +2,7 @@
 // Being in the brand is what gives someone unlimited MCP calls there, so there is nothing to assign. Someone who joins or
 // leaves changes the count, and syncSeats brings Stripe in line. It always sends the whole count, never +1 or -1, so a
 // retry or two people joining at once end at the same number.
-import { and, count, eq, inArray, ne, sql } from 'drizzle-orm'
+import { and, count, eq, inArray, sql } from 'drizzle-orm'
 import { LIVE_STATUSES, planMonthlyCents } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { agentCallSubscription, brandMember } from '#/server/db/schema'
@@ -17,7 +17,7 @@ export async function memberCount(brandId: string): Promise<number> {
   return row?.n ?? 0
 }
 
-/** Plans billed per member whose saved quantity is not the brand's member count. Plans sold per 100,000 calls wait for scripts/backfill-seats.ts. */
+/** Plans billed per member whose saved quantity is not the brand's member count. A deleted brand has no members and nothing to sync. Plans sold per 100,000 calls wait for scripts/backfill-seats.ts. */
 const drifted = (brandId?: string) =>
   db
     .select({ id: agentCallSubscription.stripeSubscriptionId, brandId: agentCallSubscription.brandId })
@@ -27,7 +27,7 @@ const drifted = (brandId?: string) =>
         brandId === undefined ? undefined : eq(agentCallSubscription.brandId, brandId),
         eq(agentCallSubscription.billedPerMember, true),
         inArray(agentCallSubscription.status, [...LIVE_STATUSES]),
-        ne(agentCallSubscription.quantity, sql`(SELECT count(*) FROM ${brandMember} WHERE ${brandMember.brandId} = ${agentCallSubscription.brandId})`),
+        sql`(SELECT count(*) FROM ${brandMember} WHERE ${brandMember.brandId} = ${agentCallSubscription.brandId}) NOT IN (0, ${agentCallSubscription.quantity})`,
       ),
     )
 

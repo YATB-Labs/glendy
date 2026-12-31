@@ -54,9 +54,11 @@ export function ActivePlan({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <span data-testid="call-plan-seats" className={CHIP}>
-            {t('billing.planSeats', { count: plan.seats })}
-          </span>
+          {plan.billedPerMember && (
+            <span data-testid="call-plan-seats" className={CHIP}>
+              {t('billing.planSeats', { count: plan.seats })}
+            </span>
+          )}
           <span className={CHIP}>{t('billing.planPerMonth', { amount: monthly.toLocaleString(locale) })}</span>
           {plan.entitled && end && <span className={CHIP}>{t(canceling ? 'billing.planEnds' : 'billing.planRenews', { date: end })}</span>}
         </div>
