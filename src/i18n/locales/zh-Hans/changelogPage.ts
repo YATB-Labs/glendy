@@ -11,6 +11,7 @@ export default {
   subscribe: '订阅',
   filter: '按分类筛选',
   empty: '暂无更新。',
+  draft: '草稿',
   categories: '分类',
   shippedIn: '发布于 {prs}',
   videoFormat: '视频格式',

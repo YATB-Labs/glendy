@@ -11,6 +11,7 @@ export default {
   subscribe: 'ಚಂದಾದಾರರಾಗಿ',
   filter: 'ವರ್ಗದ ಪ್ರಕಾರ ಫಿಲ್ಟರ್ ಮಾಡಿ',
   empty: 'ಇನ್ನೂ ಬಿಡುಗಡೆಗಳಿಲ್ಲ.',
+  draft: 'ಡ್ರಾಫ್ಟ್',
   categories: 'ವರ್ಗಗಳು',
   shippedIn: 'ಬಿಡುಗಡೆಯಾಗಿದ್ದು: {prs}',
   videoFormat: 'ವೀಡಿಯೊ ಸ್ವರೂಪ',

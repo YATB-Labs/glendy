@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Bu taklifga allaqachon javob berilgan yoki u qaytarib olingan. Sahifani yangilang.',
   errorRateLimited: 'Takliflar juda koʻp. Bir daqiqa kutib, qayta urinib koʻring.',
   errorSend: '{email} manziliga xat yuborilmadi. Qayta yuboring.',
+
+  rename: 'Jamoa nomini oʻzgartirish',
+  name: 'Jamoa nomi',
+  save: 'Saqlash',
+  errorNameTaken: '{name} nomi allaqachon band. Boshqasini tanlang.',
+
   switch: 'Jamoa: {team}. Boshqa jamoaga oʻtish',
   switchWithInvites: 'Jamoa: {team}. Boshqa jamoaga oʻtish yoki taklifga javob berish',
   waiting: 'Sizga kelgan takliflar',

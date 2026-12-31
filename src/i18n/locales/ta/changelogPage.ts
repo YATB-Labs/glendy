@@ -11,6 +11,7 @@ export default {
   subscribe: 'குழுசேர்',
   filter: 'வகைப்படி வடிகட்டு',
   empty: 'இன்னும் வெளியீடுகள் இல்லை.',
+  draft: 'வரைவு',
   categories: 'வகைகள்',
   shippedIn: 'வெளியானது: {prs}',
   videoFormat: 'வீடியோ வடிவம்',

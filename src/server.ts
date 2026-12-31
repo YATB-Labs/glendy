@@ -19,6 +19,7 @@ import { VideoImportWorkflow as VideoImportWorkflowBase } from '#/server/publish
 import { PublishWorkflow as PublishWorkflowBase } from '#/server/publish/workflow'
 import { ReplyWorkflow as ReplyWorkflowBase } from '#/server/replies/workflow'
 import { AccountSyncWorkflow as AccountSyncWorkflowBase } from '#/server/sync/account-sync'
+import { BrandCleanupWorkflow as BrandCleanupWorkflowBase } from '#/server/team/cleanup-workflow'
 
 // The containers package routes a container's outbound requests (MediaProcessor's r2.internal) through this export.
 export { ContainerProxy } from '@cloudflare/containers'
@@ -35,6 +36,7 @@ export class VideoImportWorkflow extends trackWorkflow(VideoImportWorkflowBase) 
 export class PublishWorkflow extends trackWorkflow(PublishWorkflowBase) {}
 export class ReplyWorkflow extends trackWorkflow(ReplyWorkflowBase) {}
 export class AccountSyncWorkflow extends trackWorkflow(AccountSyncWorkflowBase) {}
+export class BrandCleanupWorkflow extends trackWorkflow(BrandCleanupWorkflowBase) {}
 
 /** Behind Workers Cache, unlike everything else here (src/server/shared-page.ts). */
 export class SharedPage extends WorkerEntrypoint<Env> {

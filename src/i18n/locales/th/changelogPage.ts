@@ -11,6 +11,7 @@ export default {
   subscribe: 'ติดตาม',
   filter: 'กรองตามหมวดหมู่',
   empty: 'ยังไม่มีการอัปเดต',
+  draft: 'ฉบับร่าง',
   categories: 'หมวดหมู่',
   shippedIn: 'ออกมาพร้อม {prs}',
   videoFormat: 'รูปแบบวิดีโอ',

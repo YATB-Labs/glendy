@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Diese Einladung wurde schon beantwortet oder zurückgezogen. Lade die Seite neu.',
   errorRateLimited: 'Zu viele Einladungen. Warte eine Minute und versuch es noch einmal.',
   errorSend: 'Die E-Mail an {email} wurde nicht gesendet. Sende sie noch einmal.',
+
+  rename: 'Team umbenennen',
+  name: 'Teamname',
+  save: 'Speichern',
+  errorNameTaken: 'Der Name {name} wird schon verwendet. Wähle einen anderen.',
+
   switch: 'Team: {team}. Team wechseln',
   switchWithInvites: 'Team: {team}. Team wechseln oder Einladung beantworten',
   waiting: 'Einladungen für dich',

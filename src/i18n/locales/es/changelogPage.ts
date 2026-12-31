@@ -11,6 +11,7 @@ export default {
   subscribe: 'Suscribirse',
   filter: 'Filtrar por categoría',
   empty: 'Aún no hay versiones.',
+  draft: 'Borrador',
   categories: 'Categorías',
   shippedIn: 'Incluido en {prs}',
 

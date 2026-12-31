@@ -342,6 +342,9 @@ export async function jobForRun(jobId: string): Promise<JobForRun | null> {
   return { ...job, media: files, settings: JSON.stringify(job.settings), socialAccountId: job.socialAccountId as SocialAccountId }
 }
 
+/** Whether the job is still there. It goes with its brand. */
+export const jobExists = async (jobId: string) => Boolean(await db.select({ id: publishJob.id }).from(publishJob).where(eq(publishJob.id, jobId)).get())
+
 type JobEnd = ({ status: 'published' } & Published) | { status: 'failed' | 'unconfirmed'; errorCode: PublishError; platformError?: string | null }
 
 /** Moves a job forward. Never moves a job out of a final status. */

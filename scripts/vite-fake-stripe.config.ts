@@ -1,4 +1,4 @@
-// The app's dev server with Stripe's API on FAKE_STRIPE_URL, for verify:allowance-resets. The app itself has no setting for it.
+// The app's dev server with Stripe's API on FAKE_STRIPE_URL, for verify:allowance-resets and verify:team. The app itself has no setting for it.
 import { defineConfig, mergeConfig } from 'vite'
 import app from '../vite.config.ts'
 

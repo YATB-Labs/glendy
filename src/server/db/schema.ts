@@ -819,7 +819,11 @@ export const publishJobMedia = sqliteTable(
       .notNull()
       .references(() => media.id, { onDelete: 'cascade' }),
   },
-  (t) => [primaryKey({ columns: [t.jobId, t.ordinal] })],
+  (t) => [
+    primaryKey({ columns: [t.jobId, t.ordinal] }),
+    // For the cascade, as in photo_edit.
+    index('publish_job_media_media_idx').on(t.mediaId),
+  ],
 )
 
 // A file Glendy downloaded from a post. Hangs off the hub post, so every brand and retry reuses it. A row exists
@@ -1150,6 +1154,8 @@ export const carouselPhoto = sqliteTable(
     uniqueIndex('carousel_photo_import_unique').on(t.conversionId, t.fromPhotoId).where(sql`${t.origin} = 'import'`),
     // Finds the carousels that use an upload (library/assets.ts usesPhoto) without scanning every photo.
     index('carousel_photo_asset_idx').on(t.assetId),
+    // For the cascade, as in photo_edit.
+    index('carousel_photo_conversion_idx').on(t.conversionId),
   ],
 )
 
@@ -1269,7 +1275,13 @@ export const photoEdit = sqliteTable(
     finishedAt: ms('finished_at'),
   },
   // One working edit per photo layer at a time.
-  (t) => [uniqueIndex('photo_edit_working_unique').on(t.carouselId, t.layerId).where(sql`${t.status} = 'working'`)],
+  (t) => [
+    uniqueIndex('photo_edit_working_unique').on(t.carouselId, t.layerId).where(sql`${t.status} = 'working'`),
+    // For the cascade: without them, deleting a brand scans the table once for each of its photos and carousels.
+    index('photo_edit_source_idx').on(t.sourcePhotoId),
+    index('photo_edit_result_idx').on(t.resultPhotoId),
+    index('photo_edit_carousel_idx').on(t.carouselId),
+  ],
 )
 
 // Unused: what the creator asked the built-in agent in the editor's chat.
@@ -1570,6 +1582,8 @@ export const replyRule = sqliteTable(
     uniqueIndex('reply_rule_post_unique').on(t.connectionId, t.mediaId).where(sql`${t.target} = 'post' AND ${t.trigger} = 'any_comment'`),
     uniqueIndex('reply_rule_next_post_unique').on(t.connectionId).where(sql`${t.target} = 'next_post' AND ${t.trigger} = 'any_comment'`),
     index('reply_rule_brand_idx').on(t.brandId, t.createdAt),
+    // For the cascade, as in photo_edit. The ones above are partial, which a cascade can't use.
+    index('reply_rule_connection_idx').on(t.connectionId),
   ],
 )
 
@@ -1638,6 +1652,8 @@ export const replyEvent = sqliteTable(
     index('reply_event_dm_queue_idx').on(t.connectionId, t.dmState, t.receivedAt),
     index('reply_event_link_queue_idx').on(t.connectionId, t.linkState, t.tappedAt),
     index('reply_event_received_idx').on(t.receivedAt),
+    // For the cascade, as in photo_edit.
+    index('reply_event_rule_idx').on(t.ruleId),
   ],
 )
 
@@ -1900,7 +1916,7 @@ export const changelogEntry = sqliteTable('changelog_entry', {
   prNumbers: text('pr_numbers', { mode: 'json' }).$type<number[]>().notNull(),
   inApp: integer('in_app', { mode: 'boolean' }).notNull(),
   body: text('body').notNull(),
-  publishedAt: integer('published_at', { mode: 'timestamp_ms' }).default(sql`(unixepoch() * 1000)`),
+  publishedAt: ms('published_at'),
   ...timestamps,
 })
 
@@ -2138,7 +2154,11 @@ export const videoDraft = sqliteTable(
     branchName: text('branch_name'),
     posterKey: text('poster_key'),
   },
-  (t) => [uniqueIndex('video_draft_version_unique').on(t.videoId, t.versionNumber)],
+  (t) => [
+    uniqueIndex('video_draft_version_unique').on(t.videoId, t.versionNumber),
+    // For the cascade, as in photo_edit.
+    index('video_draft_parent_idx').on(t.parentDraftId),
+  ],
 )
 
 // A review note on a draft, or a reply to one. Replies hang off the note that started the thread, one level deep.
@@ -2159,7 +2179,7 @@ export const videoComment = sqliteTable(
     fromGuest: integer('from_guest', { mode: 'boolean' }).notNull().default(false),
     // Whether only the team sees it, or everyone who can open the video's link. A reply in a team-only thread is team only.
     teamOnly: integer('team_only', { mode: 'boolean' }).notNull().default(true),
-    // A reply an agent wrote for guests that nobody in the team has approved yet (src/server/videos/agent-replies.ts).
+    // A reply or comment an agent wrote for guests that nobody in the team has approved yet (src/server/videos/agent-replies.ts).
     // Always team only until then, so whatever keeps those from guests keeps this too.
     unsent: integer('unsent', { mode: 'boolean' }).notNull().default(false),
     body: text('body').notNull(),
@@ -2171,7 +2191,13 @@ export const videoComment = sqliteTable(
     resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index('video_comment_draft_idx').on(t.draftId, t.createdAt), index('video_comment_parent_idx').on(t.parentId), index('video_comment_created_idx').on(t.createdAt)],
+  (t) => [
+    index('video_comment_draft_idx').on(t.draftId, t.createdAt),
+    index('video_comment_parent_idx').on(t.parentId),
+    index('video_comment_created_idx').on(t.createdAt),
+    // For the cascade, as in photo_edit.
+    index('video_comment_moment_draft_idx').on(t.momentDraftId),
+  ],
 )
 
 // The replies each guest was emailed about, so that nobody gets one twice (src/server/videos/reply-emails.ts).

@@ -273,13 +273,13 @@ function Shelf({ title, active, children }: { title: string; active: boolean; ch
   )
 }
 
-/** The look scene's two shelves: Carousel Styles and Uploads, each lit on its beat. `className` places them; `zoom` draws them larger on the desktop canvas. */
+/** The look scene's two shelves: Styles and Uploads, each lit on its beat. `className` places them; `zoom` draws them larger on the desktop canvas. */
 export function Shelves({ beat, posts, carousel, className, zoom }: StoryData & { beat: number; className: string; zoom?: number }) {
   const { t } = useI18n()
   const styles = stylesOf(carousel, t)
   return (
     <div className={`absolute flex flex-col gap-2.5 ${className}`} style={{ zoom }}>
-      <Shelf title={t('common.navStyles')} active={beat === 1}>
+      <Shelf title={t('common.navSavedStyles')} active={beat === 1}>
         {styles.map((name, i) => (
           <span
             key={name}
@@ -306,7 +306,7 @@ export function useLook(carousel: ShowcaseCarousel, beat: number) {
   return { slides, look: Math.min(beat, slides.length - 1) }
 }
 
-/** One slide, restyled as a Carousel Style is picked, and Uploads filling up. */
+/** One slide, restyled as a style is picked, and Uploads filling up. */
 function Look({ posts, carousel }: StoryData) {
   const beat = useBeat(LOOK_MS)
   const { slides, look } = useLook(carousel, beat)

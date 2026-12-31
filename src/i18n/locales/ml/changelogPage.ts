@@ -11,6 +11,7 @@ export default {
   subscribe: 'സബ്‌സ്‌ക്രൈബ് ചെയ്യുക',
   filter: 'വിഭാഗം അനുസരിച്ച് ഫിൽട്ടർ ചെയ്യുക',
   empty: 'ഇതുവരെ റിലീസുകളില്ല.',
+  draft: 'ഡ്രാഫ്റ്റ്',
   categories: 'വിഭാഗങ്ങൾ',
   shippedIn: 'റിലീസ് ചെയ്തത്: {prs}',
   videoFormat: 'വീഡിയോ ഫോർമാറ്റ്',

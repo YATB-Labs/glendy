@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Lời mời đó đã được trả lời hoặc thu hồi. Hãy tải lại trang.',
   errorRateLimited: 'Bạn đã gửi quá nhiều lời mời. Hãy đợi một phút rồi thử lại.',
   errorSend: 'Chưa gửi được email đến {email}. Hãy gửi lại.',
+
+  rename: 'Đổi tên nhóm',
+  name: 'Tên nhóm',
+  save: 'Lưu',
+  errorNameTaken: 'Tên {name} đã được sử dụng. Hãy chọn tên khác.',
+
   switch: 'Nhóm: {team}. Chuyển nhóm',
   switchWithInvites: 'Nhóm: {team}. Chuyển nhóm hoặc trả lời lời mời',
   waiting: 'Lời mời dành cho bạn',

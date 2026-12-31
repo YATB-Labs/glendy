@@ -24,10 +24,10 @@ describe('listReleases', () => {
 
   it('lists newest first, by version within a day, and filters and limits', async () => {
     harness.current.sqlite.exec(`
-      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body) VALUES
-        ('nine', 'nine', '2026-12-01', 'v0.9', '["Editor"]', 's', '[]', 1, 'b'),
-        ('ten', 'ten', '2026-12-01', 'v0.10', '["Editor","Publishing"]', 's', '[7]', 1, '- b'),
-        ('hidden', 'hidden', '2026-12-02', 'v1.0', '["Editor"]', 's', '[]', 0, 'b');
+      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body, published_at) VALUES
+        ('nine', 'nine', '2026-12-01', 'v0.9', '["Editor"]', 's', '[]', 1, 'b', 1),
+        ('ten', 'ten', '2026-12-01', 'v0.10', '["Editor","Publishing"]', 's', '[7]', 1, '- b', 1),
+        ('hidden', 'hidden', '2026-12-02', 'v1.0', '["Editor"]', 's', '[]', 0, 'b', 1);
     `)
     expect((await listReleases()).map((r) => r.slug)).toEqual(['hidden', 'ten', 'nine'])
     expect(await listReleases({ inApp: true, limit: 1 })).toEqual([
@@ -40,9 +40,9 @@ describe('listReleases in a language', () => {
   beforeEach(() => {
     harness.current = migratedDrizzle()
     harness.current.sqlite.exec(`
-      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body) VALUES
-        ('glendy-is-here', 'glendy 1.0', '2026-12-22', 'v1.0', '["Editor"]', 's', '[7]', 1, 'b'),
-        ('english-only', 'only', '2026-12-01', 'v0.9', '["Editor"]', 's', '[]', 1, 'b');
+      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body, published_at) VALUES
+        ('glendy-is-here', 'glendy 1.0', '2026-12-22', 'v1.0', '["Editor"]', 's', '[7]', 1, 'b', 1),
+        ('english-only', 'only', '2026-12-01', 'v0.9', '["Editor"]', 's', '[]', 1, 'b', 1);
     `)
   })
 
@@ -161,10 +161,10 @@ describe('the changelog feed', () => {
 
   it('gives an image an absolute URL, its size when known, and escaped alt text', async () => {
     harness.current.sqlite.exec(`
-      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body) VALUES
+      INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body, published_at) VALUES
         ('pics', 'pics', '2026-12-01', 'v1.0', '["Editor"]', 's', '[]', 1, '![a "b" & <c>](/changelog/v1.0/a.webp =800x600)
 
-![](/b.webp)');
+![](/b.webp)', 1);
     `)
     const { GET } = Route.options.server!.handlers as { GET: () => Promise<Response> }
     expect(await (await GET()).text()).toContain(
@@ -174,7 +174,7 @@ describe('the changelog feed', () => {
 
   const feedOf = async (body: string) => {
     harness.current.sqlite
-      .prepare(`INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body) VALUES ('links', 't', '2026-12-01', 'v1.0', '["Editor"]', 's', '[]', 1, ?)`)
+      .prepare(`INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body, published_at) VALUES ('links', 't', '2026-12-01', 'v1.0', '["Editor"]', 's', '[]', 1, ?, 1)`)
       .run(body)
     const { GET } = Route.options.server!.handlers as { GET: () => Promise<Response> }
     return (await GET()).text()
@@ -192,7 +192,7 @@ describe('the changelog feed', () => {
   it('holds the whole English entry, which the localization workflow reads back from it', async () => {
     const body = 'it\'s "quoted" & <plain>.\n\n![a "b"](/site/a.webp =800x600)\n\n- **bold & code:** `a<b>`\n- two, [**bold** `code`](https://a.test/?a=1&b=2)\n\nend'
     harness.current.sqlite
-      .prepare(`INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body) VALUES ('one', 'a & b', '2026-12-01', 'v1.0', '["Editor"]', 'short.', '[]', 1, ?)`)
+      .prepare(`INSERT INTO changelog_entry (slug, title, date, version, category, summary, pr_numbers, in_app, body, published_at) VALUES ('one', 'a & b', '2026-12-01', 'v1.0', '["Editor"]', 'short.', '[]', 1, ?, 1)`)
       .run(body)
     const { GET } = Route.options.server!.handlers as { GET: () => Promise<Response> }
     expect(entriesIn(await (await GET()).text())).toEqual(new Map([['one', { title: 'a & b', summary: 'short.', body }]]))

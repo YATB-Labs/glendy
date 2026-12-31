@@ -11,6 +11,7 @@ export default {
   subscribe: 'Подписаться',
   filter: 'Фильтр по категории',
   empty: 'Релизов пока нет.',
+  draft: 'Черновик',
   categories: 'Категории',
   shippedIn: 'Вошло в {prs}',
   videoFormat: 'Формат видео',

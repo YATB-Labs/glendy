@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'その招待はすでに回答済みか、取り消されています。ページを再読み込みしてください。',
   errorRateLimited: '招待の回数が多すぎます。1分ほど待ってから、もう一度お試しください。',
   errorSend: '{email}にメールを送信できませんでした。もう一度送信してください。',
+
+  rename: 'チーム名を変更',
+  name: 'チーム名',
+  save: '保存',
+  errorNameTaken: '{name}という名前はすでに使われています。別の名前を選んでください。',
+
   switch: 'チーム：{team}。チームを切り替える',
   switchWithInvites: 'チーム：{team}。チームを切り替える、または招待に回答する',
   waiting: 'あなたへの招待',

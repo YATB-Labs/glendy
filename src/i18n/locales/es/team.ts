@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Esa invitación ya se respondió o se retiró. Vuelve a cargar la página.',
   errorRateLimited: 'Demasiadas invitaciones. Espera un minuto e inténtalo de nuevo.',
   errorSend: 'El correo a {email} no se envió. Envíalo de nuevo.',
+
+  rename: 'Cambiar nombre del equipo',
+  name: 'Nombre del equipo',
+  save: 'Guardar',
+  errorNameTaken: 'El nombre {name} ya está en uso. Elige otro.',
+
   switch: 'Equipo: {team}. Cambiar de equipo',
   switchWithInvites: 'Equipo: {team}. Cambiar de equipo o responder a una invitación',
   waiting: 'Invitaciones para ti',

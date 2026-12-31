@@ -65,6 +65,12 @@ export default {
   errorAnswered: '该邀请已被处理或撤回。请重新加载页面。',
   errorRateLimited: '发送的邀请过多。请等待一分钟后重试。',
   errorSend: '发给 {email} 的邮件未能送出。请重新发送。',
+
+  rename: '重命名团队',
+  name: '团队名称',
+  save: '保存',
+  errorNameTaken: '名称 {name} 已被使用。请换一个名称。',
+
   switch: '团队：{team}。切换团队',
   switchWithInvites: '团队：{team}。切换团队或回复邀请',
   waiting: '你收到的邀请',

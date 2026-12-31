@@ -244,7 +244,7 @@ The shape belongs to the document (`doc.setAspect`) and not to the export, becau
 
 ### Save as style
 
-The third tab keeps the pick in any number of carousel styles at once (`share-style.tsx`; the data is in [styles](styles.md#carousel_style_carousel)). Under the strip, **Styles** with "N selected" on the right heads one checklist of rows, each a checkbox (`role="checkbox"`, keyboard operable):
+The third tab keeps the pick in any number of styles at once (`share-style.tsx`; the data is in [styles](styles.md#carousel_style_carousel)). Under the strip, **Styles** with "N selected" on the right heads one checklist of rows, each a checkbox (`role="checkbox"`, keyboard operable):
 
 - **+ New style** is the first row, a dashed tile. Clicking it makes it a checked row holding one name field, filled with the carousel's title (at most 60 characters); unchecking it folds it back.
 - Styles that already hold this carousel are pinned next, checked: the style's cover with the carousel's cover over its corner, the title, "Saved {date} · N slides", a **Saved** pill and the check. Unchecking one gives it a thin red ring, "Comes out when you save" and a grey pill; nothing changes until Save.

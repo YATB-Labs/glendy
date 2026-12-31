@@ -89,7 +89,7 @@ export default {
   featuresTitle: 'Everything your agent needs',
   featureBoardTitle: 'A board you share',
   featureBoardBody: 'Your agent works on the same board you do. Drag, align and restyle any layer, with your brand colors and fonts.',
-  featureStylesTitle: 'Your carousel styles',
+  featureSavedStylesTitle: 'Your styles',
   featureStylesBody: `${siteConfig.name} learns your style tastes and gets better the more you use it.`,
   featureUploadsTitle: 'A library for all your media uploads',
   featureUploadsBody: 'Your photos and videos, searchable. Pick a few and make a carousel, or let your agent send files straight from its computer.',

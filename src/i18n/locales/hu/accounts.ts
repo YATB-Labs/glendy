@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'Hozzáférés módosítása',
   sheetChooseAccess: 'Újracsatlakoztatás: hozzáférés kiválasztása',
   sheetConfirm: `Leválasztod ezt a fiókot: {account}? A ${siteConfig.name} nem szinkronizálja tovább, és a bejegyzései lekerülnek a Bejegyzések oldalról. Félretesszük őket arra az esetre, ha egyszer újra csatlakoztatnád.`,
-  sheetConfirmYoutube: `Leválasztod ezt a fiókot: {account}? A ${siteConfig.name} nem szinkronizálja tovább, és törli az onnan importált videókat és elemzéseket.`,
+  sheetConfirmForget: `Leválasztod ezt a fiókot: {account}? A ${siteConfig.name} nem szinkronizálja tovább, visszavonja az ütemezett bejegyzéseit, és törli innen a bejegyzéseit, az importált videókat és az elemzéseket. A YouTube-on lévő videók megmaradnak.`,
   sheetKeep: 'Megtartás',
   disconnect: 'Leválasztás',
   disconnecting: 'Leválasztás…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'A profilod, a bejegyzéseid és az elemzéseid.',
   featurePublish: 'Bejegyzések közzététele',
   featurePublishDetail: 'Az ide feltöltött videóid és fotóid közzététele.',
+  featurePublishShortsDetail: 'Az ide feltöltött Shorts-videóid közzététele.',
   featureReplies: 'Hozzászólások kezelése',
   featureRepliesDetail: 'Automatikus válasz a hozzászólásokra nyilvánosan és privát üzenetben.',
   pickerTitle: `Mit tehet a ${siteConfig.name}?`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `A közzététel ki van kapcsolva, mert a TikTok nem engedélyezte. Csatlakoztasd újra a fiókot, és hagyd bekapcsolva a közzétételt, hogy a ${siteConfig.name}ből is közzétehess.`,
   postingOffInstagram: `A közzététel ki van kapcsolva, mert az Instagram nem engedélyezte. Csatlakoztasd újra a fiókot, és engedélyezd a közzétételt, hogy a ${siteConfig.name}ből is közzétehess.`,
   postingOffFacebook: `A közzététel ki van kapcsolva, mert a Facebook nem engedélyezte. Csatlakoztasd újra a fiókot, és engedélyezd a közzétételt, hogy a ${siteConfig.name}ből is közzétehess.`,
+  postingOffYoutube: `A közzététel ki van kapcsolva, mert a YouTube nem engedélyezte. Csatlakoztasd újra a fiókot, és engedélyezd a közzétételt, hogy a ${siteConfig.name}ből is közzétehess.`,
 } as const satisfies Translation<typeof en>

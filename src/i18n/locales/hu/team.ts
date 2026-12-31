@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Erre a meghívóra már válaszoltak, vagy visszavonták. Töltsd be újra az oldalt.',
   errorRateLimited: 'Túl sok meghívó. Várj egy percet, majd próbáld újra.',
   errorSend: 'Erre a címre nem ment ki az e-mail: {email}. Küldd el újra.',
+
+  rename: 'Csapat átnevezése',
+  name: 'Csapatnév',
+  save: 'Mentés',
+  errorNameTaken: 'Ez a név már foglalt: {name}. Válassz másikat.',
+
   switch: 'Csapat: {team}. Váltás másik csapatra',
   switchWithInvites: 'Csapat: {team}. Váltás másik csapatra vagy válasz egy meghívóra',
   waiting: 'Neked szóló meghívók',

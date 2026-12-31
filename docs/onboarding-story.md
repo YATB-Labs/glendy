@@ -22,7 +22,7 @@ Each screen has a headline, a scene, and a Continue button. Screen 2 also has a 
 | 3 | All your posts in one place | The account's posts arrive in a grid. A cursor picks the video the carousel was made from and presses Convert to carousel. | The Accounts page holds everything they have published, and it is where a carousel starts. |
 | 4 | glendy turns a video into a carousel | The draft editor replays Glendy designing the carousel slide by slide. The mascot sits on top and says what it is doing. | Glendy does the design work, and they can watch it. |
 | 5 | Or start a carousel from scratch | On the Carousels page, a cursor presses Create from scratch. In the dialog, a style is picked, a topic is typed, and the cursor presses Draft with glendy. The dialog closes, the carousel arrives slide by slide, and the mascot turns happy. | A carousel does not need a video: a style and a topic are enough. |
-| 6 | Save your look once, reuse it everywhere | One slide of the carousel, the last that has an accent color, changes font and accent when a Carousel Style is picked. Uploads fills with media. | Styles and Uploads keep every carousel on brand. |
+| 6 | Save your look once, reuse it everywhere | One slide of the carousel, the last that has an accent color, changes font and accent when a style is picked. Uploads fills with media. | Styles and Uploads keep every carousel on brand. |
 | 7 | Post now, or schedule it for later | The composer picks three accounts, takes a caption, and switches to Schedule. The post then appears on its day in the content calendar, under its first slide, beside two posted videos under their covers, and the mascot confirms the time. | They can publish to every account from one place, now or later. |
 | 8 | Four quick steps to set up | The mascot and four steps: About you, Your brand, Your accounts, Connect your AI. The last is the step at `/onboarding/agent`, which lets them go on once their agent is connected. The button reads Get started. | What comes next, that it is short, and that connecting their AI is part of it. |
 
@@ -39,7 +39,7 @@ Each screen has a headline, a scene, and a Continue button. Screen 2 also has a 
 - The desktop scenes show the app as it looks on a desktop:
   - The Accounts page, Create from scratch, the look and the calendar sit in the app's window, with the sidebar beside the page. The sidebar's labels are `DEMO_NAV`, a copy of the nav in `src/routes/_app.tsx`.
   - The Accounts page is a grid of five columns.
-  - In the look scene, the sidebar moves from Carousel Styles to Uploads as each shelf lights up.
+  - In the look scene, the sidebar moves from Styles to Uploads as each shelf lights up.
   - Create from scratch is a dialog over the Carousels page. Its style list is drawn for the story, because the app's style picker loads the user's styles.
   - The calendar is the app's `WeekGrid`, with the composer as a dialog over it. It shows Monday to Friday, so that each day's column is wide enough to read.
   - The agent scene is one window, the chat beside the browser, with the editor's tool rail and the slides in two rows. On a phone, the chat and the browser are two windows, one above the other, the chat keeps to its newest lines, and the slides sit in one row.

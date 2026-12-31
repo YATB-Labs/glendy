@@ -8,7 +8,7 @@ import { ownedBrand, requireBrand, memberOf } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { CONNECT_FEATURES, type ConnectFeature } from '#/lib/connect'
 import { brand, OAUTH_RETURN_TOS, publishJob, socialAccount, socialConnection, socialConnectionFeature } from '#/server/db/schema'
-import { captureUserEvent } from '#/server/posthog'
+import { captureServerException, captureUserEvent } from '#/server/posthog'
 import { accountAvatarUrl } from '#/server/sync/avatars'
 import { connectOptions, startConnect, startSync, youtubeEnabledForUser, type Actor } from './connect'
 import { accessOf, availableFeatures, comboAvailable, connectionFeatures, defaultCombo, neededScopes } from './features'
@@ -40,6 +40,39 @@ const REVOKE: Record<Platform, (token: string) => Promise<void>> = {
   facebook: metaRevoke,
   youtube: youtubeRevoke,
 }
+
+type RevocableToken = NonNullable<Awaited<ReturnType<typeof revocableToken>>>
+
+/** Revokes a token at its platform. A platform that refuses or is down doesn't stop the caller. */
+async function revokeToken({ platform, token }: RevocableToken) {
+  try {
+    await REVOKE[platform](token)
+    return true
+  } catch (error) {
+    console.error(`${platform} revoke failed`, String(error))
+    return false
+  }
+}
+
+/** The tokens to revoke when the whole brand goes: one for each grant that no other brand depends on. */
+export async function brandTokens(brandId: string): Promise<RevocableToken[]> {
+  const connections = await db
+    .select({ id: socialConnection.id })
+    .from(socialConnection)
+    .where(and(eq(socialConnection.brandId, brandId), eq(socialConnection.status, 'active')))
+  const tokens = await Promise.all(
+    connections.map(({ id }) =>
+      // A token sealed with a lost key can't be revoked, and must not keep the brand.
+      revocableToken(id as ConnectionId, brandId).catch((error: unknown) => {
+        captureServerException(error, 'server_function')
+        return null
+      }),
+    ),
+  )
+  return [...new Map(tokens.filter((t) => t !== null).map((t) => [t.token, t])).values()]
+}
+
+export const revokeTokens = (tokens: RevocableToken[]) => Promise.all(tokens.map(revokeToken))
 
 export const listAccountsInput = z.object({
   /** Defaults to the actor's active brand. */
@@ -302,16 +335,8 @@ export async function disconnectAccount(
     return { ok: true, revoked: false }
   }
   captureUserEvent(actor.userId, { event: 'social_account_disconnected', properties: { platform: connection.platform, reason: 'user_requested' } })
-  let revoked = false
   // Before the deletes: the tokens are gone, so a retry after a failed delete couldn't revoke.
-  if (token) {
-    try {
-      await REVOKE[token.platform](token.token)
-      revoked = true
-    } catch (error) {
-      console.error(`${token.platform} revoke failed`, String(error))
-    }
-  }
+  const revoked = token !== null && (await revokeToken(token))
   await forget()
   return { ok: true, revoked }
 }

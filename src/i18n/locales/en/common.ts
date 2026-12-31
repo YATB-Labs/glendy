@@ -40,7 +40,7 @@ export default {
   navMcp: 'MCP',
   navAccounts: 'Accounts',
   navReplies: 'Auto replies',
-  navStyles: 'Carousel Styles',
+  navSavedStyles: 'Styles',
   navSupport: 'Support',
   navUploads: 'Uploads',
   navVideos: 'Videos',

@@ -11,6 +11,7 @@ export default {
   subscribe: 'Obuna boʻlish',
   filter: 'Turkum boʻyicha saralash',
   empty: 'Hali yangilanish yoʻq.',
+  draft: 'Qoralama',
   categories: 'Turkumlar',
   shippedIn: 'Chiqarilgan: {prs}',
   videoFormat: 'Video formati',

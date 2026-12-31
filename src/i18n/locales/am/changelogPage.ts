@@ -11,6 +11,7 @@ export default {
   subscribe: 'ተከታተል',
   filter: 'በምድብ አጣራ',
   empty: 'እስካሁን ምንም ልቀት የለም።',
+  draft: 'ረቂቅ',
   categories: 'ምድቦች',
   shippedIn: 'የተለቀቀው በ{prs}',
   videoFormat: 'የቪዲዮ ቅርጸት',

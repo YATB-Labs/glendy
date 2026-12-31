@@ -495,7 +495,7 @@ export const TOOLS = [
   ),
   tool(
     'get_style',
-    "Reads one carousel style: its title, its instructions, and every reference image (its uploaded images and each slide of its inspiration and Glendy-made carousels) as resized JPEGs, in order. Each entry of references says which image it is and whether it is shown.",
+    "Reads one style: its title, its instructions, and every reference image (its uploaded images and each slide of its inspiration and Glendy-made carousels) as resized JPEGs, in order. Each entry of references says which image it is and whether it is shown.",
     styleReferencePageInput,
     async (actor, input) => {
       const style = await getStyle(actor, input)

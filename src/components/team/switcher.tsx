@@ -5,6 +5,7 @@ import { useI18n } from '#/i18n/react'
 import { canManage, type Role } from '#/lib/team'
 import type { MyInvite } from '#/server/team/invites'
 import { joinTeam, switchTeam, turnDownInvite } from '#/server/team/functions'
+import { DeleteDialog } from './delete'
 import { Icon, Menu, MENU_ITEM, ROLE, TeamMark } from './parts'
 import { RenameDialog } from './rename'
 
@@ -13,8 +14,8 @@ export type SwitcherTeam = { id: string; name: string; role: Role; active: boole
 /** The section's own page, since what is open can belong to the team before. A reload, so that nothing of that team stays. */
 const openSection = () => window.location.assign(`/${window.location.pathname.split('/')[1]}`)
 
-/** The team the app shows, at the top of the sidebar. Its menu holds the user's other teams, the invites waiting for them and, for owners and admins, the rename. */
-export function TeamSwitcher({ teams, invites: waiting }: { teams: SwitcherTeam[]; invites: MyInvite[] }) {
+/** The team the app shows, at the top of the sidebar. Its menu holds the user's other teams, the invites waiting for them, the rename for owners and admins, and the delete for owners. */
+export function TeamSwitcher({ teams, invites: waiting, billing }: { teams: SwitcherTeam[]; invites: MyInvite[]; billing: boolean }) {
   const { t } = useI18n()
   const pick = useServerFn(switchTeam)
   const join = useServerFn(joinTeam)
@@ -23,6 +24,7 @@ export function TeamSwitcher({ teams, invites: waiting }: { teams: SwitcherTeam[
   const [failed, setFailed] = useState(false)
   const [declined, setDeclined] = useState<string[]>([])
   const [renaming, setRenaming] = useState<SwitcherTeam | null>(null)
+  const [deleting, setDeleting] = useState<SwitcherTeam | null>(null)
   const active = teams.find((team) => team.active)
   const invites = waiting.filter((invite) => !declined.includes(invite.inviteId))
   if (!active) return null
@@ -113,12 +115,30 @@ export function TeamSwitcher({ teams, invites: waiting }: { teams: SwitcherTeam[
                   </span>
                   {t('team.rename')}
                 </button>
+                {active.role === 'owner' && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={pending}
+                    className={`${MENU_ITEM} text-red-700!`}
+                    onClick={() => {
+                      close()
+                      setDeleting(active)
+                    }}
+                  >
+                    <span className="grid w-8 flex-none place-items-center">
+                      <Icon className="size-4"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></Icon>
+                    </span>
+                    {t('team.delete')}
+                  </button>
+                )}
               </div>
             )}
           </div>
         )}
       </Menu>
       {renaming && <RenameDialog team={renaming} onClose={() => setRenaming(null)} />}
+      {deleting && <DeleteDialog team={deleting} billing={billing} onClose={() => setDeleting(null)} onDeleted={openSection} />}
     </div>
   )
 }

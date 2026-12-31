@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: 'تغییر دسترسی',
   sheetChooseAccess: 'اتصال دوباره: انتخاب دسترسی',
   sheetConfirm: `اتصال {account} قطع شود؟ ${siteConfig.name} دیگر آن را همگام نمی‌کند و پست‌هایش از صفحه پست‌های شما برداشته می‌شوند. اگر روزی دوباره متصلش کنید، پست‌ها سر جایشان هستند.`,
-  sheetConfirmYoutube: `اتصال {account} قطع شود؟ ${siteConfig.name} دیگر آن را همگام نمی‌کند و ویدیوها و آماری را که از آن وارد کرده حذف می‌کند.`,
+  sheetConfirmForget: `اتصال {account} قطع شود؟ ${siteConfig.name} دیگر آن را همگام نمی‌کند، پست‌های زمان‌بندی‌شده‌اش را لغو می‌کند و پست‌ها، ویدیوهای واردشده و آمارش را از اینجا حذف می‌کند. ویدیوهای YouTube باقی می‌مانند.`,
   sheetKeep: 'نگه داشتن',
   disconnect: 'قطع اتصال',
   disconnecting: 'در حال قطع اتصال…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'نمایه، پست‌ها و آمار شما.',
   featurePublish: 'انتشار پست‌ها',
   featurePublishDetail: 'انتشار ویدیوها و عکس‌هایی که اینجا آپلود می‌کنید.',
+  featurePublishShortsDetail: 'انتشار ویدیوهای Shorts که اینجا آپلود می‌کنید.',
   featureReplies: 'مدیریت کامنت‌ها',
   featureRepliesDetail: 'پاسخ خودکار به کامنت‌ها با یک پاسخ و یک پیام خصوصی.',
   pickerTitle: `${siteConfig.name} چه کارهایی می‌تواند انجام دهد؟`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `انتشار غیرفعال است: TikTok اجازه نداد. برای انتشار از ${siteConfig.name}، دوباره متصل کنید و گزینه انتشار را روشن بگذارید.`,
   postingOffInstagram: `انتشار غیرفعال است: Instagram اجازه نداد. برای انتشار از ${siteConfig.name}، دوباره متصل کنید و اجازه انتشار بدهید.`,
   postingOffFacebook: `انتشار غیرفعال است: Facebook اجازه نداد. برای انتشار از ${siteConfig.name}، دوباره متصل کنید و اجازه انتشار بدهید.`,
+  postingOffYoutube: `انتشار غیرفعال است: YouTube اجازه نداد. برای انتشار از ${siteConfig.name}، دوباره متصل کنید و اجازه انتشار بدهید.`,
 } as const satisfies Translation<typeof en>

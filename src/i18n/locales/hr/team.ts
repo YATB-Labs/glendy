@@ -65,6 +65,12 @@ export default {
   errorAnswered: 'Ta je pozivnica već prihvaćena, odbijena ili povučena. Ponovno učitaj stranicu.',
   errorRateLimited: 'Previše pozivnica. Pričekaj minutu i pokušaj ponovno.',
   errorSend: 'E-poruka za {email} nije poslana. Pošalji je ponovno.',
+
+  rename: 'Preimenuj tim',
+  name: 'Naziv tima',
+  save: 'Spremi',
+  errorNameTaken: 'Naziv {name} već se koristi. Odaberi drugi.',
+
   switch: 'Tim: {team}. Promijeni tim',
   switchWithInvites: 'Tim: {team}. Promijeni tim ili odgovori na pozivnicu',
   waiting: 'Pozivnice za tebe',

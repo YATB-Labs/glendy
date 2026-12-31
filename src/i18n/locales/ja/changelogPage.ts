@@ -11,6 +11,7 @@ export default {
   subscribe: '購読する',
   filter: 'カテゴリーで絞り込む',
   empty: 'リリースはまだありません。',
+  draft: '下書き',
   categories: 'カテゴリー',
   shippedIn: '{prs}でリリース',
   videoFormat: '動画の形式',

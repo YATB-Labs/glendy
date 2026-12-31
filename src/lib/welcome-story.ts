@@ -15,7 +15,7 @@ export const WELCOME_SCREENS = [
   { id: 'posts', headline: 'welcome.postsHeadline', shows: 'welcome.postsShows' },
   { id: 'carousel', headline: 'welcome.carouselHeadline', shows: 'welcome.carouselShows' },
   { id: 'scratch', headline: 'welcome.scratchHeadline', shows: 'welcome.scratchShows' },
-  { id: 'look', headline: 'welcome.lookHeadline', shows: 'welcome.lookStyleShows' },
+  { id: 'look', headline: 'welcome.lookHeadline', shows: 'welcome.lookSavedStyleShows' },
   { id: 'calendar', headline: 'welcome.calendarHeadline', shows: 'welcome.calendarShows' },
   { id: 'setup', headline: 'welcome.setupHeadline', shows: 'welcome.setupShows' },
 ] as const
@@ -207,7 +207,7 @@ export const AGENT_SKINS: AgentSkin[] = [
 export const SETUP_STEPS = ['welcome.setupAbout', 'welcome.setupBrand', 'welcome.setupAccounts', 'welcome.setupAi'] as const satisfies readonly PlainKey[]
 
 /** The app's sidebar as the desktop scenes draw it: the labels of NAV in src/routes/_app.tsx. */
-export const DEMO_NAV = ['common.navCalendar', 'common.navAccounts', 'common.navCarousels', 'common.navStyles', 'common.navUploads', 'common.navMcp'] as const satisfies readonly PlainKey[]
+export const DEMO_NAV = ['common.navCalendar', 'common.navAccounts', 'common.navCarousels', 'common.navSavedStyles', 'common.navUploads', 'common.navMcp'] as const satisfies readonly PlainKey[]
 
 /** The agent scene's job at one beat: which agent the window is dressed as, and how far the chat and the carousel have come. */
 export type AgentJob = {

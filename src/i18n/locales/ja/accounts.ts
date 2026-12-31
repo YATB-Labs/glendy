@@ -33,7 +33,7 @@ export default {
   sheetChangeAccess: '許可を変更',
   sheetChooseAccess: '再連携：許可を選択',
   sheetConfirm: `{account}の連携を解除しますか？${siteConfig.name}との同期が止まり、このアカウントの投稿は投稿ページに表示されなくなります。投稿は保管され、再連携すると元に戻ります。`,
-  sheetConfirmYoutube: `{account}の連携を解除しますか？${siteConfig.name}との同期が止まり、読み込んだ動画とアナリティクスは削除されます。`,
+  sheetConfirmForget: `{account}の連携を解除しますか？${siteConfig.name}との同期が止まり、予約投稿はキャンセルされ、ここにある投稿、読み込んだ動画、アナリティクスは削除されます。YouTube上の動画は残ります。`,
   sheetKeep: '解除しない',
   disconnect: '連携を解除',
   disconnecting: '解除中…',
@@ -49,6 +49,7 @@ export default {
   featureViewDetail: 'プロフィール、投稿、アナリティクスを読み込みます。',
   featurePublish: '投稿の公開',
   featurePublishDetail: 'ここにアップロードした動画や写真を投稿します。',
+  featurePublishShortsDetail: 'ここにアップロードしたShortsを投稿します。',
   featureReplies: 'コメントの管理',
   featureRepliesDetail: 'コメントに返信とDMで自動返信します。',
   pickerTitle: `${siteConfig.name}に何を許可しますか？`,
@@ -84,4 +85,5 @@ export default {
   postingOffTiktok: `投稿の公開がオフです。TikTokで許可されませんでした。${siteConfig.name}から投稿するには、再連携して投稿の許可をオンのままにしてください。`,
   postingOffInstagram: `投稿の公開がオフです。Instagramで許可されませんでした。${siteConfig.name}から投稿するには、再連携して公開を許可してください。`,
   postingOffFacebook: `投稿の公開がオフです。Facebookで許可されませんでした。${siteConfig.name}から投稿するには、再連携して公開を許可してください。`,
+  postingOffYoutube: `投稿の公開がオフです。YouTubeで許可されませんでした。${siteConfig.name}から投稿するには、再連携して公開を許可してください。`,
 } as const satisfies Translation<typeof en>

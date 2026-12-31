@@ -1,6 +1,6 @@
-# Carousel Styles
+# Styles
 
-On `/styles` (labelled **Carousel Styles**) a creator keeps saved styles: a title, free-form instructions, and up to 20 reference slides (JPEG, PNG or WebP, 10 MB each). Design: `docs/design/styles.md`.
+On `/styles` (labelled **Styles**) a creator keeps saved styles: a title, free-form instructions, and up to 20 reference slides (JPEG, PNG or WebP, 10 MB each). Design: `docs/design/styles.md`.
 
 ## Sub-features
 
@@ -14,7 +14,7 @@ On `/styles` (labelled **Carousel Styles**) a creator keeps saved styles: a titl
 
 ## How to get to it (user POV)
 
-Finish onboarding, then open **Carousel Styles** in the sidebar.
+Finish onboarding, then open **Styles** in the sidebar.
 
 ## Driving it
 
