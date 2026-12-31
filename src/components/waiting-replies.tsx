@@ -252,7 +252,7 @@ export function ReviewReplies({ waiting, replies, shown, onClose }: { waiting: W
                 />
                 <div className="min-w-0 flex-1">
                   {to ? (
-                    <Words comment={to}>{at}</Words>
+                    <Words comment={named(to)}>{at}</Words>
                   ) : (
                     <p className="flex flex-wrap gap-x-2 text-sm leading-6 font-medium">
                       {t('videos.newComment')}
