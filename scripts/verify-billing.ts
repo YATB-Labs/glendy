@@ -755,9 +755,14 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   console.log('\n2g2. A renewal on a card that declines')
   const { id: customerId } = d1Rows('select stripe_customer_id as id from brand_billing_customer')[0]
   const declines = await stripeWrite<{ id: string }>('POST', '/v1/payment_methods/pm_card_chargeCustomerFail/attach', { customer: String(customerId) })
-  // The credit from the removed seat would pay the bill without the card.
-  await stripeWrite('POST', `/v1/customers/${customerId}`, { balance: '0' })
-  await stripeWrite('POST', `/v1/subscriptions/${subId}`, { default_payment_method: declines.id, 'billing_cycle_anchor[type]': 'now', proration_behavior: 'none' })
+  await stripeWrite('POST', `/v1/subscriptions/${subId}`, { default_payment_method: declines.id })
+  // Moving the billing date at the same quantity makes no invoice, so bill by hand, for more than the credit that waits from the two
+  // removed seats. The refused payment answers 402.
+  const bill = { customer: String(customerId), subscription: subId }
+  await stripeWrite('POST', '/v1/invoiceitems', { ...bill, amount: '10000', currency: 'usd' })
+  const invoice = await stripeWrite<{ id: string }>('POST', '/v1/invoices', bill)
+  await stripeWrite('POST', `/v1/invoices/${invoice.id}/finalize`)
+  await stripeWrite('POST', `/v1/invoices/${invoice.id}/pay`).catch(() => null)
   await until('the declined charge reaches D1', async () => subStatus(brand1Id) === 'past_due' || null, 30_000)
 
   console.log('\n2h. Plan ends in Stripe: Brand 1 is back on the spent free allowance')
@@ -1366,7 +1371,8 @@ try {
   await (MODE === 'promo' ? promoMain() : MODE === 'addon' ? addonMain() : MODE === 'wallet' ? walletMain() : WALLET_REAL ? realImagesMain() : main())
 } catch (error) {
   console.error('\nFAILED:', error instanceof Error ? error.message : error)
-  console.error('\nLast server output:\n', serverLog.slice(-3000))
+  writeFileSync(join(MEDIA, 'server.log'), serverLog)
+  console.error(`\nThe whole server log is in ${join(MEDIA, 'server.log')}. Its end:\n`, serverLog.slice(-3000))
   process.exitCode = 1
 } finally {
   await stopServer()

@@ -48,7 +48,7 @@ export function ActivePlan({
           <div>
             <p className="text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl">{t(plan.entitled ? 'billing.planUnlimited' : 'billing.planUnlimitedOnHold')}</p>
             <p data-testid="call-plan-calls" className="mt-1 text-sm text-zinc-500 tabular-nums">
-              {t('billing.planPeriodCalls', { count: plan.callsThisPeriod })}
+              {t('billing.planPeriodCalls', { count: plan.callsThisPeriod, calls: plan.callsThisPeriod.toLocaleString(locale) })}
             </p>
           </div>
         </div>

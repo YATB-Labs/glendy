@@ -10,7 +10,7 @@ export default {
   planPaymentFailed: 'The last payment failed. Update your payment method to turn the plan back on. Free weekly calls apply meanwhile.',
   planUnlimited: 'Unlimited MCP calls',
   planUnlimitedOnHold: 'Unlimited MCP calls on hold',
-  planPeriodCalls: { one: '{count} call this billing period', other: '{count} calls this billing period' },
+  planPeriodCalls: { one: '{calls} call this billing period', other: '{calls} calls this billing period' },
   // The people the plan is paid for.
   planSeats: { one: '{count} seat', other: '{count} seats' },
   planTeamHint: 'Everyone on the team has a seat. When someone joins, your card is charged right away, only for the days left in the billing period. When someone leaves, their unused days become credit.',
