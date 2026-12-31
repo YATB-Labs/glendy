@@ -6,7 +6,6 @@ export default {
   membersTab: 'အဖွဲ့ဝင်များ',
   invitesTab: 'ဖိတ်စာများ',
   invitePeople: 'လူများ ဖိတ်ရန်',
-  sendInvite: 'ဖိတ်စာ ပို့ရန်',
   emails: 'အီးမေးလ်လိပ်စာများ',
   emailsHint: 'လိပ်စာတွေကို ကော်မာနဲ့ ခြားပါ',
   emailInvalid: 'ဒီလိပ်စာကို စစ်ကြည့်ပါ- {email}',

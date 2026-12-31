@@ -2,7 +2,7 @@
 // keeps a snapshot of every time range in KV.
 import { env } from 'cloudflare:workers'
 import { and, asc, gte, lte, sql } from 'drizzle-orm'
-import { AUTO_REPLY_ADDON_CENTS, CALL_PLAN_UNIT_CENTS, WEEK_MS } from '#/lib/billing'
+import { AUTO_REPLY_ADDON_CENTS, SEAT_PRICE_CENTS, WEEK_MS } from '#/lib/billing'
 import { RANGES, type RangeId } from '#/lib/open-metrics'
 import { siteConfig } from '#/lib/site'
 import { db } from '#/server/db/client'
@@ -134,7 +134,7 @@ async function compute(since: string, now: Date): Promise<OpenMetrics> {
   await db.run(sql`
     UPDATE open_metrics_day SET
       paying_customers = (SELECT count(DISTINCT user_id) FROM agent_call_subscription WHERE status = 'active'),
-      mrr_cents = (SELECT coalesce(sum(quantity * ${CALL_PLAN_UNIT_CENTS} + auto_reply_addon * ${AUTO_REPLY_ADDON_CENTS}), 0) FROM agent_call_subscription WHERE status = 'active'),
+      mrr_cents = (SELECT coalesce(sum(quantity * ${SEAT_PRICE_CENTS} + auto_reply_addon * ${AUTO_REPLY_ADDON_CENTS}), 0) FROM agent_call_subscription WHERE status = 'active'),
       mcp_calls = (SELECT coalesce(sum(call_count), 0) FROM agent_call_weekly_usage WHERE week_start_ms > ${Date.parse(since) - WEEK_MS})
     WHERE day = ${yesterday}
   `)

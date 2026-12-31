@@ -326,8 +326,8 @@ type RuleEditorProps = {
   canRemoveWatermark: boolean
   /** Without it, whoever needs the add-on has to ask an owner or admin. */
   canManageBilling: boolean
-  /** The brand's monthly plan, for the add-on's offer. */
-  plan: CallPlanView | null
+  /** For the add-on's offer: the brand's monthly plan, and how many people it is or would be for. Null when there is nothing to offer. */
+  billing: { plan: CallPlanView | null; members: number } | null
   /** The accounts a new rule can be for: each one that can answer comments. */
   accounts: { connectionId: string; handle: string | null }[]
   initial: {
@@ -351,7 +351,7 @@ type RuleEditorProps = {
 }
 
 /** Create or edit a rule, with a live preview. The account and post are fixed once saved. */
-export function RuleEditor({ brand, canRemoveWatermark, canManageBilling, plan, accounts, initial }: RuleEditorProps) {
+export function RuleEditor({ brand, canRemoveWatermark, canManageBilling, billing, accounts, initial }: RuleEditorProps) {
   const brandId = brand.id
   const navigate = useNavigate()
   const create = useServerFn(createRule)
@@ -653,10 +653,11 @@ export function RuleEditor({ brand, canRemoveWatermark, canManageBilling, plan, 
             </Button>
           </div>
         </form>
-        {offered && !canRemoveWatermark && (
+        {offered && !canRemoveWatermark && billing && (
           <WatermarkDialog
             brandId={brandId}
-            plan={plan}
+            plan={billing.plan}
+            members={billing.members}
             sample={{ name: accountHandle ?? brand.name, text: rule.publicReplies[0] ?? rule.dmText ?? t('replies.defaultReplyThanks') }}
             onClose={() => {
               setOffered(false)

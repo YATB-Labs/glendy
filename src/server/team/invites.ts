@@ -1,9 +1,10 @@
 // Invites to a brand, which the app calls a team. The emailed link holds a secret, saved here only as a hash. It shows the
 // invite; joining takes an account with the invited email.
-import { env } from 'cloudflare:workers'
+import { env, waitUntil } from 'cloudflare:workers'
 import { and, asc, desc, eq, gt, inArray, notExists, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { INVITE_TTL_MS, invitePath, MAX_INVITE_EMAILS, mayManage, grantable, canManage, ROLES, type Role } from '#/lib/team'
+import { syncSeats } from '#/server/billing/seats'
 import { ownedBrand, requireBrand, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
 import { brand, brandInvite, brandMember, profile, user, video, videoAccessRequest } from '#/server/db/schema'
@@ -266,7 +267,7 @@ export const acceptInviteInput = inviteIdInput.extend({
   displayName: z.string().trim().min(1).max(80).optional(),
 })
 
-/** Joins the brand. Safe to repeat. Someone new to the app skips onboarding, because their team is set up already. */
+/** Joins the brand, and its paid plan if it has one. Safe to repeat. Someone new to the app skips onboarding, because their team is set up already. */
 export async function acceptInvite(
   actor: Actor,
   input: z.infer<typeof acceptInviteInput>,
@@ -316,6 +317,7 @@ export async function acceptInvite(
     requireBrand(actor.userId, invite.brandId),
     db.select({ status: brandInvite.status }).from(brandInvite).where(eq(brandInvite.id, inviteId)).get(),
   ])
+  if (after?.status === 'accepted') waitUntil(syncSeats(invite.brandId))
   if (after?.status === 'accepted') return team ? { ok: true, brandId: team.id, brandName: team.name, role: team.role } : { ok: false, error: 'used' }
   if (after?.status === 'revoked' || after?.status === 'declined') return { ok: false, error: after.status }
   return after ? { ok: false, error: 'expired' } : { ok: false, error: 'not_found' }

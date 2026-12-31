@@ -21,7 +21,7 @@ export const Route = createFileRoute('/_app/team')({
 const TABS = { members: 'team.membersTab', invites: 'team.invitesTab' } as const
 
 function TeamPage() {
-  const { brandId, brandName, role, members, invites, now } = Route.useLoaderData()
+  const { brandId, brandName, role, members, invites, seatPlan, now } = Route.useLoaderData()
   const { t } = useI18n()
   const router = useRouter()
   const [tab, setTab] = useState<keyof typeof TABS>('members')
@@ -67,9 +67,9 @@ function TeamPage() {
         </div>
       )}
       <div className={`mt-4 ${CARD}`}>
-        {shown === 'members' ? <Members brandId={brandId} teamName={brandName} mine={role} members={members} onChanged={onChanged} /> : <Invites invites={invites} mine={role} now={now} onChanged={onChanged} />}
+        {shown === 'members' ? <Members brandId={brandId} teamName={brandName} mine={role} members={members} paidSeats={Boolean(seatPlan)} onChanged={onChanged} /> : <Invites invites={invites} mine={role} now={now} onChanged={onChanged} />}
       </div>
-      {inviting && <InviteDialog brandId={brandId} mine={role} onClose={() => setInviting(false)} onChanged={onChanged} />}
+      {inviting && <InviteDialog brandId={brandId} mine={role} seatPlan={seatPlan} onClose={() => setInviting(false)} onChanged={onChanged} />}
     </main>
   )
 }

@@ -74,7 +74,7 @@ async function switchTo(page: Page, team: string) {
   await hydrated(page, SWITCHER)
 }
 
-/** The deleted team's plan, as Stripe answers it when the app asks. */
+/** The team's plan, as Stripe holds it. The app may change its first item's quantity. */
 const PRICE = 'price_verify_call_plan'
 const plan = {
   id: 'sub_verify',
@@ -82,10 +82,19 @@ const plan = {
   status: 'active',
   livemode: false,
   cancel_at_period_end: false,
+  metadata: { kind: 'agent_call_plan', seats: 'members' },
   items: { data: [{ id: 'si_1', quantity: 1, price: { id: PRICE, currency: 'usd', unit_amount: 2000, recurring: { interval: 'month', interval_count: 1 } } }] },
 }
 let stripeStatus = 200
-const stripe = createServer((_, res) => res.writeHead(stripeStatus, { 'content-type': 'application/json' }).end(JSON.stringify(plan)))
+let lastWrite = new URLSearchParams()
+const stripe = createServer(async (req, res) => {
+  let body = ''
+  for await (const chunk of req) body += chunk
+  if (stripeStatus === 200 && body) lastWrite = new URLSearchParams(body)
+  const quantity = new URLSearchParams(body).get('items[0][quantity]')
+  if (stripeStatus === 200 && quantity) plan.items.data[0].quantity = Number(quantity)
+  res.writeHead(stripeStatus, { 'content-type': 'application/json' }).end(JSON.stringify(plan))
+})
 await new Promise<void>((resolve) => stripe.listen(0, resolve))
 
 installFakeDevVarsForVerify(BASE, { STRIPE_SECRET_KEY: 'sk_test_verify', STRIPE_CALL_PLAN_PRICE_ID: PRICE })
@@ -228,6 +237,67 @@ try {
   await carl.locator(SWITCHER).click()
   expectEqual('someone removed has only their own team', await carl.getByRole('menuitemradio').count(), 1)
   await carl.keyboard.press('Escape')
+
+  section('A paid plan has a seat for each member')
+  await nora.getByRole('button', { name: 'Invite people' }).click()
+  await nora.getByLabel('Email addresses').fill('maya@example.com')
+  expectEqual('a free team sees no bill when it invites', await nora.getByTestId('invite-bill').count(), 0)
+  await shots(nora, 'invite-free')
+  await nora.keyboard.press('Escape')
+  const paidTeam = String(d1Rows(`select id from brand where name = '${TEAM}'`)[0].id)
+  const seats = () => `${plan.items.data[0].quantity}:${d1Rows(`select quantity from agent_call_subscription`)[0].quantity}`
+  const cronRuns = () => fetch(`${BASE}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent('*/5 * * * *')}`)
+  d1Rows(`insert into agent_call_subscription (stripe_subscription_id, brand_id, user_id, stripe_customer_id, status, quantity, billed_per_member, current_period_start, current_period_end, stripe_synced_at) select 'sub_verify', id, owner_user_id, 'cus_verify', 'active', 1, 1, ${Date.now() - 15 * 86_400_000}, ${Date.now() + 15 * 86_400_000}, 0 from brand where id = '${paidTeam}'`)
+  await cronRuns()
+  await until('the cron finds a plan one seat short', () => seats() === '2:2' || null)
+  await go(nora, '/team')
+  await nora.getByRole('button', { name: 'Invite people' }).click()
+  const bill = nora.getByTestId('invite-bill')
+  const total = () => nora.getByTestId('invite-bill-total').innerText()
+  await bill.getByText('Each new person').waitFor()
+  expectEqual('with no address yet, the bill is what the team pays now', await total(), '$40/mo')
+  await shots(nora, 'invite-bill-empty')
+  await nora.getByLabel('Email addresses').fill('maya@example.com, leo@example')
+  expectEqual('an address counts once it is whole', await total(), '$60/mo')
+  await nora.getByLabel('Email addresses').fill('maya@example.com, leo@example.com')
+  expectEqual('two people make it four seats', `${await total()} ${await bill.getByText('If everyone joins').count()}`, '$80/mo 1')
+  await bill.getByText(/your card is charged about \$(10|9\.99) for the days until/).waitFor()
+  await nora.getByRole('button', { name: 'Send 2 invites' }).waitFor()
+  await shots(nora, 'invite-bill')
+  await nora.getByLabel('Email addresses').fill(Array.from({ length: 20 }, (_, i) => `person${i}@example.com`).join(' '))
+  await bill.getByText('15 more people').waitFor()
+  await shots(nora, 'invite-bill-many')
+  await nora.keyboard.press('Escape')
+  const carlSeatMail = await invite(nora, carlEmail, 'Member')
+  expectEqual('an invite that waits is not paid for', seats(), '2:2')
+  stripeStatus = 500
+  await go(carl, await inviteLink(carlEmail, carlSeatMail), 'main button')
+  await carl.getByRole('button', { name: 'Join team' }).click()
+  await carl.waitForURL(`${BASE}/posts`)
+  expectEqual('Carl joins while Stripe is down', `${d1Rows(`select 1 from brand_member where brand_id = '${paidTeam}'`).length} members, ${seats()}`, '3 members, 2:2')
+  await hydrated(carl, SWITCHER)
+  await switchTo(carl, 'Carl Creator Studio')
+  stripeStatus = 200
+  await cronRuns()
+  await until('the cron adds the seat once Stripe answers', () => seats() === '3:3' || null)
+  expectEqual('and charges for the rest of the period at once', lastWrite.get('proration_behavior'), 'always_invoice')
+  await go(nora, '/billing')
+  expectEqual('/billing shows the seats', await nora.getByTestId('call-plan-seats').innerText(), '3 seats')
+  await nora.getByText('Unlimited MCP calls', { exact: true }).waitFor()
+  await shots(nora, 'billing-seats')
+  await go(nora, '/team')
+  await memberRow(nora, 'Carl Creator').getByRole('button', { name: /More for/ }).click()
+  await nora.getByRole('menuitem', { name: 'Remove from team' }).click()
+  await nora.getByRole('dialog').getByText(/The paid seat goes too/).waitFor()
+  await shots(nora, 'remove-paid-seat')
+  await nora.getByRole('dialog').getByRole('button', { name: 'Remove from team' }).click()
+  await notice(nora, /was removed/)
+  await until('removing Carl takes the seat back at once', () => seats() === '2:2' || null)
+  expectEqual('and leaves the unused days as credit on the next bill', lastWrite.get('proration_behavior'), null)
+  d1Rows(`delete from agent_call_subscription`)
+  await go(nora, '/billing')
+  await nora.getByRole('button', { name: 'Subscribe for 2 people · $40/mo' }).waitFor()
+  await shots(nora, 'billing-subscribe')
 
   section('The same over MCP')
   const agent = await signInAgent(nora, BASE)

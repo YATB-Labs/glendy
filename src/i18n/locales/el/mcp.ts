@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'Εκπαιδευτικό βίντεο',
   pageTutorialVideo: `Πώς να χρησιμοποιήσετε το ${siteConfig.name}`,
   pageTutorialSoon: 'Έρχεται σύντομα',
-  pageMonthlyPlan: 'Μηνιαίο πρόγραμμα',
   pageUsage: '{used} / {limit} δωρεάν κλήσεις MCP · Ανανέωση: {date} UTC',
   pageAgentConnected: 'Σύνδεση: {date}',
   pageAgentLastUsed: 'Τελευταία χρήση: {date}',

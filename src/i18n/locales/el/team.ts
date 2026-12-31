@@ -6,7 +6,6 @@ export default {
   membersTab: 'Μέλη',
   invitesTab: 'Προσκλήσεις',
   invitePeople: 'Πρόσκληση ατόμων',
-  sendInvite: 'Αποστολή πρόσκλησης',
   emails: 'Διευθύνσεις email',
   emailsHint: 'Χωρίστε τις διευθύνσεις με κόμμα',
   emailInvalid: 'Ελέγξτε αυτή τη διεύθυνση: {email}',

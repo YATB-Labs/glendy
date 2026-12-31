@@ -26,8 +26,8 @@ const tiers = pricingTiers.map((t) => {
   return {
     name: monthly ? words.pricingMonthlyName : words.pricingFreeName,
     price: t.price ?? words.pricingFreePrice,
-    per: monthly ? words.pricingMonthlyPer : words.pricingFreePer,
-    calls: `${t.calls.toLocaleString('en-US')} ${monthly ? words.pricingMonthlyCalls : words.pricingFreeCalls}`,
+    per: monthly ? words.pricingSeatPer : words.pricingFreePer,
+    calls: t.calls === null ? words.pricingUnlimitedCalls.replace(/<\/?strong>/g, '') : `${t.calls.toLocaleString('en-US')} ${words.pricingFreeCalls}`,
     // The fake .dev.vars turns the auto-reply flag on.
     replies: monthly ? words.pricingMonthlyReplies.replace('{price}', AUTO_REPLY_ADDON_PRICE) : words.pricingFreeReplies,
   }

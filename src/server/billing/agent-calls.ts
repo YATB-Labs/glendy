@@ -3,13 +3,13 @@ import { waitUntil } from 'cloudflare:workers'
 import { and, eq, gte, lt, notExists, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { z } from 'zod'
-import { CALLS_PER_PLAN_UNIT, FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
 import { listBrands, ownedBrand, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { agentCallFreeWeeklyAlert, agentCallFreeWeeklyUsage, billingAnalyticsEvent, brand, brandMember, profile } from '#/server/db/schema'
+import { agentCallFreeWeeklyAlert, agentCallFreeWeeklyUsage, agentCallPeriodUsage, billingAnalyticsEvent, brand, brandMember, profile } from '#/server/db/schema'
 import { inLoopsAudience, loopsReady, sendLoopsEvents } from '#/server/loops'
 import { captureBillingEvent } from './analytics'
-import { admitPlanCall, planBrandIds, refundPlanCall, sendCallLimitAlert, sendFreeWeeklyLimitAlert } from './call-plan'
+import { entitledPlan, planBrandIds, sendFreeWeeklyLimitAlert } from './call-plan'
 import { billingEnabled } from './flags'
 import { recordAgentCall } from './weekly-usage'
 
@@ -54,29 +54,23 @@ export async function getMcpCallsStatus(actor: AgentCallsActor, now = new Date()
   return { ...free, planBrands }
 }
 
-/** The quota slot an admitted call holds until it settles: the plan period or the free week it was counted in. */
+/** An admitted call until it settles. One on a paid seat has no limit, so nothing is counted yet. A free one holds a slot of its week. */
 export type AdmittedAgentCall =
-  | { kind: 'subscription'; brandId: string; units: number; periodStartMs: number }
+  | { kind: 'seat'; brandId: string; seats: number; periodStartMs: number | null }
   | { kind: 'free'; brandId: string; userId: string; weekStartMs: number }
 
 export type AgentCallAdmission =
   | { ok: true; call: AdmittedAgentCall }
-  | { ok: false; error: 'monthly_limit_reached'; used: number; limit: number }
   | ({ ok: false; error: 'weekly_free_limit_reached' } & FreeWeeklyUsage)
 
 /**
- * Admits one MCP call on `brandId`, which `actor` is in: from the brand's plan if it has one, else `actor`'s free calls.
- * The admitted call holds its slot until `settleAgentCall`, so concurrent calls can never go over the limit.
+ * Admits one MCP call on `brandId`, which `actor` is in. With a plan on that brand they have a paid seat there (seats.ts), so
+ * there is no limit and their free calls are left alone. On every other brand the call takes one of `actor`'s free calls,
+ * which holds its slot until `settleAgentCall`, so concurrent calls can never go over the limit.
  */
 export async function admitAgentCall(actor: AgentCallsActor, brandId: string, now = new Date()): Promise<AgentCallAdmission> {
-  const plan = await admitPlanCall(brandId, now.getTime())
-  if (plan.kind === 'at_limit') {
-    waitUntil(sendCallLimitAlert({ brandId, periodStartMs: plan.periodStartMs, limit: plan.limit }))
-    return { ok: false, error: 'monthly_limit_reached', used: plan.used, limit: plan.limit }
-  }
-  if (plan.kind === 'admitted') {
-    return { ok: true, call: { kind: 'subscription', brandId, units: plan.limit / CALLS_PER_PLAN_UNIT, periodStartMs: plan.periodStartMs } }
-  }
+  const plan = await entitledPlan(brandId, now.getTime())
+  if (plan) return { ok: true, call: { kind: 'seat', brandId, seats: plan.quantity, periodStartMs: plan.currentPeriodStart?.getTime() ?? null } }
   const free = await admitFreeCall(actor.userId, now)
   if (!free.ok) {
     const { startMs } = mcpWeekWindow(now)
@@ -91,17 +85,33 @@ export async function admitAgentCall(actor: AgentCallsActor, brandId: string, no
   return { ok: true, call: { kind: 'free', brandId, userId: actor.userId, weekStartMs: mcpWeekWindow(now).startMs } }
 }
 
-/** Ends an admitted call. A success joins the weekly monitor; a failure gives its slot back, so it does not count. */
+/** Ends an admitted call. A success is counted; a failure is not, and gives a free call's slot back. */
 export async function settleAgentCall(call: AdmittedAgentCall, succeeded: boolean): Promise<void> {
   if (succeeded) {
     waitUntil(recordAgentCall(call.brandId, call))
+    if (call.kind === 'seat' && call.periodStartMs !== null) waitUntil(countPeriodCall(call.brandId, call.periodStartMs))
     return
   }
+  if (call.kind !== 'free') return
   try {
-    if (call.kind === 'free') await refundFreeCall(call.userId, call.weekStartMs)
-    else await refundPlanCall(call.brandId, call.periodStartMs)
+    await refundFreeCall(call.userId, call.weekStartMs)
   } catch (error) {
-    console.error('Refunding a failed external agent call failed', { brandId: call.brandId, plan: call.kind, error: String(error) })
+    console.error('Refunding a failed external agent call failed', { brandId: call.brandId, error: String(error) })
+  }
+}
+
+/** The calls a brand made in its billing period, for /billing. */
+async function countPeriodCall(brandId: string, periodStartMs: number) {
+  try {
+    await db
+      .insert(agentCallPeriodUsage)
+      .values({ brandId, periodStartMs, callCount: 1 })
+      .onConflictDoUpdate({
+        target: [agentCallPeriodUsage.brandId, agentCallPeriodUsage.periodStartMs],
+        set: { callCount: sql`${agentCallPeriodUsage.callCount} + 1`, updatedAt: new Date() },
+      })
+  } catch (error) {
+    console.error('Billing period call count failed', { brandId, error: String(error) })
   }
 }
 

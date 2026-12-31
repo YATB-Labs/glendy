@@ -38,8 +38,8 @@ export function useDay() {
   return (date: Date) => day.format(date)
 }
 
-/** `onChanged` gets the words that say what happened, once it is saved. */
-export function Members({ brandId, teamName, mine, members, onChanged }: { brandId: string; teamName: string; mine: Role; members: MemberView[]; onChanged: (words: string) => Promise<void> }) {
+/** `onChanged` gets the words that say what happened, once it is saved. `paidSeats`: the team pays for each person in it. */
+export function Members({ brandId, teamName, mine, members, paidSeats, onChanged }: { brandId: string; teamName: string; mine: Role; members: MemberView[]; paidSeats: boolean; onChanged: (words: string) => Promise<void> }) {
   const { t } = useI18n()
   const day = useDay()
   const saveRole = useServerFn(setMemberRole)
@@ -140,12 +140,12 @@ export function Members({ brandId, teamName, mine, members, onChanged }: { brand
         </tbody>
       </table>
       {error && <div className="p-4 pt-0"><FormError message={error} /></div>}
-      {asking && <ConfirmChange brandId={brandId} teamName={teamName} pending={asking} onClose={() => setAsking(null)} onChanged={onChanged} />}
+      {asking && <ConfirmChange brandId={brandId} teamName={teamName} pending={asking} paidSeats={paidSeats} onClose={() => setAsking(null)} onChanged={onChanged} />}
     </>
   )
 }
 
-function ConfirmChange({ brandId, teamName, pending, onClose, onChanged }: { brandId: string; teamName: string; pending: Pending; onClose: () => void; onChanged: (words: string) => Promise<void> }) {
+function ConfirmChange({ brandId, teamName, pending, paidSeats, onClose, onChanged }: { brandId: string; teamName: string; pending: Pending; paidSeats: boolean; onClose: () => void; onChanged: (words: string) => Promise<void> }) {
   const { t } = useI18n()
   const saveRole = useServerFn(setMemberRole)
   const remove = useServerFn(takeOutMember)
@@ -193,6 +193,7 @@ function ConfirmChange({ brandId, teamName, pending, onClose, onChanged }: { bra
     <Dialog labelledBy={title} onClose={onClose}>
       <h2 id={title} className="pe-10 text-lg font-semibold">{copy.title}</h2>
       <p className="mt-1 text-sm text-zinc-600">{copy.body}</p>
+      {paidSeats && (kind === 'remove' || kind === 'leave') && <p className="mt-2 text-sm text-zinc-600">{t('team.seatCredit')}</p>}
       {kind === 'owner' && (
         <fieldset className="mt-5">
           <legend className="mb-1 text-sm font-medium text-zinc-700">{t('team.yourRole')}</legend>

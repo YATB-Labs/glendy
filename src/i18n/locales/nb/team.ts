@@ -6,7 +6,6 @@ export default {
   membersTab: 'Medlemmer',
   invitesTab: 'Invitasjoner',
   invitePeople: 'Inviter personer',
-  sendInvite: 'Send invitasjon',
   emails: 'E-postadresser',
   emailsHint: 'Skill adressene med komma',
   emailInvalid: 'Sjekk denne adressen: {email}',

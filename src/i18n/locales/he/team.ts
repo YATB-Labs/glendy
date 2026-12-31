@@ -6,7 +6,6 @@ export default {
   membersTab: 'חברי הצוות',
   invitesTab: 'הזמנות',
   invitePeople: 'הזמנת אנשים',
-  sendInvite: 'שליחת הזמנה',
   emails: 'כתובות אימייל',
   emailsHint: 'הפרידו בין הכתובות בפסיקים',
   emailInvalid: 'בדקו את הכתובת הזו: {email}',

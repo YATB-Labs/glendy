@@ -6,7 +6,6 @@ export default {
   membersTab: 'সদস্য',
   invitesTab: 'আমন্ত্রণ',
   invitePeople: 'আমন্ত্রণ জানান',
-  sendInvite: 'আমন্ত্রণ পাঠান',
   emails: 'ইমেইল ঠিকানা',
   emailsHint: 'একাধিক ঠিকানা কমা দিয়ে আলাদা করুন',
   emailInvalid: 'ঠিকানাটি ঠিক আছে কি না দেখুন: {email}',

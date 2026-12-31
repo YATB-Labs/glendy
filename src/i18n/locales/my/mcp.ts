@@ -30,7 +30,6 @@ export default {
   pageTutorialTitle: 'သင်ခန်းစာဗီဒီယို',
   pageTutorialVideo: `${siteConfig.name} သုံးနည်း`,
   pageTutorialSoon: 'မကြာမီ လာမည်',
-  pageMonthlyPlan: 'လစဉ်အစီအစဉ်',
   pageUsage: 'အခမဲ့ MCP ခေါ်ယူမှု {used} / {limit} ကြိမ် · {date} UTC မှာ ပြန်စပါမယ်',
   pageAgentConnected: 'ချိတ်ဆက်တဲ့ရက် {date}',
   pageAgentLastUsed: 'နောက်ဆုံးသုံးတဲ့ရက် {date}',

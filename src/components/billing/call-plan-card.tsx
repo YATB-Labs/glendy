@@ -1,78 +1,45 @@
-import { useRouter } from '@tanstack/react-router'
 import { useServerFn } from '@tanstack/react-start'
 import { useState } from 'react'
-import { ActivePlan, type PortalFlow } from '#/components/billing/active-plan'
-import { changeError } from '#/components/billing/change-error'
+import { ActivePlan } from '#/components/billing/active-plan'
 import { useSubscribe } from '#/components/billing/use-subscribe'
 import { GlendyMark } from '#/components/glendy-mark'
 import { Button, CARD, FormError } from '#/components/ui'
 import { useI18n } from '#/i18n/react'
-import { CALL_PLAN_UNIT_CENTS, CALLS_PER_PLAN_UNIT } from '#/lib/billing'
-import { manageCallPlan, raiseUnits } from '#/server/billing/functions'
+import { planMonthlyCents, SEAT_PRICE } from '#/lib/billing'
+import { manageCallPlan } from '#/server/billing/functions'
 import type { CallPlanView } from '#/server/billing/call-plan'
 
-const UNIT_PRICE = `$${CALL_PLAN_UNIT_CENTS / 100}`
-
-/** Subscribing goes to Stripe Checkout, and changes to the Stripe Customer Portal, except the ones it refuses (subscription-changes.ts). */
-export function CallPlanCard({
-  brandId,
-  brandName,
-  plan,
-}: {
-  brandId: string
-  brandName: string
-  plan: CallPlanView | null
-}) {
+/** Subscribing goes to Stripe Checkout, and changes to the Stripe Customer Portal. `members` is how many people the plan is for. */
+export function CallPlanCard({ brandId, plan, members }: { brandId: string; plan: CallPlanView | null; members: number }) {
   const { t, locale } = useI18n()
-  const calls = CALLS_PER_PLAN_UNIT.toLocaleString(locale)
   const checkout = useSubscribe(brandId)
   const startPortal = useServerFn(manageCallPlan)
-  const raise = useServerFn(raiseUnits)
-  const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Leaves the page on success, so `pending` stays on until the browser navigates.
-  async function openPortal(flow?: PortalFlow) {
+  async function openPortal() {
     setPending(true)
     setError(null)
-    const result = await startPortal({ data: { brandId, flow } }).catch(() => null)
+    const result = await startPortal({ data: { brandId } }).catch(() => null)
     if (result?.ok) return window.location.assign(result.portalUrl)
     setPending(false)
     setError(t(result?.error === 'payer_only' ? 'billing.cardPortalPayer' : 'billing.cardPortalFailed'))
   }
 
-  async function addUnit(quantity: number) {
-    setPending(true)
-    setError(null)
-    const result = await raise({ data: { brandId, quantity } }).catch(() => null)
-    if (result?.ok) await router.invalidate()
-    else setError(t(changeError(result?.error)))
-    setPending(false)
-  }
-
-  if (plan) {
-    return (
-      <ActivePlan
-        brandName={brandName}
-        plan={plan}
-        portal={{ open: (flow) => void openPortal(flow), pending, error }}
-        addUnit={plan.autoReplyAddon ? () => void addUnit(plan.quantity + 1) : null}
-      />
-    )
-  }
+  if (plan) return <ActivePlan plan={plan} portal={{ open: () => void openPortal(), pending, error }} />
 
   return (
     <section aria-labelledby="call-plan-heading" data-testid="call-plan-card" className={`mt-5 p-5 sm:p-6 ${CARD}`}>
       <h2 id="call-plan-heading" className="text-lg font-semibold">
         {t('billing.planMonthly')}
       </h2>
-      <p className="text-sm text-zinc-500">{t('billing.cardUnitPrice', { price: UNIT_PRICE, calls })}</p>
+      <p className="text-sm text-zinc-500">{t('billing.cardSeatPrice', { price: SEAT_PRICE })}</p>
 
       <div className="mt-5 space-y-4 border-t border-zinc-100 pt-5">
         <div className="sm:max-w-sm">
           <Button type="button" onClick={() => void checkout.subscribe()} disabled={checkout.pending}>
-            {checkout.pending ? t('billing.cardOpening') : t('billing.cardSubscribeUnit', { price: UNIT_PRICE, calls })}
+            {checkout.pending ? t('billing.cardOpening') : t('billing.cardSubscribeTeam', { count: members, total: `$${(planMonthlyCents(members) / 100).toLocaleString(locale)}` })}
           </Button>
         </div>
         <FormError message={checkout.error} />

@@ -6,7 +6,6 @@ export default {
   membersTab: 'સભ્યો',
   invitesTab: 'આમંત્રણ',
   invitePeople: 'લોકોને આમંત્રણ આપો',
-  sendInvite: 'આમંત્રણ મોકલો',
   emails: 'ઇમેઇલ ઍડ્રેસ',
   emailsHint: 'ઍડ્રેસ વચ્ચે કોમા મૂકો',
   emailInvalid: 'આ ઍડ્રેસ તપાસો: {email}',

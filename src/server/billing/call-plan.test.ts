@@ -19,8 +19,8 @@ vi.mock('#/server/carousel/processor', () => ({ processorFetch: () => Promise.re
 vi.mock('#/server/carousel/browser', () => ({ screenshotPages: async () => [] }))
 
 const {
-  admitPlanCall,
   CALL_PLAN_KIND,
+  entitledPlan,
   getCallPlan,
   isAutoReplyAddonEntitled,
   isCallPlanEntitled,
@@ -28,7 +28,6 @@ const {
   recordCheckoutCanceled,
   refreshCallPlan,
   resolveUpgradeDestination,
-  sendCallLimitAlert,
   startCallPlanCheckout,
   syncCallPlanSubscription,
 } = await import('./call-plan')
@@ -46,7 +45,6 @@ const DAY_MS = 86_400_000
 const FUTURE_S = Math.floor((Date.now() + 20 * DAY_MS) / 1000)
 const PERIOD_START_S = Math.floor((Date.now() - 10 * DAY_MS) / 1000)
 const PERIOD_START_MS = PERIOD_START_S * 1000
-const UNIT = 100_000
 const PRICE_ID = 'price_test_call_plan'
 const ADDON_PRICE_ID = 'price_test_addon'
 const testEnv = env as unknown as Record<string, unknown>
@@ -114,14 +112,6 @@ const setUsed = (n: number, brandId = 'b1', periodStartMs = PERIOD_START_MS) =>
   sqlite.prepare(`INSERT OR REPLACE INTO agent_call_period_usage (brand_id, period_start_ms, call_count) VALUES (?, ?, ?)`).run(brandId, periodStartMs, n)
 const usedNow = (brandId = 'b1', periodStartMs = PERIOD_START_MS) =>
   (sqlite.prepare(`SELECT call_count AS n FROM agent_call_period_usage WHERE brand_id = ? AND period_start_ms = ?`).get(brandId, periodStartMs) as { n: number } | undefined)?.n ?? 0
-const alertRows = () =>
-  sqlite.prepare(`SELECT brand_id, period_start_ms, limit_calls, sent_at FROM agent_call_limit_alert ORDER BY limit_calls`).all() as {
-    brand_id: string
-    period_start_ms: number
-    limit_calls: number
-    sent_at: number | null
-  }[]
-
 const subRow = (id = 'sub_unl_1') =>
   sqlite.prepare(`SELECT status, cancel_at_period_end, brand_id, stripe_checkout_session_id, quantity, current_period_start FROM agent_call_subscription WHERE stripe_subscription_id = ?`).get(id) as
     | { status: string; cancel_at_period_end: number; brand_id: string; stripe_checkout_session_id: string | null; quantity: number; current_period_start: number | null }
@@ -168,71 +158,55 @@ describe('Call plan entitlement', () => {
   ] as const)('%s with period end %s and cancel_at_period_end %s is entitled: %s', async (status, periodEnd, cancel, entitled) => {
     expect(isCallPlanEntitled({ status, currentPeriodEnd: periodEnd === null ? null : new Date(periodEnd) }, now)).toBe(entitled)
     insertSub('sub_x', status, periodEnd, cancel)
-    expect((await admitPlanCall('b1', now)).kind !== 'none').toBe(entitled)
-    expect((await admitPlanCall('b2', now)).kind).toBe('none')
+    expect((await entitledPlan('b1', now)) !== null).toBe(entitled)
+    expect(await entitledPlan('b2', now)).toBeNull()
   })
 
   it('is off while billing is off', async () => {
     insertSub('sub_x', 'active', Date.now() + DAY_MS)
     testEnv.BILLING_ENABLED = 'false'
-    expect((await admitPlanCall('b1')).kind).toBe('none')
-    expect(count('agent_call_period_usage')).toBe(0)
-  })
-
-  it('leaves a subscription without a synced period start to the free weekly quota', async () => {
-    insertSub('sub_x', 'active', Date.now() + DAY_MS)
-    sqlite.exec(`UPDATE agent_call_subscription SET current_period_start = NULL`)
-    expect((await admitPlanCall('b1')).kind).toBe('none')
+    expect(await entitledPlan('b1')).toBeNull()
   })
 })
 
 describe('Call plan Checkout and portal', () => {
-  it('opens a $20/unit/month test-mode subscription Checkout for N units tied to the brand, owner only, once per brand', async () => {
+  it('opens a test-mode subscription Checkout with a seat for each member, managers only, once per brand', async () => {
     const calls = stubStripe({})
-    expect(await startCallPlanCheckout(eli, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'not_found' })
-    expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 3 })).toEqual({ ok: true, checkoutUrl: 'https://checkout.stripe.com/c/pay/cs_unl_1' })
+    sqlite.exec(`
+      INSERT INTO user (id, name, email, email_verified) VALUES ('u3', 'Mo', 'mo@example.com', 1), ('u4', 'Kim', 'kim@example.com', 1);
+      INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u3', 'member'), ('b1', 'u4', 'admin');
+    `)
+    expect(await startCallPlanCheckout(eli, { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
+    expect(await startCallPlanCheckout({ userId: 'u3' }, { brandId: 'b1' })).toEqual({ ok: false, error: 'forbidden' })
+    expect(await startCallPlanCheckout(dana, { brandId: 'b1' })).toEqual({ ok: true, checkoutUrl: 'https://checkout.stripe.com/c/pay/cs_unl_1' })
 
     const session = calls.find((c) => c.url.endsWith('/v1/checkout/sessions'))!.body
     expect(session.get('mode')).toBe('subscription')
     expect(session.get('line_items[0][quantity]')).toBe('3')
     expect(session.get('line_items[0][price]')).toBe(PRICE_ID)
-    expect(session.get('line_items[0][adjustable_quantity][enabled]')).toBe('true')
-    expect(session.get('line_items[0][adjustable_quantity][minimum]')).toBe('1')
-    expect(session.get('line_items[0][adjustable_quantity][maximum]')).toBe('1000')
-    expect([...session.keys()].filter((k) => k.includes('price_data'))).toEqual([])
-    expect(session.get('subscription_data[description]')).toBe('glendy MCP calls for Dana Studio')
+    expect([...session.keys()].filter((k) => k.includes('price_data') || k.includes('adjustable_quantity'))).toEqual([])
+    expect(session.get('subscription_data[description]')).toBe('Unlimited glendy MCP calls for everyone in Dana Studio')
     expect(session.get('metadata[kind]')).toBe('agent_call_plan')
     expect(session.get('metadata[brand_id]')).toBe('b1')
     expect(session.get('subscription_data[metadata][kind]')).toBe('agent_call_plan')
     expect(session.get('subscription_data[metadata][brand_id]')).toBe('b1')
+    expect(session.get('subscription_data[metadata][seats]')).toBe('members')
     expect(session.get('success_url')).toBe('https://glendy.ai/billing?brand=b1&plan=success')
     expect(session.get('allow_promotion_codes')).toBe('true')
     expect(session.get('payment_method_collection')).toBe('if_required')
 
     insertSub('sub_x', 'active', Date.now() + DAY_MS)
-    expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'already_subscribed' })
+    expect(await startCallPlanCheckout(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'already_subscribed' })
     sqlite.exec(`UPDATE agent_call_subscription SET status = 'past_due'`)
-    expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'already_subscribed' })
+    expect(await startCallPlanCheckout(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'already_subscribed' })
     sqlite.exec(`UPDATE agent_call_subscription SET status = 'canceled'`)
-    expect((await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).ok).toBe(true)
-  })
-
-  it.each([0, -2, 1.5, 1_000_001])('refuses quantity %s before any request', async (quantity) => {
-    const calls = stubStripe({})
-    await expect(startCallPlanCheckout(dana, { brandId: 'b1', quantity })).rejects.toThrow()
-    expect(calls).toHaveLength(0)
-  })
-
-  it('starts Checkout at 1 unit when no quantity is given', async () => {
-    const calls = stubStripe({})
     expect((await startCallPlanCheckout(dana, { brandId: 'b1' })).ok).toBe(true)
-    expect(calls.find((c) => c.url.endsWith('/v1/checkout/sessions'))!.body.get('line_items[0][quantity]')).toBe('1')
   })
 
   it.each([undefined, '', 'sk_prod_123', 'pk_test_123', 'sk_live_'])('fails closed on the key %j before any request', async (key) => {
     testEnv.STRIPE_SECRET_KEY = key
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'checkout_failed' })
+    expect(await startCallPlanCheckout(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'checkout_failed' })
     expect(fetchSpy).not.toHaveBeenCalled()
     expect((await webhook({ id: 'evt_k', type: 'invoice.paid', data: { object: { id: 'in_k', subscription: 'sub_unl_1' } } })).status).toBe(500)
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -242,21 +216,21 @@ describe('Call plan Checkout and portal', () => {
     const calls = stubStripe({})
     for (const id of [undefined, '', 'prod_123']) {
       testEnv.STRIPE_CALL_PLAN_PRICE_ID = id
-      expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'plan_unavailable' })
+      expect(await startCallPlanCheckout(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'plan_unavailable' })
     }
     expect(calls).toHaveLength(0)
   })
 
   it('refuses a Checkout session of the other mode', async () => {
     stubStripe({}, { sessionLivemode: true })
-    expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'checkout_failed' })
+    expect(await startCallPlanCheckout(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'checkout_failed' })
   })
 
   it('opens Checkout, then syncs the webhook end to end with a live key and live objects', async () => {
     testEnv.STRIPE_SECRET_KEY = 'rk_live_callplan123'
     const subs = { sub_unl_1: makeSub({ livemode: true }) }
     stubStripe(subs, { sessionLivemode: true })
-    expect((await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).ok).toBe(true)
+    expect((await startCallPlanCheckout(dana, { brandId: 'b1' })).ok).toBe(true)
     const completed = { type: 'checkout.session.completed', data: { object: { id: 'cs_unl_1', livemode: true, mode: 'subscription', subscription: 'sub_unl_1', metadata: { kind: CALL_PLAN_KIND, brand_id: 'b1', user_id: 'u1' } } } }
     expect((await webhook({ ...completed, id: 'evt_live', livemode: true })).status).toBe(200)
     expect(subRow()).toMatchObject({ status: 'active', brand_id: 'b1' })
@@ -268,14 +242,13 @@ describe('Call plan Checkout and portal', () => {
 
   it('is billing_off for self-hosted builds', async () => {
     testEnv.BILLING_ENABLED = 'false'
-    expect(await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).toEqual({ ok: false, error: 'billing_off' })
+    expect(await startCallPlanCheckout(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'billing_off' })
     expect(await getCallPlan(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'billing_off' })
     expect(await refreshCallPlan(dana, { brandId: 'b1' })).toEqual({ ok: false, error: 'billing_off' })
   })
 
   const portalBodies = (calls: { url: string; body: URLSearchParams }[]) =>
     calls.filter((c) => c.url.endsWith('/v1/billing_portal/sessions')).map((c) => Object.fromEntries(c.body))
-  const returnUrl = 'https://glendy.ai/billing?brand=b1&portal=returned'
 
   it('keeps a customer from before teams to its person', async () => {
     stubStripe({})
@@ -288,33 +261,12 @@ describe('Call plan Checkout and portal', () => {
     expect((await openCallPlanPortal(eli, { brandId: 'b1' })).ok).toBe(true)
   })
 
-  it('opens the portal home, or its units change for an entitled plan, for the owner only', async () => {
+  it('opens the portal home, for managers only', async () => {
     const calls = stubStripe({})
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
     expect(await openCallPlanPortal(eli, { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
-
     expect(await openCallPlanPortal(dana, { brandId: 'b1' })).toEqual({ ok: true, portalUrl: 'https://billing.stripe.com/p/session/test_1' })
-    await openCallPlanPortal(dana, { brandId: 'b1', flow: 'update' })
-    sqlite.exec(`UPDATE agent_call_subscription SET status = 'past_due'`)
-    await openCallPlanPortal(dana, { brandId: 'b1', flow: 'update' })
-
-    // Stripe refuses the units change of a subscription with two products.
-    sqlite.exec(`UPDATE agent_call_subscription SET status = 'active', auto_reply_addon = 1`)
-    await openCallPlanPortal(dana, { brandId: 'b1', flow: 'update' })
-
-    const home = { customer: 'cus_dana', return_url: returnUrl }
-    expect(portalBodies(calls)).toEqual([
-      home,
-      {
-        ...home,
-        'flow_data[type]': 'subscription_update',
-        'flow_data[subscription_update][subscription]': 'sub_unl_1',
-        'flow_data[after_completion][type]': 'redirect',
-        'flow_data[after_completion][redirect][return_url]': returnUrl,
-      },
-      home,
-      home,
-    ])
+    expect(portalBodies(calls)).toEqual([{ customer: 'cus_dana', return_url: 'https://glendy.ai/billing?brand=b1&portal=returned' }])
   })
 
   it('refreshes a plan changed in the portal from Stripe, for the owner only', async () => {
@@ -325,7 +277,7 @@ describe('Call plan Checkout and portal', () => {
 
     expect(await refreshCallPlan(eli, { brandId: 'b1' })).toEqual({ ok: false, error: 'not_found' })
     expect(calls).toHaveLength(0)
-    expect(await refreshCallPlan(dana, { brandId: 'b1' })).toMatchObject({ ok: true, plan: { quantity: 3, limit: 3 * UNIT, cancelAtPeriodEnd: true } })
+    expect(await refreshCallPlan(dana, { brandId: 'b1' })).toMatchObject({ ok: true, plan: { seats: 3, billedPerMember: false, cancelAtPeriodEnd: true } })
     expect(subRow()?.quantity).toBe(3)
   })
 
@@ -353,13 +305,14 @@ describe('Call plan webhooks and sync', () => {
     expect(subRow()).toMatchObject({ status: 'active', brand_id: 'b1', stripe_checkout_session_id: 'cs_unl_1', quantity: 2, current_period_start: PERIOD_START_MS })
     expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({
       ok: true,
-      plan: { status: 'active', entitled: true, quantity: 2, limit: 2 * UNIT, used: 0, blocked: false },
+      plan: { status: 'active', entitled: true, seats: 2, callsThisPeriod: 0 },
+      members: 1,
     })
 
     subs.sub_unl_1 = makeSub({ status: 'past_due' })
     await webhook({ id: 'evt_2', type: 'invoice.payment_failed', data: { object: { id: 'in_1', subscription: 'sub_unl_1' } } })
     expect(subRow()?.status).toBe('past_due')
-    expect((await admitPlanCall('b1')).kind).toBe('none')
+    expect(await entitledPlan('b1')).toBeNull()
     expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({ ok: true, plan: { status: 'past_due', entitled: false } })
 
     subs.sub_unl_1 = makeSub({ status: 'active' })
@@ -370,7 +323,7 @@ describe('Call plan webhooks and sync', () => {
     await webhook({ id: 'evt_4', type: 'customer.subscription.deleted', data: { object: makeSub({ status: 'canceled' }) } })
     await webhook({ id: 'evt_5', type: 'customer.subscription.updated', data: { object: makeSub({ status: 'active' }) } })
     expect(subRow()?.status).toBe('canceled')
-    expect(await getCallPlan(dana, { brandId: 'b1' })).toEqual({ ok: true, plan: null })
+    expect(await getCallPlan(dana, { brandId: 'b1' })).toEqual({ ok: true, plan: null, members: 1 })
   })
 
   it('turns the plan on for a 100%-off Checkout with nothing paid and no card', async () => {
@@ -388,7 +341,7 @@ describe('Call plan webhooks and sync', () => {
     }
     expect((await webhook({ id: 'evt_free', type: 'checkout.session.completed', data: { object: session } })).status).toBe(200)
     expect(subRow()).toMatchObject({ status: 'active', brand_id: 'b1', quantity: 1, stripe_checkout_session_id: 'cs_free' })
-    expect((await admitPlanCall('b1')).kind).toBe('admitted')
+    expect(await entitledPlan('b1')).not.toBeNull()
   })
 
   it('records a subscription from customer.subscription.created alone, and answers 500 while the Price ID is unset', async () => {
@@ -402,7 +355,7 @@ describe('Call plan webhooks and sync', () => {
     expect(subRow()).toMatchObject({ status: 'active', brand_id: 'b1', quantity: 1, stripe_checkout_session_id: null })
   })
 
-  it('follows a quantity change made in the Stripe portal', async () => {
+  it('follows a quantity change of a plan sold per 100,000 calls', async () => {
     const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub() }
     stubStripe(subs)
     await syncCallPlanSubscription(subs.sub_unl_1 as never, { syncedAtMs: Date.now() - 1000 })
@@ -478,7 +431,7 @@ describe('Call plan webhooks and sync', () => {
     stubStripe(subs)
     const updated = (id: string) => webhook({ id, type: 'customer.subscription.updated', data: { object: subs.sub_unl_1 } })
     expect((await updated('evt_on')).status).toBe(200)
-    expect(await planOf()).toMatchObject({ status: 'active', entitled: true, quantity: 3, autoReplyAddon: true, currentPeriodStart: new Date(PERIOD_START_MS), currentPeriodEnd: new Date(FUTURE_S * 1000) })
+    expect(await planOf()).toMatchObject({ status: 'active', entitled: true, seats: 3, autoReplyAddon: true, currentPeriodStart: new Date(PERIOD_START_MS), currentPeriodEnd: new Date(FUTURE_S * 1000) })
     expect(await isAutoReplyAddonEntitled('b1')).toBe(true)
     expect(await isAutoReplyAddonEntitled('b2')).toBe(false)
 
@@ -489,7 +442,7 @@ describe('Call plan webhooks and sync', () => {
 
     subs.sub_unl_1 = makeSub({ items: { data: [makeItem({ quantity: 3 })] } })
     await updated('evt_off')
-    expect(await planOf()).toMatchObject({ entitled: true, quantity: 3, autoReplyAddon: false })
+    expect(await planOf()).toMatchObject({ entitled: true, seats: 3, autoReplyAddon: false })
     expect(await isAutoReplyAddonEntitled('b1')).toBe(false)
 
     subs.sub_unl_1 = makeSub({ status: 'canceled', items: { data } })
@@ -514,6 +467,14 @@ describe('Call plan webhooks and sync', () => {
     expect(await sync(makeItem())).toMatchObject({ autoReplyAddon: false })
   })
 
+  it('names the earliest owner as the buyer when Stripe names nobody who still has an account', async () => {
+    sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'owner')`)
+    for (const user_id of ['gone', undefined]) {
+      sqlite.exec(`DELETE FROM agent_call_subscription`)
+      expect(await syncCallPlanSubscription(makeSub({ metadata: { kind: CALL_PLAN_KIND, brand_id: 'b1', user_id } }) as never, { syncedAtMs: Date.now() })).toMatchObject({ userId: 'u1' })
+    }
+  })
+
   it('ignores events of the retired BYOM subscription', async () => {
     const fetchSpy = stubStripe({ sub_byom: makeSub({ id: 'sub_byom', metadata: { kind: 'byom_subscription', user_id: 'u1', interval: 'month' } }) })
     await webhook({ id: 'evt_b', type: 'customer.subscription.updated', data: { object: { id: 'sub_byom', metadata: { kind: 'byom_subscription' } } } })
@@ -532,13 +493,6 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     sqlite
       .prepare(`INSERT INTO agent_call_free_weekly_usage (user_id, week_start_ms, call_count) VALUES ('u1', ?, ?)`)
       .run(mcpWeekWindow().startMs, n)
-  const email = () => {
-    const send = vi.fn(async () => ({}))
-    testEnv.EMAIL = { send }
-    testEnv.EMAIL_FROM = 'hello@glendy.ai'
-    return send
-  }
-
   it('spends the free weekly quota while unsubscribed and counts every admitted call', async () => {
     for (let i = 0; i < 3; i++) expect(await callTool()).toMatchObject({ kind: 'result', isError: false })
     expect(freeUsed()).toBe(3)
@@ -572,7 +526,7 @@ describe('Metering with the call plan (executeMcpTool)', () => {
           resetsAt: mcpWeekWindow().resetsAt,
           billingUrl: `https://glendy.ai/billing?brand=${brandId}`,
           upgradeUrl: `https://glendy.ai/billing/upgrade?brand=${brandId}`,
-          message: expect.stringMatching(/100 \/ 100 free glendy MCP calls this week.*Monday 00:00 UTC.*\/billing\/upgrade\?brand=.*\$20\/mo for 100,000 MCP calls/),
+          message: expect.stringMatching(/100 \/ 100 free glendy MCP calls this week.*Monday 00:00 UTC.*\/billing\/upgrade\?brand=.*\$20\/month per person, unlimited MCP calls/),
         },
       })
     }
@@ -583,7 +537,7 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     expect(await executeMcpTool({ ...mcpActor, userId: 'u2' }, 'list_styles', { brandId: 'b2' })).toMatchObject({ isError: false })
   })
 
-  it('draws a subscribed brand from its plan and never touches the free weekly quota', async () => {
+  it('counts the calls of a brand with a plan, and never touches the free weekly quota', async () => {
     setFree(FREE_WEEKLY_MCP_LIMIT)
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
     for (let i = 0; i < 4; i++) expect(await callTool()).toMatchObject({ kind: 'result', isError: false })
@@ -592,80 +546,35 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     await settle(4)
   })
 
-  it('admits calls up to exactly quantity x 100k, then blocks with monthly_limit_reached and emails the owner once', async () => {
-    const send = email()
+  it('has no limit for anyone in a brand with a plan, also one sold per 100,000 calls', async () => {
+    sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'member')`)
+    setFree(FREE_WEEKLY_MCP_LIMIT)
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
-    setUsed(UNIT - 2)
-
-    expect(await admitPlanCall('b1')).toEqual({ kind: 'admitted', used: UNIT - 1, limit: UNIT, periodStartMs: PERIOD_START_MS })
+    setUsed(100_000)
     expect(await callTool()).toMatchObject({ isError: false })
-    expect(usedNow()).toBe(UNIT)
-    await settle(1)
-    expect(send).not.toHaveBeenCalled()
-    expect(alertRows()).toEqual([])
-
-    for (let i = 0; i < 3; i++) {
-      expect(await callTool()).toMatchObject({
-        kind: 'result',
-        isError: true,
-        result: {
-          ok: false,
-          error: 'monthly_limit_reached',
-          brandId: 'b1',
-          used: UNIT,
-          limit: UNIT,
-          remaining: 0,
-          billingUrl: 'https://glendy.ai/billing?brand=b1',
-          message: expect.stringMatching(/100,000 \/ 100,000.*Add a unit \(\+\$20\/mo per 100,000 calls\)/),
-        },
-      })
-    }
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-    await new Promise((r) => setTimeout(r, 20))
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(alertRows()).toHaveLength(1)
-    expect(usedNow()).toBe(UNIT)
-    expect(freeUsed()).toBe(0)
-    expect(weekCount()).toBe(1)
+    expect(await executeMcpTool({ ...mcpActor, userId: 'u2' }, 'list_styles', { brandId: 'b1' })).toMatchObject({ isError: false })
+    await settle(2)
+    expect(usedNow()).toBe(100_002)
+    expect(freeUsed('u2')).toBe(0)
+    expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({ plan: { callsThisPeriod: 100_002 } })
   })
 
-  it('unblocks the next call at once after an upgrade to 2 units', async () => {
-    const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub() }
-    stubStripe(subs)
-    await syncCallPlanSubscription(subs.sub_unl_1 as never, { syncedAtMs: Date.now() - 1000 })
-    setUsed(UNIT)
-    expect(await callTool()).toMatchObject({ isError: true, result: { error: 'monthly_limit_reached' } })
-
-    subs.sub_unl_1 = makeSub({ items: { data: [makeItem({ quantity: 2 })] } })
-    await webhook({ id: 'evt_up', type: 'customer.subscription.updated', data: { object: makeSub() } })
-    for (let i = 0; i < 3; i++) expect(await callTool()).toMatchObject({ isError: false })
-    expect(usedNow()).toBe(UNIT + 3)
-    expect(freeUsed()).toBe(0)
-    await settle(3)
-  })
-
-  it('never admits more than the limit from the plan under concurrent calls', async () => {
+  it('admits calls on a plan whose period start is not known yet', async () => {
+    setFree(FREE_WEEKLY_MCP_LIMIT)
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
-    setUsed(UNIT - 2)
-    const results = await Promise.all(Array.from({ length: 8 }, () => admitPlanCall('b1')))
-    expect(results.filter((r) => r.kind === 'admitted')).toHaveLength(2)
-    expect(results.filter((r) => r.kind === 'at_limit')).toHaveLength(6)
-    expect(usedNow()).toBe(UNIT)
+    sqlite.exec(`UPDATE agent_call_subscription SET current_period_start = NULL`)
+    expect(await callTool()).toMatchObject({ isError: false })
+    await settle(1)
   })
 
-  it('starts a fresh counter when a renewal moves the period start', async () => {
-    const subs: Record<string, Record<string, unknown>> = { sub_unl_1: makeSub() }
-    await syncCallPlanSubscription(subs.sub_unl_1 as never, { syncedAtMs: Date.now() - 2000 })
-    setUsed(UNIT)
-    expect((await admitPlanCall('b1')).kind).toBe('at_limit')
-
+  it('counts from zero again when a renewal moves the period start', async () => {
+    insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
+    setUsed(500)
     const nextStartS = PERIOD_START_S + 30 * 86_400
-    await syncCallPlanSubscription(makeSub({ current_period_start: nextStartS, items: { data: [makeItem({ current_period_end: nextStartS + 30 * 86_400 })] } }) as never, {
-      syncedAtMs: Date.now() - 1000,
-    })
-    expect(await admitPlanCall('b1')).toMatchObject({ kind: 'admitted', used: 1, periodStartMs: nextStartS * 1000 })
-    expect(usedNow()).toBe(UNIT) // the old period's row is kept as history
-    expect(usedNow('b1', nextStartS * 1000)).toBe(1)
+    await syncCallPlanSubscription(makeSub({ current_period_start: nextStartS, items: { data: [makeItem({ current_period_end: nextStartS + 30 * 86_400 })] } }) as never, { syncedAtMs: Date.now() + 1 })
+    expect(await callTool()).toMatchObject({ isError: false })
+    await vi.waitFor(() => expect(usedNow('b1', nextStartS * 1000)).toBe(1))
+    expect(usedNow()).toBe(500)
   })
 
   describe('failed calls', () => {
@@ -716,17 +625,6 @@ describe('Metering with the call plan (executeMcpTool)', () => {
       expect(freeUsed()).toBe(FREE_WEEKLY_MCP_LIMIT)
     })
 
-    it('still refuses a plan at its limit, and a failed call there frees its slot', async () => {
-      insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
-      setUsed(UNIT - 1)
-      failNext('throw')
-      expect(await callTool()).toMatchObject({ isError: true, result: { error: 'internal_error' } })
-      expect(usedNow()).toBe(UNIT - 1)
-      expect(await callTool()).toMatchObject({ isError: false })
-      expect(await callTool()).toMatchObject({ isError: true, result: { error: 'monthly_limit_reached' } })
-      expect(usedNow()).toBe(UNIT)
-    })
-
     it('holds the slot while a call runs, so concurrent calls cannot go over the limit', async () => {
       setFree(FREE_WEEKLY_MCP_LIMIT - 1)
       let finish!: (v: { ok: false; error: string }) => void
@@ -746,156 +644,8 @@ describe('Metering with the call plan (executeMcpTool)', () => {
     expect(await callTool()).toMatchObject({ isError: false })
     await new Promise((r) => setTimeout(r, 20))
     expect(
-      count('agent_call_weekly_usage') + count('agent_call_period_usage') + count('agent_call_free_weekly_usage') + count('agent_call_limit_alert'),
+      count('agent_call_weekly_usage') + count('agent_call_period_usage') + count('agent_call_free_weekly_usage'),
     ).toBe(0)
-  })
-})
-
-describe('Plan view at the limit', () => {
-  it('reports blocked once the period usage reaches the limit, and not after more units', async () => {
-    await syncCallPlanSubscription(makeSub() as never, { syncedAtMs: Date.now() })
-    setUsed(UNIT)
-    expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({ ok: true, plan: { used: UNIT, limit: UNIT, blocked: true } })
-    setUsed(5)
-    expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({ ok: true, plan: { blocked: false } })
-  })
-})
-
-describe('Limit reached alert', () => {
-  const email = () => {
-    const send = vi.fn(async () => ({}))
-    testEnv.EMAIL = { send }
-    testEnv.EMAIL_FROM = 'hello@glendy.ai'
-    return send
-  }
-  const input = (limit = UNIT) => ({ brandId: 'b1', periodStartMs: PERIOD_START_MS, limit })
-
-  it('emails the brand owner once per period and limit, and again at a higher limit after an upgrade', async () => {
-    const send = email()
-    await sendCallLimitAlert(input())
-    await sendCallLimitAlert(input())
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: 'dana@example.com',
-        subject: 'Dana Studio reached its monthly MCP call limit',
-        text: expect.stringMatching(/add a unit \(\+\$20\/mo per 100,000 calls\).*https:\/\/glendy\.ai\/billing\?brand=b1/),
-      }),
-    )
-    expect(alertRows()).toEqual([{ brand_id: 'b1', period_start_ms: PERIOD_START_MS, limit_calls: UNIT, sent_at: expect.any(Number) }])
-
-    await sendCallLimitAlert(input(2 * UNIT))
-    expect(send).toHaveBeenCalledTimes(2)
-    expect(alertRows().map((r) => r.limit_calls)).toEqual([UNIT, 2 * UNIT])
-
-    await sendCallLimitAlert({ ...input(), periodStartMs: PERIOD_START_MS + 30 * DAY_MS })
-    expect(send).toHaveBeenCalledTimes(3)
-  })
-
-  it('is sent only when the brand is blocked, not by the call that reaches the limit, and not repeated by blocked calls', async () => {
-    const send = email()
-    insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
-    setUsed(UNIT - 1)
-    expect(await executeMcpTool(mcpActor, 'list_styles', { brandId: 'b1' })).toMatchObject({ isError: false })
-    await new Promise((r) => setTimeout(r, 20))
-    expect(send).not.toHaveBeenCalled()
-    for (let i = 0; i < 3; i++) expect(await executeMcpTool(mcpActor, 'list_styles', { brandId: 'b1' })).toMatchObject({ isError: true })
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-    await new Promise((r) => setTimeout(r, 20))
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(alertRows()).toHaveLength(1)
-  })
-
-  it('records the claim without sent_at when the send fails, and sends nothing a second time', async () => {
-    const send = email()
-    send.mockRejectedValueOnce(new Error('mail down'))
-    await expect(sendCallLimitAlert(input())).resolves.toBeUndefined()
-    await sendCallLimitAlert(input())
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(alertRows()).toEqual([expect.objectContaining({ limit_calls: UNIT, sent_at: null })])
-  })
-
-  it('is a clean no-op without email, and while billing is off', async () => {
-    await sendCallLimitAlert(input())
-    expect(count('agent_call_limit_alert')).toBe(0)
-    const send = email()
-    testEnv.BILLING_ENABLED = 'false'
-    await sendCallLimitAlert(input())
-    expect(send).not.toHaveBeenCalled()
-    expect(count('agent_call_limit_alert')).toBe(0)
-  })
-})
-
-describe('Plan renewed email', () => {
-  const RENEWED_S = PERIOD_START_S + 3600
-  const renewal = (event: Record<string, unknown> = {}, invoice: Record<string, unknown> = {}) =>
-    webhook({ id: 'evt_renewal', type: 'invoice.paid', data: { object: { id: 'in_renewal', created: RENEWED_S, billing_reason: 'subscription_cycle', subscription: 'sub_unl_1', ...invoice } }, ...event })
-  const settled = () => new Promise((r) => setTimeout(r, 20))
-  let send: ReturnType<typeof vi.fn>
-  let subs: Record<string, Record<string, unknown>>
-
-  beforeEach(() => {
-    send = vi.fn(async () => ({}))
-    testEnv.EMAIL = { send }
-    testEnv.EMAIL_FROM = 'hello@glendy.ai'
-    insertSub('sub_unl_1', 'active', Date.now())
-    subs = { sub_unl_1: makeSub({ items: { data: [makeItem({ quantity: 2 })] } }) }
-    stubStripe(subs)
-  })
-
-  it('goes to the owner and admins once per period, however often Stripe delivers the paid renewal', async () => {
-    sqlite.exec(`
-      INSERT INTO user (id, name, email, email_verified) VALUES ('u3', 'Mo', 'mo@example.com', 1);
-      INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'admin'), ('b1', 'u3', 'member');
-    `)
-    await Promise.all([renewal(), renewal()])
-    await renewal({ id: 'evt_again' })
-    await settled()
-    expect(send.mock.calls.map(([mail]) => mail.to).sort()).toEqual(['dana@example.com', 'eli@example.com'])
-    expect(send.mock.calls[0][0]).toMatchObject({
-      subject: 'Dana Studio has its full monthly MCP calls again',
-      text: "Dana Studio's plan renewed, so all 200,000 monthly MCP calls are available again. See your usage: https://glendy.ai/billing?brand=b1",
-    })
-
-    const next = PERIOD_START_S + 30 * 86_400
-    subs.sub_unl_1 = makeSub({ current_period_start: next })
-    await renewal({}, { created: next + 3600 })
-    await settled()
-    expect(send).toHaveBeenCalledTimes(4)
-  })
-
-  it.each([
-    ['a first payment', {}, { billing_reason: 'subscription_create' }],
-    ['a plan change', {}, { billing_reason: 'subscription_update' }],
-    ['a failed renewal', { type: 'invoice.payment_failed' }, {}],
-    ['the new period alone, before its payment', { type: 'customer.subscription.updated', data: { object: makeSub() } }, {}],
-    ['the last period’s renewal, paid late or delivered again', {}, { created: PERIOD_START_S - 1 }],
-  ])('is not sent for %s', async (_, event, invoice) => {
-    expect((await renewal(event, invoice)).status).toBe(200)
-    await settled()
-    expect(send).not.toHaveBeenCalled()
-  })
-
-  it('waits for the payment that ends a past due renewal', async () => {
-    subs.sub_unl_1 = makeSub({ status: 'past_due' })
-    await renewal({ type: 'invoice.payment_failed' })
-    await renewal()
-    await settled()
-    expect(send).not.toHaveBeenCalled()
-    subs.sub_unl_1 = makeSub()
-    await renewal()
-    await settled()
-    expect(send).toHaveBeenCalledTimes(1)
-  })
-
-  it('never fails the webhook, and is not sent again after a failure', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    send.mockRejectedValueOnce(new Error('mail down'))
-    expect((await renewal()).status).toBe(200)
-    await settled()
-    expect((await renewal()).status).toBe(200)
-    await settled()
-    expect(send).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -931,20 +681,21 @@ describe('Billing analytics', () => {
   it('sends checkout_started once a session opens, with the id its cancel link and metadata carry', async () => {
     const spy = capture()
     const calls = stubStripe({})
-    await startCallPlanCheckout(eli, { brandId: 'b1', quantity: 1 })
-    await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 3 })
+    sqlite.exec(`INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'member')`)
+    await startCallPlanCheckout(eli, { brandId: 'b1' })
+    await startCallPlanCheckout(dana, { brandId: 'b1' })
     await settle()
     const body = calls.find((c) => c.url.endsWith('/v1/checkout/sessions'))!.body
     const checkoutId = body.get('metadata[checkout_id]')
     expect(body.get('cancel_url')).toBe(`https://glendy.ai/billing?brand=b1&plan=canceled&checkout=${checkoutId}`)
-    expect(spy.mock.calls).toEqual([[{ distinctId: 'u1', event: 'checkout_started', properties: { ...plan(3), checkout_id: checkoutId }, timestamp: undefined }]])
+    expect(spy.mock.calls).toEqual([[{ distinctId: 'u1', event: 'checkout_started', properties: { ...plan(2), checkout_id: checkoutId }, timestamp: undefined }]])
   })
 
   it('sends nothing when Stripe refuses the session', async () => {
     const spy = capture()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     stubStripe({}, { sessionLivemode: true })
-    await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })
+    await startCallPlanCheckout(dana, { brandId: 'b1' })
     await settle()
     expect(spy).not.toHaveBeenCalled()
   })
@@ -1045,17 +796,13 @@ describe('Billing analytics', () => {
     ])
   })
 
-  it('sends billing_portal_opened with the page it lands on', async () => {
+  it('sends billing_portal_opened each time', async () => {
     const spy = capture()
     stubStripe({})
     insertSub('sub_unl_1', 'active', Date.now() + DAY_MS)
-    await openCallPlanPortal(dana, { brandId: 'b1' })
-    await openCallPlanPortal(dana, { brandId: 'b1', flow: 'update' })
+    for (let i = 0; i < 2; i++) await openCallPlanPortal(dana, { brandId: 'b1' })
     await settle()
-    expect(spy.mock.calls.map(([e]) => [e.event, e.properties])).toEqual([
-      ['billing_portal_opened', { brand_id: 'b1', flow: 'home' }],
-      ['billing_portal_opened', { brand_id: 'b1', flow: 'update' }],
-    ])
+    expect(spy.mock.calls.map(([e]) => [e.event, e.properties])).toEqual([0, 1].map(() => ['billing_portal_opened', { brand_id: 'b1' }]))
   })
 
   it('sends free_weekly_limit_reached once a week however many calls are refused', async () => {
@@ -1090,7 +837,7 @@ describe('Billing analytics', () => {
       arrange()
       const sub = makeSub()
       stubStripe({ sub_unl_1: sub })
-      expect((await startCallPlanCheckout(dana, { brandId: 'b1', quantity: 1 })).ok).toBe(true)
+      expect((await startCallPlanCheckout(dana, { brandId: 'b1' })).ok).toBe(true)
       expect(await recordCheckoutCanceled(dana, { brandId: 'b1', checkoutId: CHECKOUT_ID })).toEqual({ ok: true })
       expect(await deliver('evt_1', 'checkout.session.completed', session())).toBe(200)
       expect(subRow()).toMatchObject({ status: 'active', quantity: 1 })
@@ -1135,7 +882,7 @@ describe('free weekly limit email nudge and /billing/upgrade link', () => {
     expect(send.mock.calls[0][0]).toMatchObject({
       to: 'dana@example.com',
       subject: 'You just hit your weekly limit on Glendy.',
-      text: expect.stringMatching(/100 free glendy MCP calls.*00:00 UTC.*\$20\/mo for 100,000 MCP calls.*https:\/\/glendy\.ai\/billing\/upgrade\?brand=b1/s),
+      text: expect.stringMatching(/100 free glendy MCP calls.*00:00 UTC.*\$20\/month per person, unlimited MCP calls.*https:\/\/glendy\.ai\/billing\/upgrade\?brand=b1/s),
       html: expect.stringContaining('href="https://glendy.ai/billing/upgrade?brand=b1"'),
     })
     expect(freeAlertRows()).toHaveLength(1)

@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
   },
 }))
 
-const { sendCallLimitAlert, sendFreeWeeklyLimitAlert } = await import('./call-plan')
+const { sendFreeWeeklyLimitAlert } = await import('./call-plan')
 const { receiveStripeWebhook } = await import('./webhook-route')
 
 const TOKEN = 'xoxb-billing-secret-token'
@@ -126,7 +126,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const PLAN = 'Plan: 2 × 100,000 calls/mo ($40.00/mo before discounts)'
+const PLAN = 'Plan: 2 seats, unlimited MCP calls ($40.00/mo before discounts)'
 const SUB_LINK = 'Stripe: <https://dashboard.stripe.com/test/subscriptions/sub_1|sub_1>'
 const INVOICE_LINK = 'Stripe: <https://dashboard.stripe.com/test/invoices/in_1|in_1>'
 type Case = {
@@ -174,14 +174,14 @@ const CASES: Case[] = [
     type: 'customer.subscription.updated',
     object: makeSub({ items: items(3) }),
     previous: { items: items(1) },
-    lines: ['*:arrow_up: Subscription upgraded*', 'Brand: Dana Studio (b1)', 'Units: 1 → 3', 'Plan: 3 × 100,000 calls/mo ($60.00/mo before discounts)', SUB_LINK],
+    lines: ['*:arrow_up: Subscription upgraded*', 'Brand: Dana Studio (b1)', 'Seats: 1 → 3', 'Plan: 3 seats, unlimited MCP calls ($60.00/mo before discounts)', SUB_LINK],
   },
   {
     name: 'a downgrade',
     type: 'customer.subscription.updated',
     object: makeSub(),
     previous: { items: items(5) },
-    lines: ['*:arrow_down: Subscription downgraded*', 'Brand: Dana Studio (b1)', 'Units: 5 → 2', PLAN, SUB_LINK],
+    lines: ['*:arrow_down: Subscription downgraded*', 'Brand: Dana Studio (b1)', 'Seats: 5 → 2', PLAN, SUB_LINK],
   },
   {
     name: 'a cancellation in the portal, which sets cancel_at',
@@ -224,7 +224,7 @@ const CASES: Case[] = [
     object: makeSub({ items: withAddon(2) }),
     sub: makeSub({ items: withAddon(2) }),
     previous: { items: items(2) },
-    lines: ['*:arrow_up: Auto-reply add-on added*', 'Brand: Dana Studio (b1)', 'Its replies can go out without the watermark', 'Plan: 2 × 100,000 calls/mo + no-watermark auto-replies ($60.00/mo before discounts)', SUB_LINK],
+    lines: ['*:arrow_up: Auto-reply add-on added*', 'Brand: Dana Studio (b1)', 'Its replies can go out without the watermark', 'Plan: 2 seats, unlimited MCP calls + no-watermark auto-replies ($60.00/mo before discounts)', SUB_LINK],
   },
   {
     name: 'the auto-reply add-on removed',
@@ -238,7 +238,7 @@ const CASES: Case[] = [
     type: 'customer.subscription.updated',
     object: makeSub({ status: 'past_due' }),
     previous: { status: 'active', items: items(1) },
-    lines: ['*:warning: Subscription is past due, :arrow_up: Subscription upgraded*', 'Brand: Dana Studio (b1)', 'Status: active → past_due', 'Units: 1 → 2', PLAN, SUB_LINK],
+    lines: ['*:warning: Subscription is past due, :arrow_up: Subscription upgraded*', 'Brand: Dana Studio (b1)', 'Status: active → past_due', 'Seats: 1 → 2', PLAN, SUB_LINK],
   },
   {
     name: 'an ended subscription',
@@ -384,42 +384,6 @@ describe('Billing alerts from Stripe webhooks', () => {
   })
 })
 
-describe('Monthly call limit alert', () => {
-  const input = { brandId: 'b1', periodStartMs: PERIOD_START * 1000, limit: 200_000 }
-
-  it('posts once per period and limit to the billing channel, with or without an email binding', async () => {
-    const posts = stubFetch()
-    for (let i = 0; i < 3; i++) await sendCallLimitAlert(input)
-    await settle()
-    expect(posts).toEqual([
-      {
-        channel: CHANNEL,
-        text: [
-          '*:no_entry: Monthly call limit reached*',
-          'Brand: Dana Studio (b1)',
-          'Limit: 200,000 calls',
-          'Billing period started: 2027-01-01',
-          'MCP calls are refused until the owner adds a unit or the plan renews',
-        ].join('\n'),
-      },
-    ])
-    if (process.env.PRINT_SLACK) process.stdout.write(`${posts[0].text}\n\n`)
-    await sendCallLimitAlert({ ...input, limit: 300_000 })
-    await settle()
-    expect(posts).toHaveLength(2)
-  })
-
-  it('leaves the email to the owner in place, also when Slack is down', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const send = vi.fn(async () => ({}))
-    Object.assign(testEnv, { EMAIL: { send }, EMAIL_FROM: 'hello@example.com' })
-    stubFetch(undefined, () => Promise.reject(new Error('Slack is down')))
-    await sendCallLimitAlert(input)
-    await sendCallLimitAlert(input)
-    expect(send).toHaveBeenCalledTimes(1)
-  })
-})
-
 describe('Free weekly limit alert', () => {
   const weekStartMs = Date.parse('2026-12-28T00:00:00.000Z')
   const resetsAt = '2027-01-04T00:00:00.000Z'
@@ -480,8 +444,6 @@ describe('Fail-open', () => {
     Object.assign(testEnv, vars)
     const posts = stubFetch()
     expect(await deliver('evt_1', 'checkout.session.completed', makeSession())).toBe(200)
-    await sendCallLimitAlert({ brandId: 'b1', periodStartMs: 1, limit: 1 })
-    await settle()
     expect(savedSub()).toEqual({ status: 'active', quantity: 2 })
     expect(posts).toEqual([])
     expect(count('billing_analytics_event')).toBe(0)
@@ -491,8 +453,6 @@ describe('Fail-open', () => {
     testEnv.BILLING_ENABLED = 'false'
     const posts = stubFetch()
     expect(await deliver('evt_1', 'checkout.session.completed', makeSession())).toBe(404)
-    await sendCallLimitAlert({ brandId: 'b1', periodStartMs: 1, limit: 1 })
-    await settle()
     expect(posts).toEqual([])
     expect(count('billing_analytics_event')).toBe(0)
   })

@@ -6,7 +6,6 @@ export default {
   membersTab: 'Aʼzolar',
   invitesTab: 'Takliflar',
   invitePeople: 'Odam taklif qilish',
-  sendInvite: 'Taklif yuborish',
   emails: 'Email manzillari',
   emailsHint: 'Manzillarni vergul bilan ajrating',
   emailInvalid: 'Bu manzilni tekshiring: {email}',

@@ -6,7 +6,6 @@ export default {
   membersTab: '멤버',
   invitesTab: '초대',
   invitePeople: '사용자 초대',
-  sendInvite: '초대 보내기',
   emails: '이메일 주소',
   emailsHint: '주소는 쉼표로 구분하세요',
   emailInvalid: '주소를 확인하세요: {email}',

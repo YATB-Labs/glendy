@@ -6,7 +6,6 @@ export default {
   membersTab: 'ಸದಸ್ಯರು',
   invitesTab: 'ಆಹ್ವಾನಗಳು',
   invitePeople: 'ಜನರನ್ನು ಆಹ್ವಾನಿಸಿ',
-  sendInvite: 'ಆಹ್ವಾನ ಕಳುಹಿಸಿ',
   emails: 'ಇಮೇಲ್ ವಿಳಾಸಗಳು',
   emailsHint: 'ವಿಳಾಸಗಳ ನಡುವೆ ಅಲ್ಪವಿರಾಮ ಹಾಕಿ',
   emailInvalid: 'ಈ ವಿಳಾಸ ಪರಿಶೀಲಿಸಿ: {email}',

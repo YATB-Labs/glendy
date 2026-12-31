@@ -27,6 +27,11 @@ fake `.dev.vars`, a fake Stripe and billing on. It needs installed Chrome. Desig
 - A deleted team leaves only payment and usage rows. The cron sends another team's due post, and not its own. Its files
   leave R2 after about two minutes: one until the cleanup starts, and one of retries for the search index, which local
   dev doesn't have.
+- A paid plan has a seat for each member. An invite that waits is not a seat. Someone who joins adds one and someone removed
+  takes one away, in the fake Stripe and in D1. When Stripe is down the team change still works, and the cron adds the seat
+  and charges for the rest of the period. The invite dialog shows the bill beside the form: it counts each whole address, and
+  only for a team whose plan is per member.
+  The remove dialog says that the seat goes too, and `/billing` offers Subscribe at the member count and its price.
 - On a phone, in English and Arabic, nothing scrolls sideways.
 
 Unit tests cover revoking tokens and deleting search vectors, because the fake accounts have no real grant and Vectorize
