@@ -188,6 +188,7 @@ describe('getting-started guide', () => {
     expect(Object.keys(result.capabilities)).toEqual(['tools', 'prompts', 'resources', 'extensions'])
     expect(result.instructions).toContain(GETTING_STARTED)
     expect(result.instructions).toContain(GUIDE_URI)
+    expect(result.instructions).toContain('get_video')
     expect(result.instructions.length).toBeLessThan(4000)
   })
 
