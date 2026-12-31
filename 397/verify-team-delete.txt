@@ -8,6 +8,8 @@ An owner with a paid plan can’t delete the team
   ✓ another spelling is not the name
   ✓ the plan blocks it
   ✓ the message leads to billing
+  ✓ so does a Stripe that doesn’t answer
+  ✓ and a plan that was just resumed there
 
 Who can’t delete it
   ✓ an admin has Rename team and no Delete team
