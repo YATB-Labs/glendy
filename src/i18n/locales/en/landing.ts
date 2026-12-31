@@ -152,7 +152,7 @@ export default {
   faq9Q: 'What happens when I run out?',
   faq9A: 'Your agent’s calls are refused until the Monday reset. Upgrade to Monthly to keep going.',
   faq10Q: 'How does the Monthly plan work?',
-  faq10Seats: `${SEAT_PRICE} a month per person on your team, with unlimited calls for each of them. When someone joins, your next bill adds them for the days they were there. When someone leaves, their unused days become credit.`,
+  faq10Seats: `${SEAT_PRICE} a month per person on your team, with unlimited calls for each of them. When someone joins, you pay right away, only for the days left in the billing period. When someone leaves, their unused days become credit.`,
   faq11Q: 'Can I cancel anytime?',
   faq11A: 'Yes. Cancel the Monthly plan at any time, and it runs until the end of the month you paid for.',
   faq12Q: 'Where can I post?',

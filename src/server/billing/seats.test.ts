@@ -27,7 +27,9 @@ const as = (userId: string) => ({ userId })
 const dana = as('dana')
 
 /** Stripe's side: one subscription whose items change when it is told to. */
-let stripe: { items: { id: string; price: string; quantity: number }[]; metadata: Record<string, string>; status: string; down: boolean; requests: string[]; writes: Record<string, string>[]; beforeWrite: () => Promise<unknown> }
+let stripe: { items: { id: string; price: string; quantity: number }[]; metadata: Record<string, string>; status: string; down: boolean; refuses: { status: number; code: string } | null; requests: string[]; writes: Record<string, string>[]; beforeWrite: () => Promise<unknown> }
+const setsSeats = (n: number, extra = {}) => ({ 'items[0][id]': 'si_seat', 'items[0][quantity]': String(n), ...extra })
+const CHARGED_NOW = { proration_behavior: 'always_invoice', payment_behavior: 'error_if_incomplete' }
 const seats = () => stripe.items.find((i) => i.price === SEAT)!.quantity
 const writes = () => stripe.requests.filter((r) => r.startsWith('POST'))
 const subscription = () => ({
@@ -82,7 +84,7 @@ beforeEach(async () => {
     INSERT INTO brand (id, owner_user_id, name) VALUES ('b1', 'dana', 'Studio');
     INSERT INTO brand_billing_customer (brand_id, stripe_customer_id) VALUES ('b1', 'cus_1');
   `)
-  stripe = { items: [{ id: 'si_seat', price: SEAT, quantity: 1 }], metadata: { kind: CALL_PLAN_KIND, brand_id: 'b1', user_id: 'dana', seats: 'members' }, status: 'active', down: false, requests: [], writes: [], beforeWrite: async () => {} }
+  stripe = { items: [{ id: 'si_seat', price: SEAT, quantity: 1 }], metadata: { kind: CALL_PLAN_KIND, brand_id: 'b1', user_id: 'dana', seats: 'members' }, status: 'active', down: false, refuses: null, requests: [], writes: [], beforeWrite: async () => {} }
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     const { pathname } = new URL(String(url))
@@ -94,6 +96,7 @@ beforeEach(async () => {
       await stripe.beforeWrite()
       const body = new URLSearchParams(String(init.body))
       stripe.writes.push(Object.fromEntries(body))
+      if (stripe.refuses && body.get('payment_behavior') === 'error_if_incomplete') return Response.json({ error: { message: 'no', code: stripe.refuses.code } }, { status: stripe.refuses.status })
       const [id, price, quantity] = ['id', 'price', 'quantity'].map((key) => body.get(`items[0][${key}]`))
       if (price) stripe.items.push({ id: 'si_addon', price, quantity: Number(quantity) })
       else stripe.items = stripe.items.map((i) => (i.id === id ? { ...i, quantity: Number(quantity) } : i))
@@ -108,8 +111,7 @@ afterEach(() => vi.restoreAllMocks())
 it('pays for one more person when an invite is accepted, and one fewer when they are removed or leave', async () => {
   expect(await join('eli')).toMatchObject({ ok: true })
   expect(seats()).toBe(2)
-  // No proration_behavior: Stripe's default settles it on the next bill.
-  expect(stripe.writes).toEqual([{ 'items[0][id]': 'si_seat', 'items[0][quantity]': '2' }])
+  expect(stripe.writes).toEqual([setsSeats(2, CHARGED_NOW)])
   expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({ plan: { seats: 2, billedPerMember: true }, members: 2 })
   await join('mo')
   expect(seats()).toBe(3)
@@ -117,9 +119,30 @@ it('pays for one more person when an invite is accepted, and one fewer when they
   await removeMember(dana, { brandId: 'b1', userId: 'eli' })
   await waited()
   expect(seats()).toBe(2)
+  // Stripe's default: the unused days are credit on the next bill.
+  expect(stripe.writes.at(-1)).toEqual(setsSeats(2))
   await removeMember(as('mo'), { brandId: 'b1', userId: 'mo' })
   await waited()
   expect(seats()).toBe(1)
+})
+
+it.each([
+  ['a declined card', { status: 402, code: 'card_declined' }],
+  ['no card', { status: 400, code: 'resource_missing' }],
+])('puts the seat on the next bill with %s, and does not try the card again', async (_, refuses) => {
+  stripe.refuses = refuses
+  expect(await join('eli')).toMatchObject({ ok: true })
+  expect(stripe.writes).toEqual([setsSeats(2, CHARGED_NOW), setsSeats(2)])
+  await syncDriftedSeats()
+  expect(stripe.writes).toHaveLength(2)
+  expect(await getCallPlan(dana, { brandId: 'b1' })).toMatchObject({ plan: { seats: 2, entitled: true } })
+})
+
+it('charges nothing now while the plan is past due', async () => {
+  stripe.status = 'past_due'
+  await webhook()
+  await join('eli')
+  expect(stripe.writes).toEqual([setsSeats(2)])
 })
 
 it('leaves Stripe alone for the plan of a deleted brand', async () => {
@@ -197,7 +220,7 @@ it('keeps the auto-reply add-on as it is', async () => {
   expect(await setAutoReplyAddon(dana, { brandId: 'b1', on: true })).toMatchObject({ ok: true })
   await join('eli')
   expect(stripe.items).toEqual([{ id: 'si_seat', price: SEAT, quantity: 2 }, { id: 'si_addon', price: ADDON, quantity: 1 }])
-  expect(await getSeatPlan(dana, { brandId: 'b1' })).toEqual({ members: 2, monthlyCents: 6000, renewsAt: new Date((NOW_S + 20 * 86_400) * 1000) })
+  expect(await getSeatPlan(dana, { brandId: 'b1' })).toEqual({ members: 2, monthlyCents: 6000, joinCents: 1333, renewsAt: new Date((NOW_S + 20 * 86_400) * 1000) })
 })
 
 it('never changes what a plan sold per 100,000 calls costs, until the backfill marks it in Stripe', async () => {

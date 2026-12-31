@@ -3,14 +3,14 @@
 // leaves changes the count, and syncSeats brings Stripe in line. It always sends the whole count, never +1 or -1, so a
 // retry or two people joining at once end at the same number.
 import { and, count, eq, inArray, sql } from 'drizzle-orm'
-import { LIVE_STATUSES, planMonthlyCents } from '#/lib/billing'
+import { ENTITLED_STATUSES, LIVE_STATUSES, planMonthlyCents, SEAT_PRICE_CENTS } from '#/lib/billing'
 import { db } from '#/server/db/client'
 import { agentCallSubscription, brandMember } from '#/server/db/schema'
 import { captureServerException } from '#/server/posthog'
 import type { AgentCallsActor } from './agent-calls'
 import { getCallPlan, syncCallPlanSubscription } from './call-plan'
 import { billingEnabled } from './flags'
-import { callPlanItem, getSubscription, updateSubscription } from './stripe'
+import { callPlanItem, getSubscription, paymentRefused, updateSubscription } from './stripe'
 
 export async function memberCount(brandId: string): Promise<number> {
   const row = await db.select({ n: count() }).from(brandMember).where(eq(brandMember.brandId, brandId)).get()
@@ -42,8 +42,19 @@ async function setQuantity(subscriptionId: string, brandId: string) {
       if (await syncCallPlanSubscription(sub, { syncedAtMs })) return
       throw new Error('The subscription was not saved')
     }
-    // Stripe's default proration: who joins or leaves mid-period is settled on the next bill.
-    await updateSubscription(sub.id, { items: [{ id: item.id, quantity: members }] })
+    const items = [{ id: item.id, quantity: members }]
+    // Someone who joins is charged for at once, for the rest of the period. Stripe's default puts the rest on the next bill:
+    // the credit for someone who leaves, and a past due plan, which a small paid invoice would turn active with its real
+    // one unpaid.
+    const charge = members > (item.quantity ?? 0) && (ENTITLED_STATUSES as readonly string[]).includes(sub.status)
+    try {
+      await updateSubscription(sub.id, charge ? { items, proration_behavior: 'always_invoice', payment_behavior: 'error_if_incomplete' } : { items })
+    } catch (error) {
+      if (!charge || !paymentRefused(error)) throw error
+      // They have joined already, so the seat is added and its days go on the next bill. Trying the card again every few
+      // minutes, or putting the whole team past due over one seat, would be worse.
+      await updateSubscription(sub.id, { items })
+    }
   }
   throw new Error('The quantity kept changing')
 }
@@ -66,12 +77,21 @@ function report(brandId: string | undefined, error: unknown) {
 /** Every brand whose plan is out of line, such as after Stripe did not answer. */
 export const syncDriftedSeats = () => syncSeats()
 
-export type SeatPlan = { members: number; monthlyCents: number; renewsAt: Date | null }
+export type SeatPlan = {
+  members: number
+  monthlyCents: number
+  /** What one more person costs now, for the rest of the period and before discounts. */
+  joinCents: number
+  /** Null for a plan that is set to end. */
+  renewsAt: Date | null
+}
 
 /** What the brand pays now, so the app can say what one more or one fewer person changes. Null when that changes nothing, or for someone who can't manage billing. */
 export async function getSeatPlan(actor: AgentCallsActor, input: { brandId: string }): Promise<SeatPlan | null> {
   const result = await getCallPlan(actor, input)
   if (!result.ok || !result.plan?.entitled || !result.plan.billedPerMember) return null
   const { members, plan } = result
-  return { members, monthlyCents: planMonthlyCents(members, plan.autoReplyAddon), renewsAt: plan.cancelAtPeriodEnd ? null : plan.currentPeriodEnd }
+  const [start, end] = [plan.currentPeriodStart?.getTime() ?? 0, plan.currentPeriodEnd?.getTime() ?? 0]
+  const left = end > start ? Math.min(Math.max((end - Date.now()) / (end - start), 0), 1) : 1
+  return { members, monthlyCents: planMonthlyCents(members, plan.autoReplyAddon), joinCents: Math.round(SEAT_PRICE_CENTS * left), renewsAt: plan.cancelAtPeriodEnd ? null : plan.currentPeriodEnd }
 }

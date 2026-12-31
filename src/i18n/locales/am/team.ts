@@ -6,7 +6,6 @@ export default {
   membersTab: 'አባላት',
   invitesTab: 'ግብዣዎች',
   invitePeople: 'ሰዎችን ጋብዝ',
-  sendInvite: 'ግብዣ ላክ',
   emails: 'የኢሜይል አድራሻዎች',
   emailsHint: 'አድራሻዎቹን በኮማ (,) ይለዩ',
   emailInvalid: 'ይህን አድራሻ ያረጋግጡ፦ {email}',

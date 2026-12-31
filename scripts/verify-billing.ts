@@ -9,7 +9,7 @@
 //    allowance spent, subscribed calls are admitted and never touch the free count, also past 100,000 in a period. /mcp says
 //    the plan brands keep working while Brand 2 has no plan, and shows no free-limit banner once every brand has one.
 //    100k and >1M weekly Slack alerts land once each on a local mock of Slack's chat.postMessage; a Slack ok:false leaves
-//    the MCP call unharmed. A second person accepts an invite: Stripe's quantity is 2 and the next bill has the proration.
+//    the MCP call unharmed. A second person accepts an invite: Stripe's quantity is 2 and the card is charged at once.
 //    Removed on /team, it is 1 again. A quantity raised in the real Customer Portal goes back to the member count. A Stripe
 //    billing-cycle reset starts a fresh period count. Cancel and renew in the portal, then canceling in Stripe puts Brand 1
 //    back on the (spent) free allowance.
@@ -676,8 +676,9 @@ async function planJourney(page: Page, token: string, brand1Id: string, brand2Id
   expectEqual('they accept', (await mate.accept()).isError, false)
   await until('Stripe has two seats', async () => (await stripeQuantity()) === 2 || null, 30_000)
   await until('D1 has two seats', () => planRow(brand1Id).quantity === 2 || null, 30_000)
-  const preview = await stripeWrite<{ amount_due: number }>('POST', '/v1/invoices/create_preview', { subscription: subId })
-  expectEqual('nothing is charged now, and the next bill has two seats and the days before it', preview.amount_due > 4000, true)
+  const [charged] = (await stripeGet<{ data: { status: string; billing_reason: string; amount_paid: number }[] }>(`/v1/invoices?subscription=${subId}&limit=1`)).data
+  // The period started minutes ago, so the rest of it is nearly the whole price.
+  expectEqual('the seat is charged at once, for the rest of the period', `${charged.billing_reason} ${charged.status} ${charged.amount_paid > 1900 && charged.amount_paid <= 2000}`, 'subscription_update paid true')
   expectEqual('the new member calls on the plan', (await mcpCall(mate.token, 105, 'list_styles', { brandId: brand1Id })).isError, false)
   await page.reload()
   await hydrated(page, 'button')

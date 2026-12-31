@@ -6,7 +6,6 @@ export default {
   membersTab: 'Membres',
   invitesTab: 'Invitacions',
   invitePeople: 'Convida persones',
-  sendInvite: 'Envia la invitació',
   emails: 'Adreces de correu',
   emailsHint: 'Separa les adreces amb comes',
   emailInvalid: 'Comprova aquesta adreça: {email}',

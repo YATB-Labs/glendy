@@ -6,7 +6,6 @@ export default {
   membersTab: 'మెంబర్‌లు',
   invitesTab: 'ఆహ్వానాలు',
   invitePeople: 'ఆహ్వానించండి',
-  sendInvite: 'ఆహ్వానం పంపండి',
   emails: 'ఈమెయిల్ అడ్రస్‌లు',
   emailsHint: 'అడ్రస్‌ల మధ్య కామా పెట్టండి',
   emailInvalid: 'ఈ అడ్రస్‌ను చెక్ చేయండి: {email}',

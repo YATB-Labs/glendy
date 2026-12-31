@@ -6,7 +6,6 @@ export default {
   membersTab: 'Mga miyembro',
   invitesTab: 'Mga invite',
   invitePeople: 'Mag-imbita',
-  sendInvite: 'Ipadala ang invite',
   emails: 'Mga email address',
   emailsHint: 'Paghiwalayin ang mga address gamit ang kuwit',
   emailInvalid: 'Tingnan ang address na ito: {email}',

@@ -13,7 +13,7 @@ export default {
   planPeriodCalls: { one: '{count} call this billing period', other: '{count} calls this billing period' },
   // The people the plan is paid for.
   planSeats: { one: '{count} seat', other: '{count} seats' },
-  planTeamHint: 'Everyone on the team has a seat. When someone joins, the next bill adds them for the days they were there. When someone leaves, their unused days become credit.',
+  planTeamHint: 'Everyone on the team has a seat. When someone joins, your card is charged right away, only for the days left in the billing period. When someone leaves, their unused days become credit.',
   // A link after the hint, to the page where they add and remove people.
   planTeam: 'Manage team',
   planPerMonth: '${amount}/mo',

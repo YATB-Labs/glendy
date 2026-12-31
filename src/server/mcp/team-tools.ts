@@ -66,7 +66,7 @@ export const TEAM_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'invite_member',
-    `Emails people an invite to join a brand. For owners and admins, and only an owner can invite an owner. Confirm the addresses and the role with the user first. When get_billing shows a plan with billedPerMember true, also tell them that each person who accepts adds ${SEAT_PRICE}/month, prorated on the next bill, and gets unlimited MCP calls. An invite that is declined or expires costs nothing. An invite works for 7 days and only for that email; someone new makes an account from it. Inviting an address again sends a new link with the role given now. results has one answer per address: inviteId, or an error (already_member, forbidden, rate_limited, send_failed).`,
+    `Emails people an invite to join a brand. For owners and admins, and only an owner can invite an owner. Confirm the addresses and the role with the user first. When get_billing shows a plan with billedPerMember true, also tell them that each person who accepts adds ${SEAT_PRICE}/month and gets unlimited MCP calls. The saved card is charged when they accept, only for the days left in the billing period. An invite that is declined or expires costs nothing. An invite works for 7 days and only for that email; someone new makes an account from it. Inviting an address again sends a new link with the role given now. results has one answer per address: inviteId, or an error (already_member, forbidden, rate_limited, send_failed).`,
     inviteMembersInput.extend({
       brandId: teamToolInput.shape.brandId,
       emails: inviteMembersInput.shape.emails.describe('Email addresses to invite.'),

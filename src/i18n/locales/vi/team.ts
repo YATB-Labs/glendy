@@ -6,7 +6,6 @@ export default {
   membersTab: 'Thành viên',
   invitesTab: 'Lời mời',
   invitePeople: 'Mời người khác',
-  sendInvite: 'Gửi lời mời',
   emails: 'Địa chỉ email',
   emailsHint: 'Phân tách các địa chỉ bằng dấu phẩy',
   emailInvalid: 'Hãy kiểm tra địa chỉ này: {email}',

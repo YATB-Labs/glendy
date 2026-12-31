@@ -8,7 +8,7 @@ import type { AgentCallsActor } from './agent-calls'
 import { callPlanBrandInput, currentRow, getCallPlan, isCallPlanEntitled, syncCallPlanSubscription } from './call-plan'
 import { mayOpenCustomer } from './customer'
 import { billingEnabled } from './flags'
-import { autoReplyAddonItem, autoReplyAddonPriceId, getSubscription, StripeError, updateSubscription, type StripeSubscription } from './stripe'
+import { autoReplyAddonItem, autoReplyAddonPriceId, getSubscription, paymentRefused, updateSubscription, type StripeSubscription } from './stripe'
 
 type Row = NonNullable<Awaited<ReturnType<typeof currentRow>>>
 
@@ -34,8 +34,7 @@ async function changeItems(actor: AgentCallsActor, row: Row, change: (sub: Strip
       // `error_if_incomplete`: a declined card changes nothing, where Stripe's default would put the whole plan past due.
       await updateSubscription(sub.id, { items: [item], proration_behavior: 'always_invoice', payment_behavior: 'error_if_incomplete' })
     } catch (error) {
-      // `resource_missing` is a customer without a card, such as one whose promotion code made Checkout free.
-      if (error instanceof StripeError && (error.status === 402 || (error.status === 400 && error.code === 'resource_missing'))) return { ok: false as const, error: 'payment_failed' as const }
+      if (paymentRefused(error)) return { ok: false as const, error: 'payment_failed' as const }
       failure = error
     }
   }

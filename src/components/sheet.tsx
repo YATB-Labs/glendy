@@ -53,8 +53,9 @@ export function Sheet({ open, onClose, labelledBy, wide = false, children }: { o
 /**
  * A modal dialog: a centered card on desktop, a bottom sheet on phones. The owner mounts it to open it. Its ×, Escape
  * or a click outside closes it and calls onClose, so the owner unmounts it. `bare` leaves out the padding and the ×.
+ * `wide` has room for two columns.
  */
-export function Dialog({ labelledBy, onClose, bare = false, children }: { labelledBy: string; onClose: () => void; bare?: boolean; children: ReactNode }) {
+export function Dialog({ labelledBy, onClose, bare = false, wide = false, children }: { labelledBy: string; onClose: () => void; bare?: boolean; wide?: boolean; children: ReactNode }) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const backdropClose = useBackdropClose()
@@ -66,7 +67,7 @@ export function Dialog({ labelledBy, onClose, bare = false, children }: { labell
       aria-labelledby={labelledBy}
       onClose={onClose}
       {...backdropClose}
-      className="m-auto w-full max-w-lg rounded-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none"
+      className={`m-auto w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} rounded-3xl bg-white p-0 shadow-xl outline-none backdrop:bg-zinc-900/35 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none`}
     >
       {bare ? (
         children

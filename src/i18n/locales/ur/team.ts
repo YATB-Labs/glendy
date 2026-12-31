@@ -6,7 +6,6 @@ export default {
   membersTab: 'ممبرز',
   invitesTab: 'دعوتیں',
   invitePeople: 'لوگوں کو مدعو کریں',
-  sendInvite: 'دعوت بھیجیں',
   emails: 'ای میل ایڈریسز',
   emailsHint: 'ایڈریسز کے درمیان کاما لگائیں',
   emailInvalid: 'یہ ایڈریس چیک کریں: {email}',

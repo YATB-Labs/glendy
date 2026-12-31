@@ -69,7 +69,7 @@ function TeamPage() {
       <div className={`mt-4 ${CARD}`}>
         {shown === 'members' ? <Members brandId={brandId} teamName={brandName} mine={role} members={members} paidSeats={Boolean(seatPlan)} onChanged={onChanged} /> : <Invites invites={invites} mine={role} now={now} onChanged={onChanged} />}
       </div>
-      {inviting && <InviteDialog brandId={brandId} mine={role} onClose={() => setInviting(false)} onChanged={onChanged} />}
+      {inviting && <InviteDialog brandId={brandId} mine={role} seatPlan={seatPlan} onClose={() => setInviting(false)} onChanged={onChanged} />}
     </main>
   )
 }

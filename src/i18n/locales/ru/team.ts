@@ -6,7 +6,6 @@ export default {
   membersTab: 'Участники',
   invitesTab: 'Приглашения',
   invitePeople: 'Пригласить людей',
-  sendInvite: 'Отправить приглашение',
   emails: 'Адреса эл. почты',
   emailsHint: 'Разделяйте адреса запятыми',
   emailInvalid: 'Проверьте этот адрес: {email}',
