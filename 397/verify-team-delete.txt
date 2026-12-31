@@ -1,0 +1,52 @@
+Before the delete: files, a scheduled post and a paid plan
+  ✓ an upload arrives
+    files of West Studio: 1
+  ✓ the team has files in R2
+
+An owner with a paid plan can’t delete the team
+  ✓ the button waits for the name, and the field has the focus
+  ✓ another spelling is not the name
+  ✓ the plan blocks it
+  ✓ the message leads to billing
+
+Who can’t delete it
+  ✓ an admin has Rename team and no Delete team
+  ✓ the member has the team open
+  ✓ a member has no Delete team
+    direct request from an admin: 200 {"t":10,"i":0,"p":{"k":["result"],"v":[{"t":10,"i":1,"p":{"k":["ok","error"],"v":[{"t":2,"s":3},{"t":1,"s":"forbidden"}]},"o":0}]},"o":0}
+  ✓ the server refuses an admin
+    direct request from a member: 200 {"t":10,"i":0,"p":{"k":["result"],"v":[{"t":10,"i":1,"p":{"k":["ok","error"],"v":[{"t":2,"s":3},{"t":1,"s":"forbidden"}]},"o":0}]},"o":0}
+  ✓ the server refuses a member
+    direct request from an owner for a team they aren’t in: 200 {"t":10,"i":0,"p":{"k":["result"],"v":[{"t":10,"i":1,"p":{"k":["ok","error"],"v":[{"t":2,"s":3},{"t":1,"s":"not_found"}]},"o":0}]},"o":0}
+  ✓ the server refuses an owner for a team they aren’t in
+    direct request from an owner with the wrong name: 200 {"t":10,"i":0,"p":{"k":["result"],"v":[{"t":10,"i":1,"p":{"k":["ok","error"],"v":[{"t":2,"s":3},{"t":1,"s":"name_mismatch"}]},"o":0}]},"o":0}
+  ✓ the server refuses an owner with the wrong name
+  ✓ MCP has no tool for it
+
+An owner deletes the team
+  ✓ the team is gone, with a plan set to end
+  ✓ an owner without another team lands on the step that makes one
+  ✓ /posts leads there too
+  ✓ /team leads there too
+  ✓ /billing leads there too
+  ✓ /mcp leads there too
+  ✓ and the app opens with the new one
+
+Everyone else lands on their next team
+  ✓ Carl’s open page shows his own team
+  ✓ and the switcher no longer has the deleted one
+    Nora's list_brands: [{"name":"Nora Starts Over","active":true}]
+  ✓ Nora’s agent works in another brand
+    Carl's list_brands: [{"name":"Carl Creator Studio","active":true}]
+  ✓ Carl’s agent works in another brand
+
+What it leaves
+    26 tables have a brand_id. Rows of the deleted team: agent_call_subscription, agent_call_weekly_usage
+  ✓ only the payment and usage records
+  ✓ the publishing cron runs
+  ✓ it starts the other team’s due post, and has none of the deleted one
+  ✓ its files left R2 after 130 s
+  ✓ another team’s files are untouched
+  ✓ no page or hydration error
+
+All team checks passed
