@@ -1,4 +1,4 @@
-// node capture.ts <before|after> <email> <password>: the pages that name /posts, at 1280 and 390 px, and a recording.
+// node capture.ts <before|after> <email> <password>: the pages at /accounts, at 1280 and 390 px, and a recording.
 import { chromium } from 'playwright-core'
 import { mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
@@ -24,10 +24,10 @@ await submit.click()
 await page.waitForURL((u) => !u.pathname.startsWith('/login'))
 await page.goto(`${BASE}/calendar`)
 await page.waitForTimeout(1500)
-await nav.locator('a[href="/posts"]').click()
-await page.waitForURL(`${BASE}/posts`)
+await nav.locator('a[href="/accounts"]').click()
+await page.waitForURL(`${BASE}/accounts`)
 await page.waitForTimeout(1200)
-report.nav = (await nav.locator('a[href="/posts"]').textContent())?.trim()
+report.nav = (await nav.locator('a[href="/accounts"]').textContent())?.trim()
 report.h1 = await page.locator('h1').textContent()
 report.title = await page.title()
 report.path = new URL(page.url()).pathname
@@ -42,7 +42,7 @@ await page.waitForTimeout(600)
 report.confirm = await dialog.getByText(/stops syncing it and its posts leave/).textContent()
 await page.screenshot({ path: join(out, 'disconnect.png') })
 await page.setViewportSize({ width: 390, height: 844 })
-await page.goto(`${BASE}/posts`)
+await page.goto(`${BASE}/accounts`)
 await page.waitForTimeout(1000)
 await page.screenshot({ path: join(out, 'phone.png') })
 await page.setViewportSize({ width: 1280, height: 800 })
@@ -50,6 +50,18 @@ await page.goto(`${BASE}/privacy#data-deletion`)
 await page.waitForTimeout(600)
 report.privacy = (await page.getByText(/Disconnect an account in/).first().locator('..').textContent())?.replace(/\s+/g, ' ')
 await page.screenshot({ path: join(out, 'privacy.png') })
+// Old addresses, as the server answers them and as a signed-in browser lands.
+await page.goto(`${BASE}/accounts`)
+const hop = await page.request.get(`${BASE}/posts?platform=tiktok&error=denied`, { maxRedirects: 0 })
+report.oldLink = `GET /posts?platform=tiktok&error=denied -> ${hop.status()} ${hop.headers().location}`
+await page.goto(`${BASE}/posts`)
+await page.waitForTimeout(1200)
+report.oldLinkLands = page.url()
+await page.goto(`${BASE}/posts?platform=tiktok&error=denied`)
+await page.locator('dialog:modal').waitFor()
+await page.waitForTimeout(700)
+report.oldConnectReturnLands = page.url()
+await page.screenshot({ path: join(out, 'old-link.png') })
 const video = page.video()
 await context.close()
 if (video) renameSync(await video.path(), join(out, 'flow.webm'))
