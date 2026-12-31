@@ -18,7 +18,7 @@ const CHANNEL = 'C0000000000'
 const testEnv = env as unknown as Record<string, unknown>
 const WEDNESDAY = new Date('2026-12-16T12:00:00Z')
 const WEEK_START = Date.UTC(2026, 11, 14)
-const SUB = { kind: 'subscription', units: 1 } as const
+const SUB = { kind: 'seat', seats: 3 } as const
 const FREE = { kind: 'free' } as const
 
 const usage = (brandId = 'b1', weekStartMs = WEEK_START) =>
@@ -122,7 +122,7 @@ describe('recordAgentCall', () => {
     expect(posts[0]).toContain('Brand: Dana Studio (b1)')
     expect(posts[0]).toContain('Week (UTC): Mon 2026-12-14 – Sun 2026-12-20')
     expect(posts[0]).toContain('Calls this week: 100,000')
-    expect(posts[0]).toContain('Plan: subscription (1 × 100,000/mo)')
+    expect(posts[0]).toContain('Plan: subscription (3 seats, unlimited calls)')
     expect(posts[0]).toContain('Alert: milestone')
     expect(alerts()).toEqual([{ threshold: 100_000, kind: 'milestone', sent_at: expect.any(Number) }])
   })

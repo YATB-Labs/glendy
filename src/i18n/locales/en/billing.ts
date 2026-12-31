@@ -7,25 +7,23 @@ export default {
   planPastDue: 'Past due',
   planCancels: 'Cancels {date}',
   planActive: 'Active',
-  planBlocked: '{brand} used all {limit} calls this period. Add calls to keep going.',
   planPaymentFailed: 'The last payment failed. Update your payment method to turn the plan back on. Free weekly calls apply meanwhile.',
-  // Follows the number of calls.
-  planCallsLeft: 'calls left',
-  planCallsOnHold: 'calls on hold',
-  planUsageLabel: 'Calls used this period',
-  planUsage: '{used} / {limit} calls',
-  planUnitCalls: '{quantity} × {calls} calls',
+  planUnlimited: 'Unlimited MCP calls',
+  planUnlimitedOnHold: 'Unlimited MCP calls on hold',
+  planPeriodCalls: { one: '{count} call this billing period', other: '{count} calls this billing period' },
+  // The people the plan is paid for.
+  planSeats: { one: '{count} seat', other: '{count} seats' },
+  planTeamHint: 'Everyone on the team has a seat. When someone joins, the next bill adds them for the days they were there. When someone leaves, their unused days become credit.',
+  // A link after the hint, to the page where they add and remove people.
+  planTeam: 'Manage team',
   planPerMonth: '${amount}/mo',
   planEnds: 'Ends {date}',
   planRenews: 'Renews {date}',
   planUpdatePayment: 'Update payment',
-  planAddCalls: 'Add calls',
   planManage: 'Manage subscription',
-  // Charges the saved card at once, with no page in between.
-  planAddUnitCalls: 'Add {calls} calls · {price}/mo',
 
   changePaymentFailed: "The payment didn't go through, so nothing changed. Update your card on the Billing page, then try again.",
-  changeScheduled: 'Your calls are already set to change next period. Undo that on the Billing page, or try again after it takes effect.',
+  changePending: 'Your plan already has a change set for the next period. Undo it on the Billing page, or try again after it takes effect.',
   changeFailed: "That change didn't go through. Try again in a moment.",
 
   // The offer to take the watermark off auto-replies, on this page and in the rule editor.
@@ -51,8 +49,9 @@ export default {
   repliesCancel: 'Cancel add-on',
   repliesCancelHint: 'The watermark comes back now. Unused days become credit on your next bill.',
 
-  cardUnitPrice: '{price}/mo per {calls} MCP calls',
-  cardSubscribeUnit: 'Subscribe · {price}/mo per {calls} calls',
+  cardSeatPrice: '{price}/mo per person, unlimited MCP calls',
+  // The count is everyone on the team, and the total is for all of them.
+  cardSubscribeTeam: { one: 'Subscribe for {count} person · {total}/mo', other: 'Subscribe for {count} people · {total}/mo' },
   cardOpening: 'Opening checkout…',
   cardUnavailable: "Monthly plans aren't available right now. Try again later.",
   cardCheckoutFailed: "Checkout didn't open. Try again in a moment.",
@@ -66,7 +65,7 @@ export default {
 
   freeTitle: 'Free',
   freeAllowance: '{limit} MCP calls / week',
-  freeUsedUp: "All {limit} free MCP calls used this week. Subscribe below for {calls} calls/mo, or wait for Monday's reset.",
+  freeAllUsed: "All {limit} free MCP calls used this week. Subscribe below for unlimited calls, or wait for Monday's reset.",
   freeUsage: '{used} / {limit} free MCP calls this week',
   freeUsageLabel: 'Free MCP calls used this week',
   freeResets: 'Resets {date} · 00:00 UTC',

@@ -1,6 +1,6 @@
-// Stripe's Customer Portal cannot add a second product, and it refuses to change the units of a subscription that has one.
+// Stripe's Customer Portal cannot add a second product to a subscription.
 import { z } from 'zod'
-import { ENTITLED_STATUSES, MAX_SELF_SERVE_UNITS } from '#/lib/billing'
+import { ENTITLED_STATUSES } from '#/lib/billing'
 import { requireManager } from '#/server/brands'
 import { captureServerException } from '#/server/posthog'
 import { commentAutoReplyEnabledForUser } from '#/server/replies/flag'
@@ -8,7 +8,7 @@ import type { AgentCallsActor } from './agent-calls'
 import { callPlanBrandInput, currentRow, getCallPlan, isCallPlanEntitled, syncCallPlanSubscription } from './call-plan'
 import { mayOpenCustomer } from './customer'
 import { billingEnabled } from './flags'
-import { autoReplyAddonItem, autoReplyAddonPriceId, callPlanItem, getSubscription, StripeError, updateSubscription, type StripeSubscription } from './stripe'
+import { autoReplyAddonItem, autoReplyAddonPriceId, getSubscription, StripeError, updateSubscription, type StripeSubscription } from './stripe'
 
 type Row = NonNullable<Awaited<ReturnType<typeof currentRow>>>
 
@@ -67,23 +67,6 @@ export async function setAutoReplyAddon(actor: AgentCallsActor, input: z.infer<t
     const addon = autoReplyAddonItem(sub)
     if (on) return addon ? null : { price, quantity: 1 }
     return addon ? { id: addon.id, deleted: true } : null
-  })
-  return changed.ok ? getCallPlan(actor, { brandId }) : changed
-}
-
-export const raiseCallPlanUnitsInput = callPlanBrandInput.extend({ quantity: z.number().int().min(1).max(MAX_SELF_SERVE_UNITS) })
-
-/** Raises a brand's plan to `quantity` units, charging the rest of the period to the saved card. Never lowers them. */
-export async function raiseCallPlanUnits(actor: AgentCallsActor, input: z.infer<typeof raiseCallPlanUnitsInput>) {
-  if (!billingEnabled()) return { ok: false as const, error: 'billing_off' as const }
-  const { brandId, quantity } = raiseCallPlanUnitsInput.parse(input)
-  const access = await requireManager(actor.userId, brandId)
-  if (!access.ok) return access
-  const row = await currentRow(brandId)
-  if (!row || !isCallPlanEntitled(row)) return { ok: false as const, error: 'plan_required' as const }
-  const changed = await changeItems(actor, row, (sub) => {
-    const item = callPlanItem(sub)
-    return item && (item.quantity ?? 0) < quantity ? { id: item.id, quantity } : null
   })
   return changed.ok ? getCallPlan(actor, { brandId }) : changed
 }

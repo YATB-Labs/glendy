@@ -9,15 +9,13 @@ import {
   callPlanBrandInput,
   getCallPlan,
   openCallPlanPortal,
-  openCallPlanPortalInput,
   recordCheckoutCanceled,
   recordCheckoutCanceledInput,
   refreshCallPlan,
   startCallPlanCheckout,
-  startCallPlanCheckoutInput,
 } from './call-plan'
 import { billingEnabled } from './flags'
-import { raiseCallPlanUnits, raiseCallPlanUnitsInput, setAutoReplyAddon, setAutoReplyAddonInput } from './subscription-changes'
+import { setAutoReplyAddon, setAutoReplyAddonInput } from './subscription-changes'
 import { getWallet, getWalletInput, startTopup, startTopupInput } from './wallet'
 
 export const fetchBillingPage = createServerFn({ method: 'GET' })
@@ -39,31 +37,28 @@ export const fetchBillingPage = createServerFn({ method: 'GET' })
       return { ok: false as const, error: 'forbidden' as const, managers: team.ok ? team.members.filter((m) => canManage(m.role)).map((m) => m.name) : [] }
     }
     if (!wallet.ok) return { ok: false as const, error: wallet.error }
-    return { ok: true as const, calls, plan: plan.ok ? plan.plan : null, wallet: wallet.wallet, autoReplies }
+    if (!plan.ok) return { ok: false as const, error: plan.error }
+    return { ok: true as const, calls, plan: plan.plan, members: plan.members, wallet: wallet.wallet, autoReplies }
   })
 
 export const fetchCallPlan = createServerFn({ method: 'GET' })
   .validator(callPlanBrandInput)
   .handler(async ({ data }) => {
     const result = await getCallPlan(await webActor(), data)
-    return result.ok ? result.plan : null
+    return result.ok ? { plan: result.plan, members: result.members } : null
   })
 
 export const subscribeCallPlan = createServerFn({ method: 'POST' })
-  .validator(startCallPlanCheckoutInput)
+  .validator(callPlanBrandInput)
   .handler(async ({ data }) => startCallPlanCheckout(await webActor(), data))
 
 export const manageCallPlan = createServerFn({ method: 'POST' })
-  .validator(openCallPlanPortalInput)
+  .validator(callPlanBrandInput)
   .handler(async ({ data }) => openCallPlanPortal(await webActor(), data))
 
 export const switchAutoReplyAddon = createServerFn({ method: 'POST' })
   .validator(setAutoReplyAddonInput)
   .handler(async ({ data }) => setAutoReplyAddon(await webActor(), data))
-
-export const raiseUnits = createServerFn({ method: 'POST' })
-  .validator(raiseCallPlanUnitsInput)
-  .handler(async ({ data }) => raiseCallPlanUnits(await webActor(), data))
 
 export const recordCancel = createServerFn({ method: 'POST' })
   .validator(recordCheckoutCanceledInput)

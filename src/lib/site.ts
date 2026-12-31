@@ -1,5 +1,5 @@
 // Single place for product name and branding. The pages' words are in src/i18n/locales.
-import { CALLS_PER_PLAN_UNIT, FREE_WEEKLY_MCP_LIMIT } from './billing.ts'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from './billing.ts'
 
 const name = 'glendy'
 
@@ -56,9 +56,10 @@ export const founder = {
   },
 }
 
+/** `calls` is null for unlimited. */
 export const pricingTiers = [
   { id: 'free', price: null, calls: FREE_WEEKLY_MCP_LIMIT },
-  { id: 'monthly', price: '$20', calls: CALLS_PER_PLAN_UNIT },
+  { id: 'monthly', price: SEAT_PRICE, calls: null },
 ] as const
 
 /** What the landing page's shared-board demo writes on its slide: slide content, so English in every language. */

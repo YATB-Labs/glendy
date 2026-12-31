@@ -2,7 +2,8 @@
 import { z } from 'zod'
 import { BRAND_NAME_MAX } from '#/lib/team'
 import { getFreeWeeklyUsage } from '#/server/billing/agent-calls'
-import { billingUrl, getCallPlan, openCallPlanPortal, openCallPlanPortalInput, upgradeUrl } from '#/server/billing/call-plan'
+import { billingUrl, getCallPlan, openCallPlanPortal, upgradeUrl } from '#/server/billing/call-plan'
+import { SEAT_PRICE } from '#/lib/billing'
 import { walletBalanceMicros } from '#/server/billing/wallet'
 import { ownedBrand, renameBrand, renameBrandInput } from '#/server/brands'
 import { acceptInvite, declineInvite, inviteIdInput, inviteMembers, inviteMembersInput, listInvites, listMyInvites, resendInvite, revokeInvite } from '#/server/team/invites'
@@ -65,7 +66,7 @@ export const TEAM_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'invite_member',
-    'Emails people an invite to join a brand. For owners and admins, and only an owner can invite an owner. Confirm the addresses and the role with the user first. An invite works for 7 days and only for that email; someone new makes an account from it. Inviting an address again sends a new link with the role given now. results has one answer per address: inviteId, or an error (already_member, forbidden, rate_limited, send_failed).',
+    `Emails people an invite to join a brand. For owners and admins, and only an owner can invite an owner. Confirm the addresses and the role with the user first. On a brand with a paid plan, also tell them that each person who accepts adds ${SEAT_PRICE}/month, prorated on the next bill, and gets unlimited MCP calls. An invite that is declined or expires costs nothing. get_billing has the plan and the number of members. An invite works for 7 days and only for that email; someone new makes an account from it. Inviting an address again sends a new link with the role given now. results has one answer per address: inviteId, or an error (already_member, forbidden, rate_limited, send_failed).`,
     inviteMembersInput.extend({
       brandId: teamToolInput.shape.brandId,
       emails: inviteMembersInput.shape.emails.describe('Email addresses to invite.'),
@@ -115,7 +116,7 @@ export const TEAM_TOOLS: readonly McpTool[] = [
   ),
   makeTool(
     'remove_member',
-    "Takes someone out of a brand at once. What they made stays. For owners and admins, and only an owner can remove an owner. With the user's own userId, they leave the brand, which any role can do except the last owner. Confirm with the user first.",
+    "Takes someone out of a brand at once. What they made stays. On a brand with a paid plan their seat goes too, and the unused days become credit on the next bill. For owners and admins, and only an owner can remove an owner. With the user's own userId, they leave the brand, which any role can do except the last owner. Confirm with the user first.",
     removeMemberInput.extend({ brandId: teamToolInput.shape.brandId, userId: removeMemberInput.shape.userId.describe('From list_members.') }),
     { annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false }, brand: 'none' },
     (actor, input) => explained(removeMember(actor, input)),
@@ -149,14 +150,14 @@ async function getBilling(actor: McpActor, input: z.infer<typeof teamInput>) {
   const result = await getCallPlan(actor, { brandId: target.id })
   if (!result.ok) return result
   const [freeCalls, balance] = await Promise.all([getFreeWeeklyUsage(actor), walletBalanceMicros(target.id)])
-  const { plan } = result
-  return { ok: true as const, brandId: target.id, brandName: target.name, plan, freeCalls, walletBalanceUsd: balance / 1_000_000, billingUrl: billingUrl(target.id), ...(!plan && { upgradeUrl: upgradeUrl(target.id) }) }
+  const { plan, members } = result
+  return { ok: true as const, brandId: target.id, brandName: target.name, plan, members, freeCalls, walletBalanceUsd: balance / 1_000_000, billingUrl: billingUrl(target.id), ...(!plan && { upgradeUrl: upgradeUrl(target.id) }) }
 }
 
-async function createPortalLink(actor: McpActor, input: { brandId?: string; flow?: 'update' }) {
+async function createPortalLink(actor: McpActor, input: z.infer<typeof teamInput>) {
   const target = await ownedBrand(actor, input.brandId)
   if (!target) return { ok: false as const, error: 'not_found' as const }
-  const result = await openCallPlanPortal(actor, { brandId: target.id, flow: input.flow })
+  const result = await openCallPlanPortal(actor, { brandId: target.id })
   if (result.ok) return { ...result, brandId: target.id }
   // The user is in the brand, so what it lacks is a plan.
   if (result.error === 'not_found') return { ok: false as const, error: 'no_plan' as const, upgradeUrl: upgradeUrl(target.id) }
@@ -167,15 +168,15 @@ async function createPortalLink(actor: McpActor, input: { brandId?: string; flow
 export const BILLING_TOOLS: readonly McpTool[] = [
   makeTool(
     'get_billing',
-    "Reads a brand's billing: its paid plan (null without one), the user's free weekly calls, the image wallet's balance, and billingUrl, the page where they manage it all. For owners and admins.",
+    `Reads a brand's billing: its paid plan (null without one), how many members it has, the user's free weekly calls, the image wallet's balance, and billingUrl, the page where they manage it all. The plan is ${SEAT_PRICE}/month per member, with unlimited MCP calls for each. For owners and admins.`,
     teamToolInput,
     { annotations: READ, brand: 'none' },
     (actor, input) => explained(getBilling(actor, input)),
   ),
   makeTool(
     'create_billing_portal_link',
-    'Makes a link to the Stripe billing portal of a brand with a paid plan, where the user changes or cancels the plan, updates the card and downloads invoices. For owners and admins. Give the link only to the user, and make it when they are ready: it stops working after a few minutes. Errors: forbidden, no_plan (with upgradeUrl), payer_only, portal_failed.',
-    z.object({ brandId: teamToolInput.shape.brandId, flow: openCallPlanPortalInput.shape.flow.describe('update opens the change of monthly calls. Omit for the portal itself.') }),
+    'Makes a link to the Stripe billing portal of a brand with a paid plan, where the user cancels the plan, updates the card and downloads invoices. The number of seats follows the members, so it is not changed there: use invite_member and remove_member. For owners and admins. Give the link only to the user, and make it when they are ready: it stops working after a few minutes. Errors: forbidden, no_plan (with upgradeUrl), payer_only, portal_failed.',
+    teamToolInput,
     { annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true }, brand: 'none' },
     (actor, input) => explained(createPortalLink(actor, input)),
   ),

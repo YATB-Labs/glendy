@@ -30,6 +30,8 @@ export default {
   leave: 'Leave team',
   leaveTitle: 'Leave {team}?',
   leaveBody: 'You need a new invite to come back.',
+  // Below removeBody or leaveBody, when the team pays for each person.
+  seatCredit: 'The paid seat goes too. Its unused days become credit on the next bill.',
   lastOwner: 'Make someone else an owner first.',
   expired: 'Expired',
   expiresIn: { one: 'Expires in {count} day', other: 'Expires in {count} days' },

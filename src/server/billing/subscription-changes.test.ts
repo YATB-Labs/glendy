@@ -12,7 +12,7 @@ vi.mock('#/server/db/client', () => ({
 }))
 
 const { CALL_PLAN_KIND, isAutoReplyAddonEntitled, syncCallPlanSubscription } = await import('./call-plan')
-const { raiseCallPlanUnits, setAutoReplyAddon } = await import('./subscription-changes')
+const { setAutoReplyAddon } = await import('./subscription-changes')
 
 const dana = { userId: 'u1' }
 const eli = { userId: 'u2' }
@@ -90,20 +90,19 @@ it('lets only its person change a plan on a customer from before teams', async (
   sqlite.exec(`DELETE FROM brand_billing_customer; INSERT INTO brand_member (brand_id, user_id, role) VALUES ('b1', 'u2', 'owner')`)
   const refused = { ok: false, error: 'payer_only' }
   expect(await setAutoReplyAddon(eli, { brandId: 'b1', on: true })).toEqual(refused)
-  expect(await raiseCallPlanUnits(eli, { brandId: 'b1', quantity: 2 })).toEqual(refused)
   expect(stripe.writes).toEqual([])
-  expect((await raiseCallPlanUnits(dana, { brandId: 'b1', quantity: 2 })).ok).toBe(true)
+  expect((await setAutoReplyAddon(dana, { brandId: 'b1', on: true })).ok).toBe(true)
   sqlite.exec(`INSERT INTO brand_billing_customer (brand_id, stripe_customer_id) VALUES ('b1', 'cus_1')`)
-  expect((await setAutoReplyAddon(eli, { brandId: 'b1', on: true })).ok).toBe(true)
+  expect((await setAutoReplyAddon(eli, { brandId: 'b1', on: false })).ok).toBe(true)
 })
 
 describe('the auto-reply add-on', () => {
   it('goes on and off the subscription, charged and credited at once, and a repeat changes nothing', async () => {
     const stripe = fakeStripe()
-    expect(await setAutoReplyAddon(dana, { brandId: 'b1', on: true })).toMatchObject({ ok: true, plan: { entitled: true, quantity: 1, autoReplyAddon: true } })
+    expect(await setAutoReplyAddon(dana, { brandId: 'b1', on: true })).toMatchObject({ ok: true, plan: { entitled: true, seats: 1, autoReplyAddon: true } })
     expect(await setAutoReplyAddon(dana, { brandId: 'b1', on: true })).toMatchObject({ ok: true, plan: { autoReplyAddon: true } })
     expect(await isAutoReplyAddonEntitled('b1')).toBe(true)
-    expect(await setAutoReplyAddon(dana, { brandId: 'b1', on: false })).toMatchObject({ ok: true, plan: { entitled: true, quantity: 1, autoReplyAddon: false } })
+    expect(await setAutoReplyAddon(dana, { brandId: 'b1', on: false })).toMatchObject({ ok: true, plan: { entitled: true, seats: 1, autoReplyAddon: false } })
     expect(await setAutoReplyAddon(dana, { brandId: 'b1', on: false })).toMatchObject({ ok: true })
     expect(await isAutoReplyAddonEntitled('b1')).toBe(false)
     const now = { proration_behavior: 'always_invoice', payment_behavior: 'error_if_incomplete' }
@@ -173,16 +172,5 @@ describe('the auto-reply add-on', () => {
     testEnv.BILLING_ENABLED = 'false'
     expect(await add()).toEqual({ ok: false, error: 'billing_off' })
     expect(stripe.writes).toEqual([])
-  })
-})
-
-describe('raising the units of a plan with the add-on', () => {
-  it('reaches the asked units once, keeps the add-on, and never lowers them', async () => {
-    const stripe = fakeStripe()
-    await setAutoReplyAddon(dana, { brandId: 'b1', on: true })
-    expect(await raiseCallPlanUnits(eli, { brandId: 'b1', quantity: 2 })).toEqual({ ok: false, error: 'not_found' })
-    for (const quantity of [2, 2, 1]) expect(await raiseCallPlanUnits(dana, { brandId: 'b1', quantity })).toMatchObject({ ok: true, plan: { quantity: 2, autoReplyAddon: true } })
-    expect(stripe.writes).toHaveLength(2)
-    await expect(raiseCallPlanUnits(dana, { brandId: 'b1', quantity: 1001 })).rejects.toThrow()
   })
 })

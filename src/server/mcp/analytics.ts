@@ -53,7 +53,7 @@ async function sessionIdFor(key: string): Promise<string> {
 // glendy's own error codes are stable and low-cardinality; the docs' shared labels replace these two.
 const ERROR_TYPES: Record<string, string> = { invalid_input: 'validation', internal_error: 'internal' }
 // Billing working as intended, so PostHog's error rate leaves these out.
-const LIMITS = new Set<string | undefined>(['weekly_free_limit_reached', 'monthly_limit_reached'] satisfies Extract<AgentCallAdmission, { ok: false }>['error'][])
+const FREE_LIMIT: string = 'weekly_free_limit_reached' satisfies Extract<AgentCallAdmission, { ok: false }>['error']
 
 /** Their arguments and answers hold people's emails, names and comments, links to billing and links that open a video, so only the outcome is recorded. */
 const PRIVATE_TOOLS = new Set([...TEAM_TOOLS, ...BILLING_TOOLS, ...VIDEO_REVIEW_TOOLS, ...VIDEO_SHARE_TOOLS, ...NOTIFICATION_TOOLS].map(({ tool }) => tool.name))
@@ -107,7 +107,7 @@ export function createMcpAnalytics(request: {
         finish(response) {
           const durationMs = performance.now() - started
           const code = typeof response.structuredContent.error === 'string' ? response.structuredContent.error : undefined
-          const atLimit = LIMITS.has(code)
+          const atLimit = code === FREE_LIMIT
           const isError = response.isError && !atLimit
           const outcome = { structuredContent: { ok: response.structuredContent.ok, ...(code && { error: code }) }, isError: response.isError }
           const { prompt: _, ...unprompted } = prepared?.args ?? {}

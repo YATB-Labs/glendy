@@ -1,4 +1,4 @@
-import { FREE_WEEKLY_MCP_LIMIT } from '../../../lib/billing.ts'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '../../../lib/billing.ts'
 import { siteConfig } from '../../../lib/site.ts'
 
 // The public landing page at `/`, top to bottom. scripts/verify-*.ts read this file in plain Node.
@@ -118,9 +118,9 @@ export default {
   pricingFreePer: 'forever',
   pricingFreeCalls: 'external agent calls a week',
   pricingMonthlyName: 'Monthly',
-  pricingMonthlyPer: '/ mo',
-  pricingMonthlyCalls: 'external agent calls a month',
-  pricingMonthlyEstimate: 'Enough to create 1,000 to 2,000 carousels',
+  // After the price.
+  pricingSeatPer: 'per person / mo',
+  pricingUnlimitedCalls: '<strong>Unlimited</strong> external agent calls',
   // The quoted words are the watermark itself, which is sent in English.
   pricingFreeReplies: `Unlimited auto-replies, with “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Unlimited auto-replies, with no watermark for {price} / mo more',
@@ -152,7 +152,7 @@ export default {
   faq9Q: 'What happens when I run out?',
   faq9A: 'Your agent’s calls are refused until the Monday reset. Upgrade to Monthly to keep going.',
   faq10Q: 'How does the Monthly plan work?',
-  faq10Answer: '$20 a month buys 100,000 calls, enough for 1,000 to 2,000 carousels. Each extra $20 adds another 100,000 calls.',
+  faq10Seats: `${SEAT_PRICE} a month per person on your team, with unlimited calls for each of them. When someone joins, your next bill adds them for the days they were there. When someone leaves, their unused days become credit.`,
   faq11Q: 'Can I cancel anytime?',
   faq11A: 'Yes. Cancel the Monthly plan at any time, and it runs until the end of the month you paid for.',
   faq12Q: 'Where can I post?',

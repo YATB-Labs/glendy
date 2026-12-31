@@ -4,6 +4,7 @@ import { pruneMediaUploads } from '#/server/library/media-upload'
 import { reportUnconnected } from '#/server/loops'
 import { pruneExpiredOAuthRows } from '#/server/mcp/oauth'
 import { pruneOldFreeCallUsage, reportFreeCallsReset } from '#/server/billing/agent-calls'
+import { syncDriftedSeats } from '#/server/billing/seats'
 import { pruneVideoUploads } from '#/server/publish/agent-upload'
 import { dispatchDuePosts } from '#/server/publish/schedule'
 import { recoverReplies } from '#/server/replies/recover'
@@ -17,8 +18,8 @@ import { sendNotifications } from '#/server/notifications/send'
 
 export const CRON_JOBS: Record<string, ((now: Date) => Promise<unknown>)[]> = {
   // Every five minutes: due posts, comment auto-replies' recovery sweep, refunds of abandoned images, emails about
-  // replies to guests, notifications for teams, and the prunes.
-  '*/5 * * * *': [() => dispatchDuePosts(), () => recoverReplies(), refundAbandonedImages, () => pruneExpiredOAuthRows(), () => pruneOldFreeCallUsage(), () => pruneMediaUploads(), () => pruneVideoUploads(), () => pruneVideoFiles(), () => emailReplies(), () => sendNotifications()],
+  // replies to guests, notifications for teams, paid seats that Stripe has yet to hear of, and the prunes.
+  '*/5 * * * *': [() => dispatchDuePosts(), () => recoverReplies(), refundAbandonedImages, () => pruneExpiredOAuthRows(), () => pruneOldFreeCallUsage(), () => pruneMediaUploads(), () => pruneVideoUploads(), () => pruneVideoFiles(), () => emailReplies(), () => sendNotifications(), syncDriftedSeats],
   // 13, 18 and 23 UTC: 8 AM, 1 PM and 6 PM EST (9 AM, 2 PM and 7 PM EDT). Refreshes every connected account's posts.
   '0 13,18,23 * * *': [syncConnectedAccounts],
   // Midnight UTC: the public metrics, over the day that just ended, and the YouTube data glendy may no longer keep.
