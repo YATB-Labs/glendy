@@ -15,7 +15,7 @@ export default {
   planSeats: { one: '{count} سیٹ', other: '{count} سیٹیں' },
   planTeamHint: 'ٹیم کے ہر ممبر کی اپنی سیٹ ہوتی ہے۔ جب کوئی شامل ہوتا ہے تو آپ کے کارڈ سے فوراً رقم لی جاتی ہے، اور وہ بھی صرف بلنگ کی مدت کے باقی دنوں کی۔ جب کوئی ٹیم چھوڑتا ہے تو اس کے غیر استعمال شدہ دنوں کی رقم آپ کے اگلے بل سے کم کر دی جاتی ہے۔',
   planTeam: 'ٹیم کا نظم کریں',
-  planPerMonth: '${amount}/ماہ',
+  planPerMonth: '\u2066${amount}\u2069/ماہ',
   planEnds: '{date} کو ختم ہوگا',
   planRenews: '{date} کو تجدید ہوگی',
   planUpdatePayment: 'ادائیگی اپ ڈیٹ کریں',

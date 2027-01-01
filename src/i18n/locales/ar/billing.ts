@@ -15,7 +15,7 @@ export default {
   planSeats: { zero: 'لا توجد مقاعد', one: 'مقعد واحد', two: 'مقعدان', few: '{count} مقاعد', many: '{count} مقعدًا', other: '{count} مقعد' },
   planTeamHint: 'لكل شخص في الفريق مقعد. عند انضمام شخص جديد، يُخصم المبلغ من بطاقتك فورًا، عن الأيام المتبقية في فترة الفوترة فقط. وعند مغادرة أحد الأعضاء، تُخصم قيمة أيامه غير المستخدمة من فاتورتك القادمة.',
   planTeam: 'إدارة الفريق',
-  planPerMonth: '${amount}/شهر',
+  planPerMonth: '\u2066${amount}\u2069/شهر',
   planEnds: 'تنتهي في {date}',
   planRenews: 'تتجدد في {date}',
   planUpdatePayment: 'تحديث الدفع',

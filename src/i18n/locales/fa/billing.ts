@@ -15,7 +15,7 @@ export default {
   planSeats: { one: '{count} جایگاه', other: '{count} جایگاه' },
   planTeamHint: 'هر عضو تیم یک جایگاه دارد. وقتی کسی به تیم می‌پیوندد، هزینه بلافاصله از کارتتان برداشت می‌شود، اما فقط برای روزهای باقی‌مانده دوره پرداخت. وقتی کسی از تیم می‌رود، مبلغ روزهای استفاده‌نشده‌اش از صورتحساب بعدی کم می‌شود.',
   planTeam: 'مدیریت تیم',
-  planPerMonth: 'ماهی ${amount}',
+  planPerMonth: 'ماهی \u2066${amount}\u2069',
   planEnds: 'پایان در {date}',
   planRenews: 'تمدید در {date}',
   planUpdatePayment: 'به‌روزرسانی پرداخت',

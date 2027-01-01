@@ -15,7 +15,7 @@ export default {
   planSeats: { one: 'מקום אחד בתוכנית', two: 'שני מקומות בתוכנית', other: '{count} מקומות בתוכנית' },
   planTeamHint: 'לכל מי שבצוות יש מקום בתוכנית. כשמישהו מצטרף, הכרטיס שלכם מחויב מיד, רק על הימים שנותרו בתקופת החיוב. כשמישהו עוזב, הימים שלא נוצלו הופכים לזיכוי.',
   planTeam: 'ניהול הצוות',
-  planPerMonth: '${amount} לחודש',
+  planPerMonth: '\u2066${amount}\u2069 לחודש',
   planEnds: 'מסתיימת ב-{date}',
   planRenews: 'מתחדשת ב-{date}',
   planUpdatePayment: 'עדכון תשלום',
