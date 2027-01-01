@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Alt agenten din trenger',
   featureBoardTitle: 'En tavle dere deler',
   featureBoardBody: 'Agenten din jobber på samme tavle som deg. Dra, juster og endre stilen på alle lag, med merkevarens farger og skrifter.',
-  featureStylesTitle: 'Dine egne karusellstiler',
+  featureSavedStylesTitle: 'Dine egne stiler',
   featureStylesBody: `${siteConfig.name} lærer hva du liker, og blir bedre jo mer du bruker det.`,
   featureUploadsTitle: 'Ett bibliotek for alle opplastingene dine',
   featureUploadsBody: 'Bildene og videoene dine, enkle å søke i. Velg noen og lag en karusell, eller la agenten sende filer rett fra datamaskinen sin.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'for alltid',
   pricingFreeCalls: 'eksterne agentkall i uken',
   pricingMonthlyName: 'Månedlig',
+  pricingSeatPer: 'per person / mnd.',
+  pricingUnlimitedCalls: '<strong>Ubegrenset</strong> med eksterne agentkall',
   pricingFreeReplies: `Ubegrenset med autosvar, med «sent with ${siteConfig.host}»`,
   pricingMonthlyReplies: 'Ubegrenset med autosvar, uten vannmerke for {price} / mnd. ekstra',
   buildItTitle: `Vil du bruke ${siteConfig.name} gratis?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Hva skjer når jeg går tom?',
   faq9A: 'Kallene fra agenten din blir avvist til kvoten nullstilles på mandag. Oppgrader til månedsabonnement for å fortsette.',
   faq10Q: 'Hvordan fungerer månedsabonnementet?',
+  faq10Seats: `${SEAT_PRICE} i måneden per person i teamet ditt, med et ubegrenset antall kall til hver enkelt. Når noen blir med, betaler du med en gang, men bare for dagene som er igjen av faktureringsperioden. Når noen forlater teamet, trekkes de ubrukte dagene fra på neste regning.`,
   faq11Q: 'Kan jeg si opp når som helst?',
   faq11A: 'Ja. Du kan si opp månedsabonnementet når som helst, og det varer ut måneden du har betalt for.',
   faq12Q: 'Hvor kan jeg publisere?',

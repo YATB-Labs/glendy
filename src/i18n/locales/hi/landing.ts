@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'वह सब कुछ जो आपके एजेंट को चाहिए',
   featureBoardTitle: 'एक साझा बोर्ड',
   featureBoardBody: 'आपका एजेंट उसी बोर्ड पर काम करता है जिस पर आप। किसी भी लेयर को ड्रैग करें, अलाइन करें और उसका रूप बदलें, अपने ब्रांड के रंगों और फ़ॉन्ट के साथ।',
-  featureStylesTitle: 'आपके कैरोसेल स्टाइल',
+  featureSavedStylesTitle: 'आपके स्टाइल',
   featureStylesBody: `${siteConfig.name} आपकी पसंद का स्टाइल सीखता है और जितना इस्तेमाल हो, उतना बेहतर होता जाता है।`,
   featureUploadsTitle: 'आपके सभी मीडिया अपलोड की एक लाइब्रेरी',
   featureUploadsBody: 'आपकी फ़ोटो और वीडियो, जिन्हें आसानी से खोजा जा सकता है। कुछ चुनकर कैरोसेल बनाएँ, या अपने एजेंट को उसके कंप्यूटर से सीधे फ़ाइलें भेजने दें।',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'हमेशा के लिए',
   pricingFreeCalls: 'एक्सटर्नल एजेंट कॉल हर हफ़्ते',
   pricingMonthlyName: 'मंथली',
+  pricingSeatPer: 'प्रति व्यक्ति / माह',
+  pricingUnlimitedCalls: '<strong>अनलिमिटेड</strong> एक्सटर्नल एजेंट कॉल',
   pricingFreeReplies: `अनलिमिटेड ऑटो रिप्लाई, “sent with ${siteConfig.host}” के साथ`,
   pricingMonthlyReplies: 'अनलिमिटेड ऑटो रिप्लाई, {price} / माह और देने पर बिना वॉटरमार्क के',
   buildItTitle: `${siteConfig.name} को फ़्री में इस्तेमाल करना है?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'कॉल खत्म होने पर क्या होता है?',
   faq9A: 'सोमवार को रीसेट होने तक आपके एजेंट की कॉल स्वीकार नहीं होतीं। जारी रखने के लिए मंथली प्लान लें।',
   faq10Q: 'मंथली प्लान कैसे काम करता है?',
+  faq10Seats: `आपकी टीम के हर व्यक्ति के लिए हर महीने ${SEAT_PRICE}, और हर एक को अनलिमिटेड कॉल मिलती हैं। किसी के जुड़ने पर आप तुरंत पेमेंट करते हैं, सिर्फ़ बिलिंग अवधि के बाकी दिनों के लिए। किसी के टीम छोड़ने पर उनके बचे हुए दिनों का पैसा आपके अगले बिल से क्रेडिट के तौर पर घटा दिया जाता है।`,
   faq11Q: 'क्या इसे कभी भी रद्द किया जा सकता है?',
   faq11A: 'हाँ। मंथली प्लान कभी भी रद्द करें, वह उस महीने के आखिर तक चलता है जिसका पेमेंट हो चुका है।',
   faq12Q: 'कहाँ-कहाँ पोस्ट किया जा सकता है?',

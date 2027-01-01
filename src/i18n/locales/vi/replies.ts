@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram chưa xác nhận thông báo bình luận cho {name}.',
   accountSwitchedOff: 'Tính năng trả lời đang tắt cho {name}.',
   accountNeedsPermission: `${siteConfig.name} cần được cấp quyền để trả lời bình luận trên {name}.`,
-  accountUnavailable: `Với các quyền hiện tại của {name}, Instagram chưa thể cho ${siteConfig.name} trả lời bình luận. Hãy thay đổi các quyền trong trang Bài đăng, mục Tài khoản.`,
+  accountAccessUnavailable: `Với các quyền hiện tại của {name}, Instagram chưa thể cho ${siteConfig.name} trả lời bình luận. Hãy thay đổi các quyền trên trang Tài khoản.`,
   accountEnded: 'Quyền truy cập Instagram đã hết hiệu lực. Hãy kết nối lại {name}, tính năng trả lời sẽ tiếp tục từ chỗ đã dừng.',
   accountRulesWait: { other: '{count} quy tắc của tài khoản này sẽ chờ đến khi bật tính năng trả lời.' },
   trying: 'Đang thử…',

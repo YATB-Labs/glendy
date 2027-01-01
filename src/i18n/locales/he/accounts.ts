@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'לא ניתן היה לנתק את {account}. נסו שוב.',
   sheetChangeAccess: 'שינוי הרשאות',
   sheetChooseAccess: 'חיבור מחדש: בחירת הרשאות',
-  sheetConfirm: `לנתק את {account}? ${siteConfig.name} יפסיק לסנכרן את החשבון, והפוסטים שלו יוסרו מדף הפוסטים שלכם. הם נשמרים בצד למקרה שתחברו אותו שוב.`,
+  sheetConfirmDisconnect: `לנתק את {account}? ${siteConfig.name} יפסיק לסנכרן את החשבון, והפוסטים שלו יוסרו מדף החשבונות שלכם. הם נשמרים בצד למקרה שתחברו אותו שוב.`,
   sheetConfirmForget: `לנתק את {account}? ${siteConfig.name} יפסיק לסנכרן את הערוץ, יבטל את הפוסטים המתוזמנים שלו וימחק מכאן את הפוסטים שלו, את הסרטונים המיובאים ואת נתוני האנליטיקה. הסרטונים ב-YouTube יישארו.`,
   sheetKeep: 'להשאיר',
   disconnect: 'ניתוק',

@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Kunne ikke koble fra {account}. Prøv igjen.',
   sheetChangeAccess: 'Endre tilgang',
   sheetChooseAccess: 'Koble til på nytt: velg tilgang',
-  sheetConfirm: `Vil du koble fra {account}? ${siteConfig.name} slutter å synkronisere kontoen, og innleggene forsvinner fra Innlegg-siden din. Vi tar vare på dem i tilfelle du kobler til igjen.`,
+  sheetConfirmDisconnect: `Vil du koble fra {account}? ${siteConfig.name} slutter å synkronisere kontoen, og innleggene forsvinner fra Kontoer-siden din. Vi tar vare på dem i tilfelle du kobler til igjen.`,
   sheetConfirmForget: `Vil du koble fra {account}? ${siteConfig.name} slutter å synkronisere kontoen, avlyser de planlagte innleggene og sletter innleggene, de importerte videoene og statistikken her. Videoene på YouTube blir liggende.`,
   sheetKeep: 'Behold',
   disconnect: 'Koble fra',

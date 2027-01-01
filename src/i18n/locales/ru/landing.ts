@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Всё, что нужно вашему агенту',
   featureBoardTitle: 'Одна доска на двоих',
   featureBoardBody: 'Ваш агент работает на той же доске, что и вы. Перетаскивайте, выравнивайте и меняйте стиль любого слоя, используя цвета и шрифты своего бренда.',
-  featureStylesTitle: 'Ваши стили каруселей',
+  featureSavedStylesTitle: 'Ваши стили',
   featureStylesBody: `${siteConfig.name} изучает ваш вкус и работает тем лучше, чем больше вы им пользуетесь.`,
   featureUploadsTitle: 'Библиотека для всех ваших медиафайлов',
   featureUploadsBody: 'Ваши фото и видео с удобным поиском. Выберите несколько и сделайте карусель, или пусть агент отправит файлы прямо со своего компьютера.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'навсегда',
   pricingFreeCalls: 'вызовов внешнего агента в неделю',
   pricingMonthlyName: 'Месячный',
+  pricingSeatPer: 'за человека / мес.',
+  pricingUnlimitedCalls: '<strong>Безлимитные</strong> вызовы внешнего агента',
   pricingFreeReplies: `Безлимитные автоответы с текстом «sent with ${siteConfig.host}»`,
   pricingMonthlyReplies: 'Безлимитные автоответы, без водяного знака за доплату {price} / мес.',
   buildItTitle: `Хотите пользоваться ${siteConfig.name} бесплатно?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Что будет, когда вызовы закончатся?',
   faq9A: 'Вызовы вашего агента будут отклоняться до обновления лимита в понедельник. Чтобы продолжить, перейдите на месячный тариф.',
   faq10Q: 'Как работает месячный тариф?',
+  faq10Seats: `${SEAT_PRICE} в месяц за каждого человека в вашей команде, и у каждого безлимитные вызовы. Когда кто-то вступает в команду, вы платите сразу, но только за оставшиеся дни расчетного периода. Когда кто-то уходит, сумма за неиспользованные дни вычитается из следующего счета.`,
   faq11Q: 'Можно ли отменить подписку в любой момент?',
   faq11A: 'Да. Отмените месячный тариф когда угодно, и он будет действовать до конца оплаченного месяца.',
   faq12Q: 'Где можно публиковать?',

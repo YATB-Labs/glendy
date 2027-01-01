@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Tout ce qu’il faut à votre agent',
   featureBoardTitle: 'Un tableau partagé',
   featureBoardBody: 'Votre agent travaille sur le même tableau que vous. Déplacez, alignez et retouchez chaque calque, avec les couleurs et les polices de votre marque.',
-  featureStylesTitle: 'Vos styles de carrousel',
+  featureSavedStylesTitle: 'Vos styles',
   featureStylesBody: `${siteConfig.name} apprend vos goûts et s’améliore à mesure que vous l’utilisez.`,
   featureUploadsTitle: 'Une bibliothèque pour tous vos médias',
   featureUploadsBody: 'Vos photos et vos vidéos, faciles à retrouver. Choisissez-en quelques-unes pour créer un carrousel, ou laissez votre agent envoyer des fichiers directement depuis son ordinateur.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'pour toujours',
   pricingFreeCalls: 'appels d’agent externe par semaine',
   pricingMonthlyName: 'Mensuel',
+  pricingSeatPer: 'par personne / mois',
+  pricingUnlimitedCalls: 'Appels d’agent externe <strong>illimités</strong>',
   pricingFreeReplies: `Réponses automatiques illimitées, avec « sent with ${siteConfig.host} »`,
   pricingMonthlyReplies: 'Réponses automatiques illimitées, et sans filigrane pour {price} de plus par mois',
   buildItTitle: `Envie d’utiliser ${siteConfig.name} gratuitement ?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Que se passe-t-il quand je n’en ai plus ?',
   faq9A: 'Les appels de votre agent sont refusés jusqu’à la réinitialisation du lundi. Passez à l’offre Mensuel pour continuer.',
   faq10Q: 'Comment fonctionne l’offre Mensuel ?',
+  faq10Seats: `${SEAT_PRICE} par mois pour chaque personne de votre équipe, avec des appels illimités pour chacune. Quand quelqu’un rejoint l’équipe, vous payez immédiatement, uniquement pour les jours restants de la période de facturation. Quand quelqu’un part, ses jours non utilisés sont déduits de votre prochaine facture.`,
   faq11Q: 'Puis-je résilier à tout moment ?',
   faq11A: 'Oui. Vous pouvez résilier l’offre Mensuel à tout moment ; elle reste active jusqu’à la fin du mois payé.',
   faq12Q: 'Où puis-je publier ?',

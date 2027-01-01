@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram ei ole vielä vahvistanut kommentti-ilmoituksia: {name}.',
   accountSwitchedOff: 'Vastaukset on poistettu käytöstä: {name}.',
   accountNeedsPermission: `${siteConfig.name} tarvitsee luvan vastata kommentteihin: {name}.`,
-  accountUnavailable: `Instagram ei voi vielä antaa ${siteConfig.name}lle kommentteihin vastaamista nykyisten käyttöoikeuksien kanssa: {name}. Muuta tilin valintoja Julkaisut-sivun kohdassa Tilit.`,
+  accountAccessUnavailable: `Instagram ei voi vielä antaa ${siteConfig.name}lle kommentteihin vastaamista nykyisten käyttöoikeuksien kanssa: {name}. Muuta tilin valintoja Tilit-sivulla.`,
   accountEnded: 'Instagram-käyttöoikeus on päättynyt: {name}. Yhdistä tili uudelleen, niin vastaukset jatkuvat siitä, mihin jäivät.',
   accountRulesWait: { one: 'Tilin sääntö odottaa, kunnes vastaukset ovat käytössä.', other: 'Tilin {count} sääntöä odottaa, kunnes vastaukset ovat käytössä.' },
   trying: 'Yritetään…',

@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram har ikke bekreftet varsler om kommentarer for {name} ennå.',
   accountSwitchedOff: 'Svar er slått av for {name}.',
   accountNeedsPermission: `${siteConfig.name} trenger tillatelse til å svare på kommentarer på {name}.`,
-  accountUnavailable: `Instagram kan ikke gi ${siteConfig.name} tilgang til å svare på kommentarer med den tilgangen {name} har nå. Endre bryterne på Innlegg, under Kontoer.`,
+  accountAccessUnavailable: `Instagram kan ikke gi ${siteConfig.name} tilgang til å svare på kommentarer med den tilgangen {name} har nå. Endre bryterne på Kontoer-siden.`,
   accountEnded: 'Tilgangen til Instagram er avsluttet. Koble til {name} på nytt, så fortsetter svarene der de slapp.',
   accountRulesWait: { one: 'Regelen venter til svar er slått på.', other: 'De {count} reglene venter til svar er slått på.' },
   trying: 'Prøver …',

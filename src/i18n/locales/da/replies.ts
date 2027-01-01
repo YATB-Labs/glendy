@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram har ikke bekræftet notifikationer om kommentarer for {name} endnu.',
   accountSwitchedOff: 'Svar er slået fra for {name}.',
   accountNeedsPermission: `${siteConfig.name} skal have tilladelse til at besvare kommentarer på {name}.`,
-  accountUnavailable: `Instagram kan ikke give ${siteConfig.name} adgang til at besvare kommentarer med den nuværende adgang for {name} endnu. Skift indstillingerne på siden Opslag under Konti.`,
+  accountAccessUnavailable: `Instagram kan ikke give ${siteConfig.name} adgang til at besvare kommentarer med den nuværende adgang for {name} endnu. Skift indstillingerne på siden Konti.`,
   accountEnded: 'Adgangen til Instagram er ophørt. Forbind {name} igen, så fortsætter svarene, hvor de slap.',
   accountRulesWait: { one: 'Kontoens regel venter, indtil svar er slået til.', other: 'Kontoens {count} regler venter, indtil svar er slået til.' },
   trying: 'Prøver…',

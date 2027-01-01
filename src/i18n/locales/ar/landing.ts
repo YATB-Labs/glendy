@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'كل ما يحتاج إليه وكيلك',
   featureBoardTitle: 'لوحة تعملان عليها معًا',
   featureBoardBody: 'يعمل وكيلك على اللوحة نفسها التي تعمل عليها. اسحب أي طبقة وحاذِها وغيّر مظهرها بألوان علامتك التجارية وخطوطها.',
-  featureStylesTitle: 'أنماط الكاروسيل الخاصة بك',
+  featureSavedStylesTitle: 'أنماطك',
   featureStylesBody: `يتعلم ${siteConfig.name} ذوقك، ويتحسن كلما استخدمته أكثر.`,
   featureUploadsTitle: 'مكتبة لكل ملفاتك المرفوعة',
   featureUploadsBody: 'صورك وفيديوهاتك في مكان واحد يسهل البحث فيه. اختر بعضها وأنشئ كاروسيلًا، أو دع وكيلك يرسل الملفات مباشرة من جهازه.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'إلى الأبد',
   pricingFreeCalls: 'استدعاء من وكيل خارجي أسبوعيًا',
   pricingMonthlyName: 'شهرية',
+  pricingSeatPer: 'لكل شخص / شهر',
+  pricingUnlimitedCalls: 'استدعاءات <strong>غير محدودة</strong> من الوكلاء الخارجيين',
   pricingFreeReplies: `ردود تلقائية غير محدودة، مع عبارة «sent with ${siteConfig.host}»`,
   pricingMonthlyReplies: 'ردود تلقائية غير محدودة، وبلا علامة مائية مقابل {price} إضافية شهريًا',
   buildItTitle: `هل تريد استخدام ${siteConfig.name} مجانًا؟`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'ماذا يحدث عندما تنفد استدعاءاتي؟',
   faq9A: 'تُرفض استدعاءات وكيلك حتى التجديد يوم الإثنين. انتقل إلى الخطة الشهرية للمتابعة.',
   faq10Q: 'كيف تعمل الخطة الشهرية؟',
+  faq10Seats: `\u2066${SEAT_PRICE}\u2069 شهريًا لكل شخص في فريقك، مع استدعاءات غير محدودة لكل منهم. عند انضمام شخص جديد، تدفع فورًا عن الأيام المتبقية في فترة الفوترة فقط. وعند مغادرة أحد الأعضاء، تُخصم قيمة أيامه غير المستخدمة من فاتورتك القادمة.`,
   faq11Q: 'هل يمكنني الإلغاء في أي وقت؟',
   faq11A: 'نعم. ألغِ الخطة الشهرية في أي وقت، وستستمر حتى نهاية الشهر الذي دفعت ثمنه.',
   faq12Q: 'أين يمكنني النشر؟',

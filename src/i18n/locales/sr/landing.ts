@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Све што је вашем агенту потребно',
   featureBoardTitle: 'Заједничка табла',
   featureBoardBody: 'Ваш агент ради на истој табли као и ви. Превлачите, поравнавајте и стилизујте било који слој, у бојама и фонтовима свог бренда.',
-  featureStylesTitle: 'Ваши стилови карусела',
+  featureSavedStylesTitle: 'Ваши стилови',
   featureStylesBody: `${siteConfig.name} учи шта вам се допада и постаје све бољи што га више користите.`,
   featureUploadsTitle: 'Библиотека за све ваше фајлове',
   featureUploadsBody: 'Ваше фотографије и видео-снимци, уз претрагу. Изаберите неколико и направите карусел или пустите агента да шаље фајлове право са свог рачунара.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'заувек',
   pricingFreeCalls: 'позива спољног агента недељно',
   pricingMonthlyName: 'Месечни',
+  pricingSeatPer: 'по особи / мес.',
+  pricingUnlimitedCalls: '<strong>Неограничени</strong> позиви спољног агента',
   pricingFreeReplies: `Неограничени аутоматски одговори, уз ознаку „sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Неограничени аутоматски одговори, без воденог жига уз доплату од {price} / мес.',
   buildItTitle: `Желите да користите ${siteConfig.name} бесплатно?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Шта се дешава када потрошим све позиве?',
   faq9A: 'Позиви вашег агента се одбијају до обнове у понедељак. Пређите на месечни пакет да бисте наставили.',
   faq10Q: 'Како функционише месечни пакет?',
+  faq10Seats: `${SEAT_PRICE} месечно по особи у вашем тиму, уз неограничене позиве за сваку од њих. Када се неко придружи, плаћате одмах, али само за преостале дане обрачунског периода. Када неко напусти тим, износ за неискоришћене дане одбија се од следећег рачуна.`,
   faq11Q: 'Могу ли да откажем у било ком тренутку?',
   faq11A: 'Да. Месечни пакет можете да откажете кад год желите, а важи до краја месеца који сте платили.',
   faq12Q: 'Где могу да објављујем?',

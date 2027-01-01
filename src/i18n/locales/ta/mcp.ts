@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'வீடியோ வழிகாட்டி',
   pageTutorialVideo: `${siteConfig.name}-ஐ எப்படிப் பயன்படுத்துவது`,
   pageTutorialSoon: 'விரைவில்',
+  pageUnlimitedPlan: 'மாதாந்திரத் திட்டம் · வரம்பற்ற MCP அழைப்புகள்',
   pageUsage: '{used} / {limit} இலவச MCP அழைப்புகள் · மீட்டமைவது: {date} UTC',
   pageAgentConnected: 'இணைத்தது: {date}',
   pageAgentLastUsed: 'கடைசியாகப் பயன்படுத்தியது: {date}',

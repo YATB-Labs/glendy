@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Tutto ciò che serve al tuo agente',
   featureBoardTitle: 'Una lavagna condivisa',
   featureBoardBody: 'Il tuo agente lavora sulla tua stessa lavagna. Trascina, allinea e cambia stile a qualsiasi livello, con i colori e i font del tuo brand.',
-  featureStylesTitle: 'I tuoi stili per i caroselli',
+  featureSavedStylesTitle: 'I tuoi stili',
   featureStylesBody: `${siteConfig.name} impara i tuoi gusti e migliora più lo usi.`,
   featureUploadsTitle: 'Una libreria per tutti i tuoi contenuti',
   featureUploadsBody: 'Le tue foto e i tuoi video, facili da cercare. Scegline alcuni e crea un carosello, oppure lascia che il tuo agente invii i file direttamente dal suo computer.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'per sempre',
   pricingFreeCalls: 'chiamate di agenti esterni a settimana',
   pricingMonthlyName: 'Mensile',
+  pricingSeatPer: 'a persona / mese',
+  pricingUnlimitedCalls: 'Chiamate di agenti esterni <strong>illimitate</strong>',
   pricingFreeReplies: `Risposte automatiche illimitate, con “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Risposte automatiche illimitate, e senza watermark con {price} in più al mese',
   buildItTitle: `Vuoi usare ${siteConfig.name} gratis?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Cosa succede quando le finisco?',
   faq9A: 'Le chiamate del tuo agente vengono rifiutate fino all’azzeramento di lunedì. Passa al piano Mensile per continuare.',
   faq10Q: 'Come funziona il piano Mensile?',
+  faq10Seats: `${SEAT_PRICE} al mese per ogni persona del tuo team, con chiamate illimitate per ciascuna. Quando qualcuno si unisce, paghi subito, solo per i giorni restanti del periodo di fatturazione. Quando qualcuno lascia il team, i suoi giorni non usati vengono scalati dalla prossima fattura.`,
   faq11Q: 'Posso disdire quando voglio?',
   faq11A: 'Sì. Puoi disdire il piano Mensile in qualsiasi momento: resta attivo fino alla fine del mese che hai pagato.',
   faq12Q: 'Dove posso pubblicare?',

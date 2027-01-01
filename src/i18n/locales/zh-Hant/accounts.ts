@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: '無法中斷 {account} 的連結，請再試一次。',
   sheetChangeAccess: '變更權限',
   sheetChooseAccess: '重新連結：選擇權限',
-  sheetConfirm: `要中斷 {account} 的連結嗎？${siteConfig.name} 會停止同步這個帳號，它的貼文也會從你的「貼文」頁面移除。我們會先收好這些貼文，方便你日後重新連結。`,
+  sheetConfirmDisconnect: `要中斷 {account} 的連結嗎？${siteConfig.name} 會停止同步這個帳號，它的貼文也會從你的「帳號」頁面移除。我們會先收好這些貼文，方便你日後重新連結。`,
   sheetConfirmForget: `要中斷 {account} 的連結嗎？${siteConfig.name} 會停止同步這個帳號、取消它已排程的貼文，並從這裡刪除它的貼文、已匯入的影片和成效數據。YouTube 上的影片會保留。`,
   sheetKeep: '保留',
   disconnect: '中斷連結',

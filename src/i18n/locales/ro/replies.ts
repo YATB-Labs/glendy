@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram nu a confirmat încă notificările de comentarii pentru {name}.',
   accountSwitchedOff: 'Răspunsurile sunt oprite pentru {name}.',
   accountNeedsPermission: `${siteConfig.name} are nevoie de permisiune ca să răspundă la comentarii pentru {name}.`,
-  accountUnavailable: `Instagram nu poate oferi încă răspunsuri la comentarii pentru ${siteConfig.name} cu accesul actual pentru {name}. Schimbă opțiunile contului în Postări, la Conturi.`,
+  accountAccessUnavailable: `Instagram nu poate oferi încă răspunsuri la comentarii pentru ${siteConfig.name} cu accesul actual pentru {name}. Schimbă opțiunile contului în pagina Conturi.`,
   accountEnded: 'Accesul la Instagram s-a încheiat pentru {name}. Reconectează contul, iar răspunsurile continuă de unde au rămas.',
   accountRulesWait: { one: 'Regula lui așteaptă până când activezi răspunsurile.', few: 'Cele {count} reguli ale lui așteaptă până când activezi răspunsurile.', other: 'Cele {count} de reguli ale lui așteaptă până când activezi răspunsurile.' },
   trying: 'Se încearcă…',

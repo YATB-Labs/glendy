@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Alles, was dein Agent braucht',
   featureBoardTitle: 'Ein Board für euch beide',
   featureBoardBody: 'Dein Agent arbeitet auf demselben Board wie du. Verschiebe jede Ebene, richte sie aus und gestalte sie um, mit deinen Markenfarben und Schriften.',
-  featureStylesTitle: 'Deine Karussell-Stile',
+  featureSavedStylesTitle: 'Deine Stile',
   featureStylesBody: `${siteConfig.name} lernt deinen Geschmack kennen und wird mit jedem Karussell besser.`,
   featureUploadsTitle: 'Eine Mediathek für alle deine Uploads',
   featureUploadsBody: 'Deine Fotos und Videos, schnell gefunden. Such dir ein paar aus und mach ein Karussell daraus, oder lass deinen Agenten Dateien direkt von seinem Computer schicken.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'für immer',
   pricingFreeCalls: 'externe Agentenaufrufe pro Woche',
   pricingMonthlyName: 'Monatsabo',
+  pricingSeatPer: 'pro Person / Monat',
+  pricingUnlimitedCalls: '<strong>Unbegrenzte</strong> externe Agentenaufrufe',
   pricingFreeReplies: `Unbegrenzte Auto-Antworten, mit „sent with ${siteConfig.host}“`,
   pricingMonthlyReplies: 'Unbegrenzte Auto-Antworten, ohne Wasserzeichen für {price} / Monat zusätzlich',
   buildItTitle: `Du willst ${siteConfig.name} kostenlos nutzen?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Was passiert, wenn meine Aufrufe aufgebraucht sind?',
   faq9A: 'Dann werden die Aufrufe deines Agenten abgelehnt, bis es am Montag neue gibt. Mit dem Monatsabo kannst du gleich weitermachen.',
   faq10Q: 'Wie funktioniert das Monatsabo?',
+  faq10Seats: `${SEAT_PRICE} im Monat pro Person in deinem Team, jeweils mit unbegrenzten Aufrufen. Wenn jemand beitritt, zahlst du sofort, aber nur für die restlichen Tage des Abrechnungszeitraums. Wenn jemand das Team verlässt, werden die ungenutzten Tage gutgeschrieben.`,
   faq11Q: 'Kann ich jederzeit kündigen?',
   faq11A: 'Ja. Du kannst das Monatsabo jederzeit kündigen. Es läuft dann bis zum Ende des Monats, den du bezahlt hast.',
   faq12Q: 'Wo kann ich posten?',

@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram, {name} için yorum bildirimlerini henüz onaylamadı.',
   accountSwitchedOff: 'Yanıtlar kapalı: {name}.',
   accountNeedsPermission: `${siteConfig.name}’nin {name} için gelen yorumları yanıtlamak üzere izne ihtiyacı var.`,
-  accountUnavailable: `Instagram, {name} için şu anki erişimle ${siteConfig.name}’ye yorum yanıtlama iznini henüz veremiyor. İzinleri Gönderiler sayfasındaki Hesaplar bölümünden değiştir.`,
+  accountAccessUnavailable: `Instagram, {name} için şu anki erişimle ${siteConfig.name} uygulamasına yorum yanıtlama iznini henüz veremiyor. İzinleri Hesaplar sayfasından değiştir.`,
   accountEnded: 'Instagram erişimi sona erdi. Yeniden bağla: {name}. Yanıtlar kaldığı yerden devam eder.',
   accountRulesWait: { one: 'Kuralı, yanıtlar açılana kadar bekler.', other: '{count} kuralı, yanıtlar açılana kadar bekler.' },
   trying: 'Deneniyor…',

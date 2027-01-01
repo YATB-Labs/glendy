@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: '{account} 계정 연결을 해제하지 못했어요. 다시 시도해 주세요.',
   sheetChangeAccess: '권한 변경',
   sheetChooseAccess: '다시 연결: 권한 선택',
-  sheetConfirm: `{account} 계정 연결을 해제할까요? ${siteConfig.name}가 동기화를 중단하고, 이 계정의 게시물은 게시물 페이지에서 사라져요. 나중에 다시 연결할 때를 위해 따로 보관해 둘게요.`,
+  sheetConfirmDisconnect: `{account} 계정 연결을 해제할까요? ${siteConfig.name}가 동기화를 중단하고, 이 계정의 게시물은 ‘계정’ 페이지에서 사라져요. 나중에 다시 연결할 때를 위해 따로 보관해 둘게요.`,
   sheetConfirmForget: `{account} 계정 연결을 해제할까요? ${siteConfig.name}가 동기화를 중단하고, 예약된 게시물을 취소하고, 여기에 있는 게시물과 가져온 영상, 분석 데이터를 삭제해요. YouTube에 있는 영상은 그대로 남아요.`,
   sheetKeep: '유지',
   disconnect: '연결 해제',

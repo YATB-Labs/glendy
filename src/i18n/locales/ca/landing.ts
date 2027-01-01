@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Tot el que necessita el teu agent',
   featureBoardTitle: 'Un tauler compartit',
   featureBoardBody: 'El teu agent treballa al mateix tauler que tu. Arrossega, alinea i canvia l’estil de qualsevol capa, amb els colors i els tipus de lletra de la teva marca.',
-  featureStylesTitle: 'Els teus estils de carrusel',
+  featureSavedStylesTitle: 'Els teus estils',
   featureStylesBody: `${siteConfig.name} aprèn quins estils t’agraden i millora com més el fas servir.`,
   featureUploadsTitle: 'Una biblioteca per a tots els teus fitxers',
   featureUploadsBody: 'Les teves fotos i vídeos, amb cercador. Tria’n uns quants i crea un carrusel, o deixa que el teu agent enviï fitxers directament des del seu ordinador.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'per sempre',
   pricingFreeCalls: 'crides d’agents externs a la setmana',
   pricingMonthlyName: 'Mensual',
+  pricingSeatPer: 'per persona / mes',
+  pricingUnlimitedCalls: 'Crides d’agents externs <strong>il·limitades</strong>',
   pricingFreeReplies: `Respostes automàtiques il·limitades, amb «sent with ${siteConfig.host}»`,
   pricingMonthlyReplies: 'Respostes automàtiques il·limitades, i sense marca d’aigua per {price} més al mes',
   buildItTitle: `Vols fer servir ${siteConfig.name} gratis?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Què passa quan se m’acaben?',
   faq9A: 'Les crides del teu agent es rebutgen fins al reinici de dilluns. Passa’t al pla mensual per continuar.',
   faq10Q: 'Com funciona el pla mensual?',
+  faq10Seats: `${SEAT_PRICE} al mes per cada persona del teu equip, amb crides il·limitades per a cadascuna. Quan algú s’uneix a l’equip, pagues en aquell moment, només pels dies que queden del període de facturació. Quan algú en surt, els dies que no ha utilitzat es descompten de la teva pròxima factura.`,
   faq11Q: 'Puc cancel·lar quan vulgui?',
   faq11A: 'Sí. Cancel·la el pla mensual en qualsevol moment i continuarà actiu fins al final del mes que hagis pagat.',
   faq12Q: 'On puc publicar?',

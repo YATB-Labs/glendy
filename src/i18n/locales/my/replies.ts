@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram က {name} အတွက် မှတ်ချက်အသိပေးချက်တွေကို အတည်မပြုသေးပါ။',
   accountSwitchedOff: '{name} အတွက် ပြန်စာတွေကို ပိတ်ထားပါတယ်။',
   accountNeedsPermission: `{name} က မှတ်ချက်တွေကို ပြန်ဖြေဖို့ ${siteConfig.name} က ခွင့်ပြုချက် လိုအပ်ပါတယ်။`,
-  accountUnavailable: `{name} ရဲ့ လက်ရှိခွင့်ပြုချက်နဲ့ Instagram က ${siteConfig.name} ကို မှတ်ချက်ပြန်ဖြေခွင့် မပေးနိုင်သေးပါ။ ပို့စ်များ စာမျက်နှာက “အကောင့်များ” မှာ ခလုတ်တွေကို ပြောင်းပါ။`,
+  accountAccessUnavailable: `{name} ရဲ့ လက်ရှိခွင့်ပြုချက်နဲ့ Instagram က ${siteConfig.name} ကို မှတ်ချက်ပြန်ဖြေခွင့် မပေးနိုင်သေးပါ။ “အကောင့်များ” စာမျက်နှာမှာ ခလုတ်တွေကို ပြောင်းပါ။`,
   accountEnded: 'Instagram ဝင်ရောက်ခွင့် ကုန်ဆုံးသွားပါပြီ။ {name} ကို ပြန်ချိတ်ဆက်လိုက်ရင် ပြန်စာတွေက ရပ်ခဲ့တဲ့နေရာကနေ ဆက်သွားပါမယ်။',
   accountRulesWait: { other: 'ပြန်စာတွေ မဖွင့်မချင်း သူ့စည်းမျဉ်း {count} ခုက စောင့်နေပါမယ်။' },
   trying: 'စမ်းနေပါတယ်…',

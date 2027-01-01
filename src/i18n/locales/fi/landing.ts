@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Kaikki, mitä agenttisi tarvitsee',
   featureBoardTitle: 'Yhteinen taulu',
   featureBoardBody: 'Agenttisi työskentelee samalla taululla kuin sinä. Siirrä, tasaa ja tyylittele mitä tahansa tasoa brändisi väreillä ja fonteilla.',
-  featureStylesTitle: 'Omat karusellityylisi',
+  featureSavedStylesTitle: 'Omat tyylisi',
   featureStylesBody: `${siteConfig.name} oppii, millaisesta tyylistä pidät, ja kehittyy sitä paremmaksi, mitä enemmän käytät sitä.`,
   featureUploadsTitle: 'Kirjasto kaikelle medialle',
   featureUploadsBody: 'Kuvasi ja videosi haettavissa yhdestä paikasta. Valitse muutama ja tee karuselli, tai anna agenttisi lähettää tiedostoja suoraan tietokoneeltaan.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'ikuisesti',
   pricingFreeCalls: 'ulkoisen agentin kutsua viikossa',
   pricingMonthlyName: 'Kuukausitilaus',
+  pricingSeatPer: '/ henkilö / kk',
+  pricingUnlimitedCalls: '<strong>Rajattomasti</strong> ulkoisen agentin kutsuja',
   pricingFreeReplies: `Rajattomasti automaattivastauksia, joissa on teksti ”sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Rajattomasti automaattivastauksia, ilman vesileimaa lisähintaan {price} / kk',
   buildItTitle: `Haluatko käyttää ${siteConfig.name}ä ilmaiseksi?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Mitä tapahtuu, kun kutsut loppuvat?',
   faq9A: 'Agenttisi kutsut hylätään maanantain nollaukseen asti. Jos haluat jatkaa heti, vaihda kuukausitilaukseen.',
   faq10Q: 'Miten kuukausitilaus toimii?',
+  faq10Seats: `${SEAT_PRICE} kuukaudessa tiimisi jokaista henkilöä kohden, ja jokainen saa rajattomasti MCP-kutsuja. Kun joku liittyy, maksat heti, mutta vain laskutuskauden jäljellä olevista päivistä. Kun joku poistuu, käyttämättömät päivät hyvitetään seuraavassa laskussasi.`,
   faq11Q: 'Voinko peruuttaa milloin tahansa?',
   faq11A: 'Kyllä. Voit peruuttaa kuukausitilauksen milloin tahansa, ja se on voimassa maksamasi kuukauden loppuun.',
   faq12Q: 'Missä voin julkaista?',

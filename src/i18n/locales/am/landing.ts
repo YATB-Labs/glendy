@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'ኤጀንትዎ የሚያስፈልገው ሁሉ',
   featureBoardTitle: 'አብረው የሚሠሩበት ቦርድ',
   featureBoardBody: 'ኤጀንትዎ እርስዎ በሚሠሩበት ቦርድ ላይ ይሠራል። በብራንድዎ ቀለሞች እና ፎንቶች ማንኛውንም ንብርብር ይጎትቱ፣ ያሰልፉ እና መልኩን ይቀይሩ።',
-  featureStylesTitle: 'የእርስዎ የካሩሰል ቅጦች',
+  featureSavedStylesTitle: 'የእርስዎ ቅጦች',
   featureStylesBody: `${siteConfig.name} የቅጥ ምርጫዎን ይማራል፣ በተጠቀሙበት ቁጥርም እየተሻሻለ ይሄዳል።`,
   featureUploadsTitle: 'ለሁሉም የሚዲያ ሰቀላዎችዎ አንድ ቤተ-መጽሐፍት',
   featureUploadsBody: 'ፎቶዎችዎ እና ቪዲዮዎችዎ፣ ሊፈለጉ በሚችሉበት መልኩ። ጥቂቶቹን መርጠው ካሩሰል ይስሩ፣ ወይም ኤጀንትዎ ፋይሎችን በቀጥታ ከኮምፒውተሩ እንዲልክ ያድርጉ።',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'ለዘላለም',
   pricingFreeCalls: 'የውጭ ኤጀንት ጥሪዎች በሳምንት',
   pricingMonthlyName: 'ወርሃዊ',
+  pricingSeatPer: 'ለአንድ ሰው / ወር',
+  pricingUnlimitedCalls: '<strong>ያልተገደቡ</strong> የውጭ ኤጀንት ጥሪዎች',
   pricingFreeReplies: `ያልተገደቡ ራስ-ሰር ምላሾች፣ ከ“sent with ${siteConfig.host}” ጋር`,
   pricingMonthlyReplies: 'ያልተገደቡ ራስ-ሰር ምላሾች፣ በተጨማሪ {price} / ወር ያለ ውሃ ምልክት',
   buildItTitle: `${siteConfig.name}ን በነፃ መጠቀም ይፈልጋሉ?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'ጥሪዎቼ ሲያልቁ ምን ይሆናል?',
   faq9A: 'ሰኞ ዳግም እስኪጀምር ድረስ የኤጀንትዎ ጥሪዎች ውድቅ ይደረጋሉ። ለመቀጠል ወደ ወርሃዊ ዕቅድ ያሳድጉ።',
   faq10Q: 'ወርሃዊው ዕቅድ እንዴት ይሠራል?',
+  faq10Seats: `ለእያንዳንዱ የቡድንዎ አባል በወር ${SEAT_PRICE} ነው፣ ለእያንዳንዳቸውም ጥሪዎች ያልተገደቡ ናቸው። አዲስ ሰው ሲቀላቀል እርስዎ ወዲያውኑ የሚከፍሉት በክፍያ ጊዜው ውስጥ ለቀሩት ቀናት ብቻ ነው። አንድ ሰው ከቡድኑ ሲወጣ ጥቅም ላይ ያልዋሉት ቀናት ክፍያ ከሚቀጥለው ሂሳብዎ ላይ ይቀነሳል።`,
   faq11Q: 'በማንኛውም ጊዜ ማቋረጥ እችላለሁ?',
   faq11A: 'አዎ። ወርሃዊውን ዕቅድ በማንኛውም ጊዜ ያቋርጡ፣ የከፈሉበት ወር እስኪያልቅ ድረስ ይሠራል።',
   faq12Q: 'የት መለጠፍ እችላለሁ?',

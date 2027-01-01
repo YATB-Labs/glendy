@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: '{account} hesabının bağlantısı kesilemedi. Tekrar dene.',
   sheetChangeAccess: 'Erişimi değiştir',
   sheetChooseAccess: 'Yeniden bağla: erişimi seç',
-  sheetConfirm: `{account} hesabının bağlantısı kesilsin mi? ${siteConfig.name} bu hesabı eşitlemeyi bırakır ve gönderileri Gönderiler sayfandan kalkar. Hesabı bir gün yeniden bağlarsan diye saklanırlar.`,
+  sheetConfirmDisconnect: `{account} hesabının bağlantısı kesilsin mi? ${siteConfig.name} bu hesabı eşitlemeyi bırakır ve gönderileri Hesaplar sayfandan kalkar. Hesabı bir gün yeniden bağlarsan diye saklanırlar.`,
   sheetConfirmForget: `{account} hesabının bağlantısı kesilsin mi? ${siteConfig.name} bu hesabı eşitlemeyi bırakır, planlanan gönderilerini iptal eder ve buradaki gönderilerini, içe aktarılan videolarını ve istatistiklerini siler. YouTube’daki videolar kalır.`,
   sheetKeep: 'Vazgeç',
   disconnect: 'Bağlantıyı kes',

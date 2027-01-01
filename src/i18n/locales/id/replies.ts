@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram belum mengonfirmasi notifikasi komentar untuk {name}.',
   accountSwitchedOff: 'Balasan dinonaktifkan untuk {name}.',
   accountNeedsPermission: `${siteConfig.name} memerlukan izin untuk menjawab komentar di {name}.`,
-  accountUnavailable: `Dengan akses {name} saat ini, Instagram belum bisa memberi ${siteConfig.name} izin membalas komentar. Ubah aksesnya di Postingan, pada bagian Akun.`,
+  accountAccessUnavailable: `Dengan akses {name} saat ini, Instagram belum bisa memberi ${siteConfig.name} izin membalas komentar. Ubah aksesnya di halaman Akun.`,
   accountEnded: 'Akses Instagram sudah berakhir. Hubungkan ulang {name}, dan balasannya akan berlanjut dari posisi terakhir.',
   accountRulesWait: { other: '{count} aturan akun ini menunggu sampai balasan aktif.' },
   trying: 'Mencoba…',

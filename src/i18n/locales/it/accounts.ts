@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Impossibile scollegare {account}. Riprova.',
   sheetChangeAccess: 'Cambia accesso',
   sheetChooseAccess: 'Ricollega: scegli l’accesso',
-  sheetConfirm: `Vuoi scollegare {account}? ${siteConfig.name} smetterà di sincronizzarlo e i suoi post spariranno dalla pagina Post. Restano da parte, nel caso lo ricollegassi.`,
+  sheetConfirmDisconnect: `Vuoi scollegare {account}? ${siteConfig.name} smetterà di sincronizzarlo e i suoi post spariranno dalla pagina Account. Restano da parte, nel caso lo ricollegassi.`,
   sheetConfirmForget: `Vuoi scollegare {account}? ${siteConfig.name} smetterà di sincronizzarlo, annullerà i suoi post programmati ed eliminerà da qui i post, i video importati e le statistiche. I video su YouTube restano.`,
   sheetKeep: 'Mantieni',
   disconnect: 'Scollega',

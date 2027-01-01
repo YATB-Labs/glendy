@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'તમારા એજન્ટને જોઈએ તે બધું',
   featureBoardTitle: 'તમારા બંનેનું એક જ બોર્ડ',
   featureBoardBody: 'તમે જે બોર્ડ પર કામ કરો છો, તમારો એજન્ટ પણ તેના પર જ કામ કરે છે. તમારી બ્રાન્ડના રંગો અને ફૉન્ટ સાથે કોઈ પણ લેયર ખેંચો, અલાઇન કરો અને તેની સ્ટાઇલ બદલો.',
-  featureStylesTitle: 'તમારી કૅરોસેલ સ્ટાઇલ',
+  featureSavedStylesTitle: 'તમારી સ્ટાઇલ',
   featureStylesBody: `${siteConfig.name} તમારી સ્ટાઇલની પસંદ શીખે છે અને તમે જેટલું વધુ વાપરો તેટલું વધુ સારું બને છે.`,
   featureUploadsTitle: 'તમારાં બધાં મીડિયા અપલોડ માટે એક લાઇબ્રેરી',
   featureUploadsBody: 'તમારા ફોટા અને વીડિયો, શોધી શકાય એ રીતે. થોડા પસંદ કરીને કૅરોસેલ બનાવો, અથવા તમારા એજન્ટને તેના કમ્પ્યૂટરમાંથી સીધી ફાઇલ મોકલવા દો.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'હંમેશ માટે',
   pricingFreeCalls: 'બાહ્ય એજન્ટ કૉલ, દર અઠવાડિયે',
   pricingMonthlyName: 'માસિક',
+  pricingSeatPer: 'વ્યક્તિ દીઠ / મહિનો',
+  pricingUnlimitedCalls: '<strong>અમર્યાદિત</strong> બાહ્ય એજન્ટ કૉલ',
   pricingFreeReplies: `અમર્યાદિત ઑટો જવાબ, “sent with ${siteConfig.host}” સાથે`,
   pricingMonthlyReplies: 'અમર્યાદિત ઑટો જવાબ, {price} / મહિનો વધુ આપીને વૉટરમાર્ક વિના',
   buildItTitle: `${siteConfig.name} મફતમાં વાપરવું છે?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'કૉલ પૂરા થઈ જાય ત્યારે શું થાય છે?',
   faq9A: 'સોમવારે રીસેટ થાય ત્યાં સુધી તમારા એજન્ટના કૉલ નકારવામાં આવે છે. આગળ વધવા માટે માસિક પ્લાન પર અપગ્રેડ કરો.',
   faq10Q: 'માસિક પ્લાન કેવી રીતે કામ કરે છે?',
+  faq10Seats: `તમારી ટીમની દરેક વ્યક્તિ માટે મહિને ${SEAT_PRICE}, અને દરેકને અમર્યાદિત કૉલ મળે છે. કોઈ જોડાય ત્યારે તમે તરત જ ચુકવણી કરો છો, ફક્ત બિલિંગ સમયગાળાના બાકીના દિવસો માટે. કોઈ ટીમ છોડે ત્યારે તેમના ન વપરાયેલા દિવસોના પૈસા તમારા આગલા બિલમાંથી બાદ થાય છે.`,
   faq11Q: 'હું ગમે ત્યારે રદ કરી શકું?',
   faq11A: 'હા. માસિક પ્લાન ગમે ત્યારે રદ કરો, અને તમે જે મહિનાની ચુકવણી કરી છે તેના અંત સુધી તે ચાલુ રહેશે.',
   faq12Q: 'હું ક્યાં પોસ્ટ કરી શકું?',

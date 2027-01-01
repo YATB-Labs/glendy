@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Mọi thứ trợ lý AI của bạn cần',
   featureBoardTitle: 'Một bảng dùng chung',
   featureBoardBody: 'Trợ lý AI làm việc ngay trên bảng của bạn. Kéo, căn chỉnh và đổi kiểu bất kỳ lớp nào, với màu sắc và phông chữ thương hiệu của bạn.',
-  featureStylesTitle: 'Phong cách carousel của bạn',
+  featureSavedStylesTitle: 'Phong cách của bạn',
   featureStylesBody: `${siteConfig.name} học gu của bạn và càng dùng càng hiểu ý bạn hơn.`,
   featureUploadsTitle: 'Thư viện cho mọi ảnh và video bạn tải lên',
   featureUploadsBody: 'Ảnh và video của bạn, tìm là thấy. Chọn vài tệp để tạo carousel, hoặc để trợ lý AI gửi tệp thẳng từ máy tính của trợ lý.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'mãi mãi',
   pricingFreeCalls: 'lượt gọi từ trợ lý AI bên ngoài mỗi tuần',
   pricingMonthlyName: 'Gói tháng',
+  pricingSeatPer: 'mỗi người / tháng',
+  pricingUnlimitedCalls: '<strong>Không giới hạn</strong> lượt gọi từ trợ lý AI bên ngoài',
   pricingFreeReplies: `Trả lời tự động không giới hạn, kèm “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Trả lời tự động không giới hạn, thêm {price} / tháng để bỏ dòng ghi nguồn',
   buildItTitle: `Bạn muốn dùng ${siteConfig.name} miễn phí?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Khi dùng hết lượt gọi thì sao?',
   faq9A: 'Lượt gọi từ trợ lý AI của bạn sẽ bị từ chối cho đến khi được làm mới vào thứ Hai. Hãy nâng cấp lên Gói tháng để tiếp tục.',
   faq10Q: 'Gói tháng hoạt động như thế nào?',
+  faq10Seats: `${SEAT_PRICE} mỗi tháng cho mỗi người trong nhóm của bạn, ai cũng có lượt gọi không giới hạn. Khi có người tham gia, bạn trả tiền ngay, chỉ cho những ngày còn lại trong kỳ thanh toán. Khi có người rời nhóm, tiền của những ngày chưa dùng được khấu trừ vào hóa đơn tiếp theo.`,
   faq11Q: 'Tôi có thể hủy bất cứ lúc nào không?',
   faq11A: 'Có. Bạn có thể hủy Gói tháng bất cứ lúc nào, và gói vẫn chạy đến hết tháng bạn đã thanh toán.',
   faq12Q: 'Tôi có thể đăng lên đâu?',

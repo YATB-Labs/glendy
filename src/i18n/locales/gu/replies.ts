@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram તરફથી {name} માટે કૉમેન્ટના નોટિફિકેશન હજી કન્ફર્મ થયાં નથી.',
   accountSwitchedOff: '{name} માટે જવાબ બંધ કરેલા છે.',
   accountNeedsPermission: `{name} પર કૉમેન્ટના જવાબ આપવા માટે ${siteConfig.name}ને મંજૂરીની જરૂર છે.`,
-  accountUnavailable: `{name}ના હાલના ઍક્સેસ સાથે Instagram હજી ${siteConfig.name}ને કૉમેન્ટના જવાબની મંજૂરી આપી શકતું નથી. “પોસ્ટ” પેજ પર “એકાઉન્ટ”માં તેની સ્વિચ બદલો.`,
+  accountAccessUnavailable: `{name}ના હાલના ઍક્સેસ સાથે Instagram હજી ${siteConfig.name}ને કૉમેન્ટના જવાબની મંજૂરી આપી શકતું નથી. “એકાઉન્ટ” પેજ પર તેની સ્વિચ બદલો.`,
   accountEnded: 'Instagramનો ઍક્સેસ પૂરો થયો. {name} ફરી કનેક્ટ કરો, એટલે જવાબ જ્યાંથી અટક્યા હતા ત્યાંથી આગળ વધશે.',
   accountRulesWait: { one: 'જવાબ ચાલુ થાય ત્યાં સુધી તેનો {count} નિયમ રાહ જોશે.', other: 'જવાબ ચાલુ થાય ત્યાં સુધી તેના {count} નિયમો રાહ જોશે.' },
   trying: 'પ્રયાસ ચાલુ છે…',

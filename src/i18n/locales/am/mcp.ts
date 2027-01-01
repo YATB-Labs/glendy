@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'የቪዲዮ መማሪያ',
   pageTutorialVideo: `${siteConfig.name}ን እንዴት መጠቀም እንደሚቻል`,
   pageTutorialSoon: 'በቅርቡ ይመጣል',
+  pageUnlimitedPlan: 'ወርሃዊ ዕቅድ · ያልተገደቡ የMCP ጥሪዎች',
   pageUsage: '{used} / {limit} ነፃ የMCP ጥሪዎች · ዳግም የሚጀምረው {date} UTC',
   pageAgentConnected: 'በ{date} ተገናኝቷል',
   pageAgentLastUsed: 'መጨረሻ ጥቅም ላይ የዋለው {date}',

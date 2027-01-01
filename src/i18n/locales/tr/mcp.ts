@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'Videolu anlatım',
   pageTutorialVideo: `${siteConfig.name} nasıl kullanılır`,
   pageTutorialSoon: 'Yakında',
+  pageUnlimitedPlan: 'Aylık plan · Sınırsız MCP çağrısı',
   pageUsage: '{used} / {limit} ücretsiz MCP çağrısı · Sıfırlanma: {date} UTC',
   pageAgentConnected: 'Bağlandı: {date}',
   pageAgentLastUsed: 'Son kullanım: {date}',

@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Račun {account} nije moguće odspojiti. Pokušaj ponovno.',
   sheetChangeAccess: 'Promijeni pristup',
   sheetChooseAccess: 'Ponovno poveži: odaberi pristup',
-  sheetConfirm: `Odspojiti {account}? ${siteConfig.name} će prestati sinkronizirati taj račun, a njegove će objave nestati sa stranice Objave. Bit će sačuvane ako ga ikad ponovno povežeš.`,
+  sheetConfirmDisconnect: `Odspojiti {account}? ${siteConfig.name} će prestati sinkronizirati taj račun, a njegove će objave nestati sa stranice Računi. Bit će sačuvane ako ga ikad ponovno povežeš.`,
   sheetConfirmForget: `Odspojiti {account}? ${siteConfig.name} prestaje sinkronizirati taj račun, otkazuje njegove zakazane objave i odavde briše njegove objave, uvezene videozapise i analitiku. Videozapisi na YouTubeu ostaju.`,
   sheetKeep: 'Zadrži',
   disconnect: 'Odspoji',

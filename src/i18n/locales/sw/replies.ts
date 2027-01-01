@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram bado haijathibitisha arifa za maoni kwa {name}.',
   accountSwitchedOff: 'Majibu yamezimwa kwa {name}.',
   accountNeedsPermission: `${siteConfig.name} inahitaji ruhusa ya kujibu maoni kwenye {name}.`,
-  accountUnavailable: `Instagram bado haiwezi kuipa ${siteConfig.name} ruhusa ya kujibu maoni kwa ufikiaji wa sasa wa {name}. Badilisha swichi zake kwenye Machapisho, chini ya Akaunti.`,
+  accountAccessUnavailable: `Instagram bado haiwezi kuipa ${siteConfig.name} ruhusa ya kujibu maoni kwa ufikiaji wa sasa wa {name}. Badilisha swichi zake kwenye ukurasa wa Akaunti.`,
   accountEnded: 'Ufikiaji wa Instagram umeisha. Unganisha tena {name} na majibu yake yataendelea pale yalipoishia.',
   accountRulesWait: { one: 'Kanuni yake inasubiri hadi majibu yawashwe.', other: 'Kanuni zake {count} zinasubiri hadi majibu yawashwe.' },
   trying: 'Inajaribu…',

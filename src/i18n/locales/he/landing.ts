@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'כל מה שהסוכן שלכם צריך',
   featureBoardTitle: 'לוח אחד לשניכם',
   featureBoardBody: 'הסוכן שלכם עובד על אותו לוח כמוכם. גררו, יישרו ועצבו מחדש כל שכבה, עם הצבעים והגופנים של המותג שלכם.',
-  featureStylesTitle: 'סגנונות הקרוסלה שלכם',
+  featureSavedStylesTitle: 'הסגנונות שלכם',
   featureStylesBody: `${siteConfig.name} לומד את הטעם שלכם ומשתפר ככל שמשתמשים בו.`,
   featureUploadsTitle: 'ספרייה לכל קובצי המדיה שלכם',
   featureUploadsBody: 'כל התמונות והסרטונים שלכם, עם חיפוש. בחרו כמה וצרו קרוסלה, או תנו לסוכן לשלוח קבצים ישירות מהמחשב שלו.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'לתמיד',
   pricingFreeCalls: 'קריאות של סוכן חיצוני בשבוע',
   pricingMonthlyName: 'חודשית',
+  pricingSeatPer: 'לאדם / חודש',
+  pricingUnlimitedCalls: 'קריאות <strong>ללא הגבלה</strong> של סוכן חיצוני',
   pricingFreeReplies: `מענה אוטומטי ללא הגבלה, עם הכיתוב ״sent with ${siteConfig.host}״`,
   pricingMonthlyReplies: 'מענה אוטומטי ללא הגבלה, ובלי סימן מים בתוספת {price} לחודש',
   buildItTitle: `רוצים להשתמש ב-${siteConfig.name} בחינם?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'מה קורה כשהקריאות נגמרות?',
   faq9A: 'הקריאות של הסוכן שלכם נדחות עד לאיפוס ביום שני. שדרגו לתוכנית החודשית כדי להמשיך.',
   faq10Q: 'איך עובדת התוכנית החודשית?',
+  faq10Seats: `${SEAT_PRICE} לחודש לכל אדם בצוות שלכם, עם קריאות ללא הגבלה לכל אחד. כשמישהו מצטרף, משלמים מיד, רק על הימים שנותרו בתקופת החיוב. כשמישהו עוזב, הימים שלא נוצלו הופכים לזיכוי.`,
   faq11Q: 'אפשר לבטל בכל עת?',
   faq11A: 'כן. אפשר לבטל את התוכנית החודשית בכל עת, והיא תמשיך לפעול עד סוף החודש ששילמתם עליו.',
   faq12Q: 'איפה אפשר לפרסם?',

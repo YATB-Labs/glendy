@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Tudo o que seu agente precisa',
   featureBoardTitle: 'Um quadro para vocês dois',
   featureBoardBody: 'Seu agente trabalha no mesmo quadro que você. Arraste, alinhe e mude o estilo de qualquer camada, com as cores e as fontes da sua marca.',
-  featureStylesTitle: 'Seus estilos de carrossel',
+  featureSavedStylesTitle: 'Seus estilos',
   featureStylesBody: `O ${siteConfig.name} aprende do que você gosta e melhora quanto mais você usa.`,
   featureUploadsTitle: 'Uma biblioteca para todos os seus arquivos de mídia',
   featureUploadsBody: 'Suas fotos e seus vídeos, fáceis de buscar. Escolha alguns e crie um carrossel, ou deixe seu agente enviar arquivos direto do computador dele.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'para sempre',
   pricingFreeCalls: 'chamadas de agente externo por semana',
   pricingMonthlyName: 'Mensal',
+  pricingSeatPer: 'por pessoa / mês',
+  pricingUnlimitedCalls: 'Chamadas <strong>ilimitadas</strong> de agente externo',
   pricingFreeReplies: `Respostas automáticas ilimitadas, com “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Respostas automáticas ilimitadas, e sem marca-d’água por mais {price} / mês',
   buildItTitle: `Quer usar o ${siteConfig.name} de graça?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'O que acontece quando as chamadas acabam?',
   faq9A: 'As chamadas do seu agente são recusadas até a renovação de segunda-feira. Mude para o plano Mensal para continuar.',
   faq10Q: 'Como funciona o plano Mensal?',
+  faq10Seats: `${SEAT_PRICE} por mês por pessoa da sua equipe, com chamadas ilimitadas para cada uma. Quando alguém entra, você paga na hora, só pelos dias que faltam no período de cobrança. Quando alguém sai, os dias não usados viram desconto na próxima fatura.`,
   faq11Q: 'Posso cancelar quando quiser?',
   faq11A: 'Sim. Cancele o plano Mensal a qualquer momento, e ele continua até o fim do mês que você pagou.',
   faq12Q: 'Onde posso publicar?',

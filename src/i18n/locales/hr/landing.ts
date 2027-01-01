@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Sve što tvojem agentu treba',
   featureBoardTitle: 'Zajednička ploča',
   featureBoardBody: 'Tvoj agent radi na istoj ploči kao i ti. Povuci, poravnaj i preuredi bilo koji sloj, u bojama i fontovima svojeg brenda.',
-  featureStylesTitle: 'Tvoji stilovi karusela',
+  featureSavedStylesTitle: 'Tvoji stilovi',
   featureStylesBody: `${siteConfig.name} uči što ti se sviđa i postaje sve bolji što ga više koristiš.`,
   featureUploadsTitle: 'Zbirka za sve tvoje fotografije i videozapise',
   featureUploadsBody: 'Sve možeš pretraživati. Odaberi nekoliko i izradi karusel ili pusti svojeg agenta da pošalje datoteke izravno sa svojeg računala.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'zauvijek',
   pricingFreeCalls: 'vanjskih poziva agenta tjedno',
   pricingMonthlyName: 'Mjesečno',
+  pricingSeatPer: 'po osobi / mj.',
+  pricingUnlimitedCalls: '<strong>Neograničeni</strong> vanjski pozivi agenta',
   pricingFreeReplies: `Neograničeni automatski odgovori, uz oznaku „sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Neograničeni automatski odgovori, bez vodenog žiga uz doplatu od {price} / mj.',
   buildItTitle: `Želiš koristiti ${siteConfig.name} besplatno?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Što se događa kad potrošim pozive?',
   faq9A: 'Pozivi tvojeg agenta odbijaju se do obnove u ponedjeljak. Prijeđi na mjesečnu pretplatu za nastavak rada.',
   faq10Q: 'Kako funkcionira mjesečna pretplata?',
+  faq10Seats: `${SEAT_PRICE} mjesečno po osobi u tvojem timu, a svaka dobiva neograničene pozive. Kad se netko pridruži, plaćaš odmah, ali samo za preostale dane obračunskog razdoblja. Kad netko napusti tim, iznos za neiskorištene dane odbija se od sljedećeg računa.`,
   faq11Q: 'Mogu li otkazati u bilo kojem trenutku?',
   faq11A: 'Da. Mjesečnu pretplatu možeš otkazati kad god želiš, a vrijedi do kraja plaćenog mjeseca.',
   faq12Q: 'Gdje mogu objavljivati?',

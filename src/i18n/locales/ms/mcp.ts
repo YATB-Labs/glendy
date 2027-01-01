@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'Tutorial video',
   pageTutorialVideo: `Cara menggunakan ${siteConfig.name}`,
   pageTutorialSoon: 'Akan datang',
+  pageUnlimitedPlan: 'Pelan bulanan · Panggilan MCP tanpa had',
   pageUsage: '{used} / {limit} panggilan MCP percuma · Ditetapkan semula {date} UTC',
   pageAgentConnected: 'Disambungkan {date}',
   pageAgentLastUsed: 'Kali terakhir digunakan {date}',

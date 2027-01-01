@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram nie potwierdza jeszcze powiadomień o komentarzach ({name}).',
   accountSwitchedOff: 'Odpowiedzi są wyłączone ({name}).',
   accountNeedsPermission: `${siteConfig.name} potrzebuje zgody na odpowiadanie na komentarze ({name}).`,
-  accountUnavailable: `Przy obecnych uprawnieniach Instagram nie może jeszcze pozwolić ${siteConfig.name} na odpowiadanie na komentarze ({name}). Zmień ustawienia dostępu na stronie Posty, w sekcji Konta.`,
+  accountAccessUnavailable: `Przy obecnych uprawnieniach Instagram nie może jeszcze pozwolić ${siteConfig.name} na odpowiadanie na komentarze ({name}). Zmień ustawienia dostępu na stronie Konta.`,
   accountEnded: 'Dostęp do Instagrama wygasł. Połącz ponownie {name}, a odpowiedzi ruszą od miejsca, w którym się zatrzymały.',
   accountRulesWait: { one: 'Reguła tego konta czeka na włączenie odpowiedzi.', few: '{count} reguły tego konta czekają na włączenie odpowiedzi.', many: '{count} reguł tego konta czeka na włączenie odpowiedzi.', other: '{count} reguły tego konta czeka na włączenie odpowiedzi.' },
   trying: 'Próbujemy…',

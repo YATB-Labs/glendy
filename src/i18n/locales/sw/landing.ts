@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Kila kitu ambacho wakala wako anahitaji',
   featureBoardTitle: 'Ubao mnaotumia pamoja',
   featureBoardBody: 'Wakala wako hufanya kazi kwenye ubao uleule unaoutumia. Buruta, pangilia na ubadilishe mtindo wa safu yoyote, kwa rangi na fonti za chapa yako.',
-  featureStylesTitle: 'Mitindo yako ya karuseli',
+  featureSavedStylesTitle: 'Mitindo yako',
   featureStylesBody: `${siteConfig.name} hujifunza mitindo unayopenda na huwa bora zaidi kadiri unavyoitumia.`,
   featureUploadsTitle: 'Maktaba ya picha na video zako zote',
   featureUploadsBody: 'Picha na video zako, rahisi kutafuta. Chagua chache utengeneze karuseli, au mruhusu wakala wako atume faili moja kwa moja kutoka kwenye kompyuta yake.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'daima',
   pricingFreeCalls: 'miito ya wakala wa nje kwa wiki',
   pricingMonthlyName: 'Kila mwezi',
+  pricingSeatPer: 'kwa kila mtu / mwezi',
+  pricingUnlimitedCalls: 'Miito ya wakala wa nje <strong>bila kikomo</strong>',
   pricingFreeReplies: `Majibu ya kiotomatiki bila kikomo, yenye “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Majibu ya kiotomatiki bila kikomo, na bila alama ya maji kwa {price} zaidi / mwezi',
   buildItTitle: `Ungependa kutumia ${siteConfig.name} bila malipo?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Nini hutokea miito yangu ikiisha?',
   faq9A: 'Miito ya wakala wako hukataliwa hadi ianze upya Jumatatu. Pata mpango wa Kila mwezi ili uendelee.',
   faq10Q: 'Mpango wa Kila mwezi unafanyaje kazi?',
+  faq10Seats: `${SEAT_PRICE} kwa mwezi kwa kila mtu kwenye timu yako, na kila mmoja anapata miito bila kikomo. Mtu akijiunga, unalipa mara moja, kwa siku zilizobaki tu katika kipindi cha malipo. Mtu akiondoka, thamani ya siku zake ambazo hazijatumika inapunguzwa kwenye bili yako ijayo.`,
   faq11Q: 'Je, ninaweza kughairi wakati wowote?',
   faq11A: 'Ndiyo. Ghairi mpango wa Kila mwezi wakati wowote, nao utaendelea hadi mwisho wa mwezi uliolipia.',
   faq12Q: 'Ninaweza kuchapisha wapi?',

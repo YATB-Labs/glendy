@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: '{account}の連携を解除できませんでした。もう一度お試しください。',
   sheetChangeAccess: '許可を変更',
   sheetChooseAccess: '再連携：許可を選択',
-  sheetConfirm: `{account}の連携を解除しますか？${siteConfig.name}との同期が止まり、このアカウントの投稿は投稿ページに表示されなくなります。投稿は保管され、再連携すると元に戻ります。`,
+  sheetConfirmDisconnect: `{account}の連携を解除しますか？${siteConfig.name}との同期が止まり、このアカウントの投稿は「アカウント」ページに表示されなくなります。投稿は保管され、再連携すると元に戻ります。`,
   sheetConfirmForget: `{account}の連携を解除しますか？${siteConfig.name}との同期が止まり、予約投稿はキャンセルされ、ここにある投稿、読み込んだ動画、アナリティクスは削除されます。YouTube上の動画は残ります。`,
   sheetKeep: '解除しない',
   disconnect: '連携を解除',

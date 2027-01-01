@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Всичко, от което агентът ви има нужда',
   featureBoardTitle: 'Обща дъска',
   featureBoardBody: 'Агентът ви работи на същата дъска като вас. Плъзгайте, подравнявайте и променяйте всеки слой с цветовете и шрифтовете на бранда си.',
-  featureStylesTitle: 'Вашите стилове за карусели',
+  featureSavedStylesTitle: 'Вашите стилове',
   featureStylesBody: `${siteConfig.name} опознава вкуса ви и става все по-добър, колкото повече го използвате.`,
   featureUploadsTitle: 'Библиотека за всичките ви медийни файлове',
   featureUploadsBody: 'Снимките и видеата ви, с търсене. Изберете няколко и създайте карусел или оставете агента си да изпраща файлове направо от компютъра си.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'завинаги',
   pricingFreeCalls: 'извиквания от външен агент на седмица',
   pricingMonthlyName: 'Месечен',
+  pricingSeatPer: 'на човек / мес.',
+  pricingUnlimitedCalls: '<strong>Неограничени</strong> извиквания от външен агент',
   pricingFreeReplies: `Неограничени автоматични отговори с текста „sent with ${siteConfig.host}“`,
   pricingMonthlyReplies: 'Неограничени автоматични отговори, без воден знак срещу доплащане от {price} / мес.',
   buildItTitle: `Искате да използвате ${siteConfig.name} безплатно?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Какво става, когато извикванията ми свършат?',
   faq9A: 'Извикванията на агента ви се отказват до нулирането в понеделник. Преминете на месечния план, за да продължите.',
   faq10Q: 'Как работи месечният план?',
+  faq10Seats: `${SEAT_PRICE} на месец за всеки човек в екипа ви, с неограничени извиквания за всеки от тях. Когато някой се присъедини, плащате веднага, но само за дните, които остават от периода на плащане. Когато някой напусне, сумата за неизползваните му дни се приспада от следващата ви сметка.`,
   faq11Q: 'Мога ли да се откажа по всяко време?',
   faq11A: 'Да. Прекратете месечния план, когато пожелаете, и той ще работи до края на месеца, за който сте платили.',
   faq12Q: 'Къде мога да публикувам?',

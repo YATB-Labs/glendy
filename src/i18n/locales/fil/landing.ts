@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Lahat ng kailangan ng agent mo',
   featureBoardTitle: 'Isang board na pinagsasaluhan ninyo',
   featureBoardBody: 'Sa iisang board kayo gumagawa ng agent mo. I-drag, i-align at baguhin ang style ng kahit anong layer, gamit ang mga kulay at font ng brand mo.',
-  featureStylesTitle: 'Mga carousel style mo',
+  featureSavedStylesTitle: 'Mga style mo',
   featureStylesBody: `Natututuhan ng ${siteConfig.name} ang panlasa mo sa style, at humuhusay ito habang ginagamit mo.`,
   featureUploadsTitle: 'Isang library para sa lahat ng media mo',
   featureUploadsBody: 'Mga larawan at video mo, madaling hanapin. Pumili ng ilan at gumawa ng carousel, o hayaang magpadala ang agent mo ng mga file mula mismo sa computer nito.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'habambuhay',
   pricingFreeCalls: 'external agent call bawat linggo',
   pricingMonthlyName: 'Buwanan',
+  pricingSeatPer: 'bawat tao / buwan',
+  pricingUnlimitedCalls: '<strong>Unlimited</strong> na external agent call',
   pricingFreeReplies: `Unlimited na auto-reply, na may “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Unlimited na auto-reply, at walang watermark sa dagdag na {price} / buwan',
   buildItTitle: `Gusto mo bang gamitin ang ${siteConfig.name} nang libre?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Ano ang mangyayari kapag naubos ko ang mga ito?',
   faq9A: 'Tatanggihan ang mga call ng agent mo hanggang sa reset sa Lunes. Mag-upgrade sa Buwanan para magpatuloy.',
   faq10Q: 'Paano gumagana ang Buwanang plan?',
+  faq10Seats: `${SEAT_PRICE} bawat buwan para sa bawat tao sa team mo, at may unlimited na call ang bawat isa. Kapag may sumali, magbabayad ka agad, para lang sa mga natitirang araw ng billing period. Kapag may umalis, ibabawas sa susunod mong bill ang mga araw na hindi niya nagamit.`,
   faq11Q: 'Puwede ba akong magkansela anumang oras?',
   faq11A: 'Oo. Kanselahin ang Buwanang plan anumang oras, at tatakbo ito hanggang sa katapusan ng buwang binayaran mo.',
   faq12Q: 'Saan ako puwedeng mag-post?',

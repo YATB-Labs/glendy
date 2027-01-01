@@ -18,7 +18,7 @@ export default {
   scratchHeadline: 'Hoặc tạo carousel từ đầu',
   scratchShows: `Trên trang Carousel, nút Tạo từ đầu mở một hộp thoại. Một phong cách được chọn, một chủ đề được nhập và ${siteConfig.name} soạn nháp carousel, từng slide một.`,
   lookHeadline: 'Lưu phong cách một lần, dùng lại ở mọi nơi',
-  lookStyleShows: 'Một slide thay đổi khi một Phong cách carousel được chọn. Mục Tệp tải lên lưu ảnh và video để dùng lại.',
+  lookSavedStyleShows: 'Một slide thay đổi khi một phong cách được chọn. Mục Tệp tải lên lưu ảnh và video để dùng lại.',
   calendarHeadline: 'Đăng ngay hoặc lên lịch để đăng sau',
   calendarShows: 'Một carousel được lên lịch đăng lên ba tài khoản vào 9:00 sáng thứ Năm và xuất hiện trên lịch nội dung.',
   setupHeadline: 'Bốn bước nhanh để thiết lập',

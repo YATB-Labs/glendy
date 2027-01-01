@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Ajanının ihtiyacı olan her şey',
   featureBoardTitle: 'Ajanınla ortak bir pano',
   featureBoardBody: 'Ajanın seninle aynı panoda çalışır. Marka renklerin ve yazı tiplerinle istediğin katmanı sürükle, hizala, yeniden biçimlendir.',
-  featureStylesTitle: 'Carousel stillerin',
+  featureSavedStylesTitle: 'Stillerin',
   featureStylesBody: `${siteConfig.name} zevkini öğrenir ve sen kullandıkça daha iyi olur.`,
   featureUploadsTitle: 'Tüm yüklemelerin için tek kitaplık',
   featureUploadsBody: 'Fotoğrafların ve videoların, aranabilir halde. Birkaçını seçip carousel oluştur veya ajanın dosyaları doğrudan kendi bilgisayarından göndersin.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'sonsuza kadar',
   pricingFreeCalls: 'haftalık harici ajan çağrısı',
   pricingMonthlyName: 'Aylık',
+  pricingSeatPer: 'kişi başı / ay',
+  pricingUnlimitedCalls: '<strong>Sınırsız</strong> harici ajan çağrısı',
   pricingFreeReplies: `Sınırsız otomatik yanıt, “sent with ${siteConfig.host}” yazısıyla`,
   pricingMonthlyReplies: 'Sınırsız otomatik yanıt, ek {price} / ay karşılığında filigransız',
   buildItTitle: `${siteConfig.name}’yi ücretsiz kullanmak ister misin?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Çağrılarım bitince ne olur?',
   faq9A: 'Ajanının çağrıları pazartesi günkü sıfırlamaya kadar reddedilir. Devam etmek için Aylık plana geç.',
   faq10Q: 'Aylık plan nasıl çalışır?',
+  faq10Seats: `Ekibindeki her kişi için ayda ${SEAT_PRICE} ödersin ve her biri sınırsız çağrı yapabilir. Biri katıldığında hemen ödeme yaparsın, ama yalnızca fatura döneminin kalan günleri için. Biri ayrıldığında kullanılmayan günlerinin tutarı bir sonraki faturandan düşülür.`,
   faq11Q: 'İstediğim zaman iptal edebilir miyim?',
   faq11A: 'Evet. Aylık planı istediğin zaman iptal et; ödediğin ayın sonuna kadar sürer.',
   faq12Q: 'Nerelerde yayınlayabilirim?',

@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Hindi nadiskonekta ang {account}. Subukan ulit.',
   sheetChangeAccess: 'Baguhin ang access',
   sheetChooseAccess: 'Ikonekta ulit: pumili ng access',
-  sheetConfirm: `Idiskonekta ang {account}? Hihinto ang ${siteConfig.name} sa pag-sync nito at mawawala ang mga post nito sa page na Mga post. Nakatabi ang mga iyon sakaling ikonekta mo ito ulit.`,
+  sheetConfirmDisconnect: `Idiskonekta ang {account}? Hihinto ang ${siteConfig.name} sa pag-sync nito at mawawala ang mga post nito sa page na Mga account. Nakatabi ang mga iyon sakaling ikonekta mo ito ulit.`,
   sheetConfirmForget: `Idiskonekta ang {account}? Hihinto ang ${siteConfig.name} sa pag-sync nito, kakanselahin ang mga naka-schedule na post nito, at ide-delete dito ang mga post, na-import na video at analytics nito. Mananatili ang mga video sa YouTube.`,
   sheetKeep: 'Panatilihin',
   disconnect: 'Idiskonekta',

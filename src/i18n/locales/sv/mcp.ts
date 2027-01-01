@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'Videoguide',
   pageTutorialVideo: `Så använder du ${siteConfig.name}`,
   pageTutorialSoon: 'Kommer snart',
+  pageUnlimitedPlan: 'Månadsplan · Obegränsat med MCP-anrop',
   pageUsage: '{used} / {limit} kostnadsfria MCP-anrop · Nollställs {date} UTC',
   pageAgentConnected: 'Anslöts {date}',
   pageAgentLastUsed: 'Användes senast {date}',

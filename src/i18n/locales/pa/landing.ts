@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'ਤੁਹਾਡੇ ਏਜੰਟ ਨੂੰ ਜੋ ਵੀ ਚਾਹੀਦਾ ਹੈ, ਸਭ ਇੱਥੇ',
   featureBoardTitle: 'ਇੱਕ ਸਾਂਝਾ ਬੋਰਡ',
   featureBoardBody: 'ਤੁਹਾਡਾ ਏਜੰਟ ਉਸੇ ਬੋਰਡ ’ਤੇ ਕੰਮ ਕਰਦਾ ਹੈ ਜਿਸ ’ਤੇ ਤੁਸੀਂ। ਕਿਸੇ ਵੀ ਲੇਅਰ ਨੂੰ ਘਸੀਟੋ, ਅਲਾਈਨ ਕਰੋ ਅਤੇ ਆਪਣੇ ਬ੍ਰਾਂਡ ਦੇ ਰੰਗਾਂ ਤੇ ਫ਼ੌਂਟਾਂ ਨਾਲ ਨਵੀਂ ਲੁੱਕ ਦਿਓ।',
-  featureStylesTitle: 'ਤੁਹਾਡੇ ਕੈਰੋਸਲ ਸਟਾਈਲ',
+  featureSavedStylesTitle: 'ਤੁਹਾਡੇ ਸਟਾਈਲ',
   featureStylesBody: `${siteConfig.name} ਤੁਹਾਡੀ ਪਸੰਦ ਸਿੱਖਦਾ ਹੈ ਅਤੇ ਜਿੰਨਾ ਤੁਸੀਂ ਇਸ ਨੂੰ ਵਰਤਦੇ ਹੋ, ਓਨਾ ਬਿਹਤਰ ਹੁੰਦਾ ਜਾਂਦਾ ਹੈ।`,
   featureUploadsTitle: 'ਤੁਹਾਡੇ ਸਾਰੇ ਮੀਡੀਆ ਅੱਪਲੋਡਾਂ ਲਈ ਇੱਕ ਲਾਇਬ੍ਰੇਰੀ',
   featureUploadsBody: 'ਤੁਹਾਡੀਆਂ ਫ਼ੋਟੋਆਂ ਅਤੇ ਵੀਡੀਓ, ਖੋਜਣ ਯੋਗ। ਕੁਝ ਚੁਣ ਕੇ ਕੈਰੋਸਲ ਬਣਾਓ, ਜਾਂ ਆਪਣੇ ਏਜੰਟ ਨੂੰ ਸਿੱਧਾ ਉਸ ਦੇ ਕੰਪਿਊਟਰ ਤੋਂ ਫ਼ਾਈਲਾਂ ਭੇਜਣ ਦਿਓ।',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'ਹਮੇਸ਼ਾ ਲਈ',
   pricingFreeCalls: 'ਬਾਹਰੀ ਏਜੰਟ ਕਾਲਾਂ ਹਰ ਹਫ਼ਤੇ',
   pricingMonthlyName: 'ਮਹੀਨਾਵਾਰ',
+  pricingSeatPer: 'ਪ੍ਰਤੀ ਵਿਅਕਤੀ / ਮਹੀਨਾ',
+  pricingUnlimitedCalls: '<strong>ਅਸੀਮਤ</strong> ਬਾਹਰੀ ਏਜੰਟ ਕਾਲਾਂ',
   pricingFreeReplies: `ਅਸੀਮਤ ਆਟੋ ਜਵਾਬ, “sent with ${siteConfig.host}” ਦੇ ਨਾਲ`,
   pricingMonthlyReplies: 'ਅਸੀਮਤ ਆਟੋ ਜਵਾਬ, {price} / ਮਹੀਨਾ ਹੋਰ ਦੇ ਕੇ ਬਿਨਾਂ ਵਾਟਰਮਾਰਕ ਦੇ',
   buildItTitle: `${siteConfig.name} ਮੁਫ਼ਤ ਵਰਤਣਾ ਚਾਹੁੰਦੇ ਹੋ?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'ਕਾਲਾਂ ਖਤਮ ਹੋਣ ’ਤੇ ਕੀ ਹੁੰਦਾ ਹੈ?',
   faq9A: 'ਸੋਮਵਾਰ ਨੂੰ ਗਿਣਤੀ ਮੁੜ ਸ਼ੁਰੂ ਹੋਣ ਤੱਕ ਤੁਹਾਡੇ ਏਜੰਟ ਦੀਆਂ ਕਾਲਾਂ ਰੱਦ ਕੀਤੀਆਂ ਜਾਂਦੀਆਂ ਹਨ। ਕੰਮ ਜਾਰੀ ਰੱਖਣ ਲਈ ਮਹੀਨਾਵਾਰ ਪਲਾਨ ਲਓ।',
   faq10Q: 'ਮਹੀਨਾਵਾਰ ਪਲਾਨ ਕਿਵੇਂ ਕੰਮ ਕਰਦਾ ਹੈ?',
+  faq10Seats: `ਤੁਹਾਡੀ ਟੀਮ ਦੇ ਹਰ ਵਿਅਕਤੀ ਲਈ ${SEAT_PRICE} ਪ੍ਰਤੀ ਮਹੀਨਾ, ਅਤੇ ਹਰ ਇੱਕ ਨੂੰ ਅਸੀਮਤ ਕਾਲਾਂ ਮਿਲਦੀਆਂ ਹਨ। ਜਦੋਂ ਕੋਈ ਸ਼ਾਮਲ ਹੁੰਦਾ ਹੈ, ਤਾਂ ਬਿਲਿੰਗ ਮਿਆਦ ਦੇ ਸਿਰਫ਼ ਬਾਕੀ ਦਿਨਾਂ ਲਈ ਤੁਰੰਤ ਭੁਗਤਾਨ ਕਰਨਾ ਹੁੰਦਾ ਹੈ। ਜਦੋਂ ਕੋਈ ਟੀਮ ਛੱਡਦਾ ਹੈ, ਤਾਂ ਉਸ ਦੇ ਬਚੇ ਦਿਨਾਂ ਦੇ ਪੈਸੇ ਤੁਹਾਡੇ ਅਗਲੇ ਬਿੱਲ ਵਿੱਚੋਂ ਘਟਾ ਦਿੱਤੇ ਜਾਂਦੇ ਹਨ।`,
   faq11Q: 'ਕੀ ਪਲਾਨ ਕਦੇ ਵੀ ਰੱਦ ਕੀਤਾ ਜਾ ਸਕਦਾ ਹੈ?',
   faq11A: 'ਹਾਂ। ਮਹੀਨਾਵਾਰ ਪਲਾਨ ਕਿਸੇ ਵੀ ਸਮੇਂ ਰੱਦ ਕਰੋ, ਇਹ ਉਸ ਮਹੀਨੇ ਦੇ ਅੰਤ ਤੱਕ ਚੱਲਦਾ ਹੈ ਜਿਸ ਦਾ ਤੁਸੀਂ ਭੁਗਤਾਨ ਕੀਤਾ ਹੈ।',
   faq12Q: 'ਕਿੱਥੇ-ਕਿੱਥੇ ਪੋਸਟ ਕੀਤਾ ਜਾ ਸਕਦਾ ਹੈ?',

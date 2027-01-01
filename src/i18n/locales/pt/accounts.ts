@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Não foi possível desconectar {account}. Tente de novo.',
   sheetChangeAccess: 'Alterar acesso',
   sheetChooseAccess: 'Reconectar: escolher acesso',
-  sheetConfirm: `Desconectar {account}? O ${siteConfig.name} para de sincronizar a conta, e os posts dela saem da sua página Posts. Eles ficam guardados caso você reconecte um dia.`,
+  sheetConfirmDisconnect: `Desconectar {account}? O ${siteConfig.name} para de sincronizar a conta, e os posts dela saem da sua página Contas. Eles ficam guardados caso você reconecte um dia.`,
   sheetConfirmForget: `Desconectar {account}? O ${siteConfig.name} para de sincronizar a conta, cancela os posts agendados e exclui daqui os posts, os vídeos importados e as métricas dela. Os vídeos no YouTube continuam lá.`,
   sheetKeep: 'Manter',
   disconnect: 'Desconectar',

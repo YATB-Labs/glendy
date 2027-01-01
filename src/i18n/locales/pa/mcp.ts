@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'ਵੀਡੀਓ ਟਿਊਟੋਰੀਅਲ',
   pageTutorialVideo: `${siteConfig.name} ਕਿਵੇਂ ਵਰਤਣਾ ਹੈ`,
   pageTutorialSoon: 'ਜਲਦ ਆ ਰਿਹਾ ਹੈ',
+  pageUnlimitedPlan: 'ਮਹੀਨਾਵਾਰ ਪਲਾਨ · ਅਸੀਮਤ MCP ਕਾਲਾਂ',
   pageUsage: '{used} / {limit} ਮੁਫ਼ਤ MCP ਕਾਲਾਂ · {date} UTC ਨੂੰ ਮੁੜ ਸ਼ੁਰੂ',
   pageAgentConnected: '{date} ਨੂੰ ਕਨੈਕਟ ਹੋਇਆ',
   pageAgentLastUsed: 'ਆਖਰੀ ਵਰਤੋਂ: {date}',

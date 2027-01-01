@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: '{account} kunne ikke afbrydes. Prøv igen.',
   sheetChangeAccess: 'Skift adgang',
   sheetChooseAccess: 'Forbind igen: vælg adgang',
-  sheetConfirm: `Vil du afbryde {account}? ${siteConfig.name} holder op med at synkronisere kontoen, og dens opslag forsvinder fra siden Opslag. De er gemt væk, hvis du en dag forbinder den igen.`,
+  sheetConfirmDisconnect: `Vil du afbryde {account}? ${siteConfig.name} holder op med at synkronisere kontoen, og dens opslag forsvinder fra siden Konti. De er gemt væk, hvis du en dag forbinder den igen.`,
   sheetConfirmForget: `Vil du afbryde {account}? ${siteConfig.name} holder op med at synkronisere kontoen, annullerer dens planlagte opslag og sletter dens opslag, importerede videoer og statistikker her. Videoer på YouTube bliver liggende.`,
   sheetKeep: 'Behold den',
   disconnect: 'Afbryd',

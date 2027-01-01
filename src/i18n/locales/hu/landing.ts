@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Minden, amire az ügynöködnek szüksége van',
   featureBoardTitle: 'Egy közös tábla',
   featureBoardBody: 'Az ügynököd ugyanazon a táblán dolgozik, mint te. Bármelyik réteget húzhatod, igazíthatod és átalakíthatod a márkád színeivel és betűtípusaival.',
-  featureStylesTitle: 'A saját karusszelstílusaid',
+  featureSavedStylesTitle: 'A saját stílusaid',
   featureStylesBody: `A ${siteConfig.name} megtanulja az ízlésedet, és minél többet használod, annál jobb lesz.`,
   featureUploadsTitle: 'Egy könyvtár az összes feltöltésednek',
   featureUploadsBody: 'A fotóid és a videóid, kereshetően. Válassz ki néhányat, és készíts belőlük karusszelt, vagy hagyd, hogy az ügynököd közvetlenül a saját gépéről küldjön fájlokat.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'örökre',
   pricingFreeCalls: 'külső ügynökhívás hetente',
   pricingMonthlyName: 'Havi',
+  pricingSeatPer: '/ fő / hó',
+  pricingUnlimitedCalls: '<strong>Korlátlan számú</strong> külső ügynökhívás',
   pricingFreeReplies: `Korlátlan számú automatikus válasz, „sent with ${siteConfig.host}” felirattal`,
   pricingMonthlyReplies: 'Korlátlan számú automatikus válasz, vízjel nélkül {price} / hó felárért',
   buildItTitle: `Ingyen használnád a ${siteConfig.name}t?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Mi történik, ha elfogynak?',
   faq9A: 'Az ügynököd hívásait a hétfői megújulásig elutasítjuk. Ha folytatnád, válts a Havi csomagra.',
   faq10Q: 'Hogyan működik a Havi csomag?',
+  faq10Seats: `Havi ${SEAT_PRICE} a csapatod minden tagja után, és mindenki korlátlan számú hívást kap. Ha valaki csatlakozik, azonnal fizetsz, de csak a számlázási időszakból hátralévő napokért. Ha valaki kilép, a fel nem használt napok árát jóváírjuk.`,
   faq11Q: 'Bármikor lemondhatom?',
   faq11A: 'Igen. A Havi csomagot bármikor lemondhatod, és a már kifizetett hónap végéig érvényben marad.',
   faq12Q: 'Hol tehetek közzé?',

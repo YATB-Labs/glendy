@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Không thể ngắt kết nối {account}. Hãy thử lại.',
   sheetChangeAccess: 'Thay đổi quyền',
   sheetChooseAccess: 'Kết nối lại: chọn quyền',
-  sheetConfirm: `Ngắt kết nối {account}? ${siteConfig.name} sẽ ngừng đồng bộ tài khoản này và các bài đăng của tài khoản sẽ không còn trên trang Bài đăng. Chúng vẫn được cất giữ phòng khi bạn kết nối lại.`,
+  sheetConfirmDisconnect: `Ngắt kết nối {account}? ${siteConfig.name} sẽ ngừng đồng bộ tài khoản này và các bài đăng của tài khoản sẽ không còn trên trang Tài khoản. Chúng vẫn được cất giữ phòng khi bạn kết nối lại.`,
   sheetConfirmForget: `Ngắt kết nối {account}? ${siteConfig.name} sẽ ngừng đồng bộ tài khoản này, hủy các bài đăng đã lên lịch và xóa bài đăng, video đã nhập cùng số liệu phân tích của tài khoản tại đây. Các video trên YouTube vẫn còn.`,
   sheetKeep: 'Giữ lại',
   disconnect: 'Ngắt kết nối',

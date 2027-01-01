@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'وہ سب کچھ جو آپ کے ایجنٹ کو چاہیے',
   featureBoardTitle: 'ایک مشترکہ بورڈ',
   featureBoardBody: 'آپ کا ایجنٹ اسی بورڈ پر کام کرتا ہے جس پر آپ۔ اپنے برانڈ کے رنگوں اور فونٹس کے ساتھ کسی بھی لیئر کو گھسیٹیں، سیدھ میں لائیں اور نیا انداز دیں۔',
-  featureStylesTitle: 'آپ کے کیروسل اسٹائلز',
+  featureSavedStylesTitle: 'آپ کے اسٹائلز',
   featureStylesBody: `${siteConfig.name} آپ کی پسند کا اسٹائل سیکھتا ہے، اور جتنا آپ اسے استعمال کریں، اتنا ہی بہتر ہوتا جاتا ہے۔`,
   featureUploadsTitle: 'آپ کے تمام میڈیا اپ لوڈز کی لائبریری',
   featureUploadsBody: 'آپ کی تصاویر اور ویڈیوز، جنہیں تلاش کیا جا سکتا ہے۔ چند منتخب کریں اور کیروسل بنائیں، یا اپنے ایجنٹ کو اس کے کمپیوٹر سے براہ راست فائلیں بھیجنے دیں۔',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'ہمیشہ کے لیے',
   pricingFreeCalls: 'بیرونی ایجنٹ کالز ہر ہفتے',
   pricingMonthlyName: 'ماہانہ',
+  pricingSeatPer: 'فی فرد / ماہ',
+  pricingUnlimitedCalls: '<strong>لامحدود</strong> بیرونی ایجنٹ کالز',
   pricingFreeReplies: `لامحدود خودکار جوابات، “sent with ${siteConfig.host}” کے ساتھ`,
   pricingMonthlyReplies: 'لامحدود خودکار جوابات، اور مزید {price} / ماہ پر واٹر مارک کے بغیر',
   buildItTitle: `${siteConfig.name} مفت استعمال کرنا ہے؟`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'کالز ختم ہو جائیں تو کیا ہوتا ہے؟',
   faq9A: 'پیر کو ری سیٹ ہونے تک آپ کے ایجنٹ کی کالز مسترد ہوتی رہیں گی۔ کام جاری رکھنے کے لیے ماہانہ پلان پر اپ گریڈ کریں۔',
   faq10Q: 'ماہانہ پلان کیسے کام کرتا ہے؟',
+  faq10Seats: `آپ کی ٹیم کے ہر فرد کے لیے \u2066${SEAT_PRICE}\u2069 ماہانہ، اور ہر ایک کے لیے لامحدود کالز۔ جب کوئی شامل ہوتا ہے تو آپ فوراً ادائیگی کرتے ہیں، اور وہ بھی صرف بلنگ کی مدت کے باقی دنوں کی۔ جب کوئی ٹیم چھوڑتا ہے تو اس کے غیر استعمال شدہ دنوں کی رقم آپ کے اگلے بل سے کم کر دی جاتی ہے۔`,
   faq11Q: 'کیا پلان کسی بھی وقت منسوخ ہو سکتا ہے؟',
   faq11A: 'جی ہاں۔ ماہانہ پلان کسی بھی وقت منسوخ کریں، یہ اس مہینے کے آخر تک چلے گا جس کی ادائیگی آپ کر چکے ہیں۔',
   faq12Q: 'پوسٹ کہاں کہاں کی جا سکتی ہے؟',

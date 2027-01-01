@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram belum mengesahkan pemberitahuan komen untuk {name}.',
   accountSwitchedOff: 'Balasan dimatikan untuk {name}.',
   accountNeedsPermission: `${siteConfig.name} memerlukan kebenaran untuk menjawab komen di {name}.`,
-  accountUnavailable: `Instagram belum boleh memberi ${siteConfig.name} akses balasan komen dengan akses semasa {name}. Tukar suisnya di Siaran, di bawah Akaun.`,
+  accountAccessUnavailable: `Instagram belum boleh memberi ${siteConfig.name} akses balasan komen dengan akses semasa {name}. Tukar suisnya di halaman Akaun.`,
   accountEnded: 'Akses Instagram telah tamat. Sambungkan semula {name} dan balasannya akan bersambung dari tempat ia terhenti.',
   accountRulesWait: { other: '{count} peraturannya menunggu sehingga balasan dihidupkan.' },
   trying: 'Mencuba…',

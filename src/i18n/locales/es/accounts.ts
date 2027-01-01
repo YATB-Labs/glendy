@@ -36,7 +36,7 @@ export default {
   sheetDisconnectFailed: 'No se pudo desconectar {account}. Inténtalo de nuevo.',
   sheetChangeAccess: 'Cambiar acceso',
   sheetChooseAccess: 'Vuelve a conectar: elige el acceso',
-  sheetConfirm: `¿Desconectar {account}? ${siteConfig.name} dejará de sincronizarla y sus publicaciones saldrán de tu página Publicaciones. Quedan guardadas por si vuelves a conectarla.`,
+  sheetConfirmDisconnect: `¿Desconectar {account}? ${siteConfig.name} dejará de sincronizarla y sus publicaciones saldrán de tu página Cuentas. Quedan guardadas por si vuelves a conectarla.`,
   sheetConfirmForget: `¿Desconectar {account}? ${siteConfig.name} dejará de sincronizarla, cancelará sus publicaciones programadas y eliminará de aquí sus publicaciones, videos importados y estadísticas. Los videos de YouTube se conservan.`,
   sheetKeep: 'Conservar',
   disconnect: 'Desconectar',

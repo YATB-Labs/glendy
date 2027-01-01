@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'Video ya mafunzo',
   pageTutorialVideo: `Jinsi ya kutumia ${siteConfig.name}`,
   pageTutorialSoon: 'Inakuja hivi karibuni',
+  pageUnlimitedPlan: 'Mpango wa kila mwezi · Miito ya MCP bila kikomo',
   pageUsage: 'Miito {used} / {limit} ya MCP ya bila malipo · Inaanza upya {date} UTC',
   pageAgentConnected: 'Aliunganishwa {date}',
   pageAgentLastUsed: 'Alitumika mwisho {date}',

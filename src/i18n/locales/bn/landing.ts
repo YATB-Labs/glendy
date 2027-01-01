@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'আপনার এজেন্টের যা যা দরকার, সবই আছে',
   featureBoardTitle: 'দুজনের এক বোর্ড',
   featureBoardBody: 'আপনি যে বোর্ডে কাজ করেন, আপনার এজেন্টও সেখানেই করে। যেকোনো লেয়ার টেনে সরান, অ্যালাইন করুন, নতুন স্টাইল দিন, আপনার ব্র্যান্ডের রং ও ফন্টে।',
-  featureStylesTitle: 'আপনার ক্যারোসেল স্টাইল',
+  featureSavedStylesTitle: 'আপনার স্টাইল',
   featureStylesBody: `${siteConfig.name} আপনার স্টাইলের পছন্দ শিখে নেয়, আর যত ব্যবহার করেন তত ভালো হয়।`,
   featureUploadsTitle: 'আপনার সব মিডিয়া আপলোডের লাইব্রেরি',
   featureUploadsBody: 'আপনার ছবি ও ভিডিও, খুঁজে পাওয়া সহজ। কয়েকটি বেছে নিয়ে ক্যারোসেল বানান, অথবা আপনার এজেন্টকে তার কম্পিউটার থেকেই সরাসরি ফাইল পাঠাতে দিন।',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'চিরকাল',
   pricingFreeCalls: 'এক্সটার্নাল এজেন্ট কল, প্রতি সপ্তাহে',
   pricingMonthlyName: 'মাসিক',
+  pricingSeatPer: 'জনপ্রতি / মাস',
+  pricingUnlimitedCalls: '<strong>আনলিমিটেড</strong> এক্সটার্নাল এজেন্ট কল',
   pricingFreeReplies: `আনলিমিটেড অটো রিপ্লাই, সঙ্গে “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'আনলিমিটেড অটো রিপ্লাই, আরও {price} / মাস দিলে ওয়াটারমার্ক ছাড়া',
   buildItTitle: `${siteConfig.name} ফ্রিতে ব্যবহার করতে চান?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'কল শেষ হয়ে গেলে কী হবে?',
   faq9A: 'সোমবারের রিসেট পর্যন্ত আপনার এজেন্টের কল গ্রহণ করা হবে না। কাজ চালিয়ে যেতে মাসিক প্ল্যানে আপগ্রেড করুন।',
   faq10Q: 'মাসিক প্ল্যান কীভাবে কাজ করে?',
+  faq10Seats: `আপনার টিমের প্রত্যেকের জন্য মাসে ${SEAT_PRICE}, আর প্রত্যেকেই পাবেন আনলিমিটেড কল। কেউ যোগ দিলে সঙ্গে সঙ্গেই টাকা দিতে হয়, তবে শুধু বিলিং মেয়াদের বাকি দিনগুলোর জন্য। কেউ টিম ছাড়লে তাঁর অব্যবহৃত দিনগুলোর টাকা ক্রেডিট হিসেবে পরের বিল থেকে বাদ যায়।`,
   faq11Q: 'আমি কি যেকোনো সময় বাতিল করতে পারি?',
   faq11A: 'হ্যাঁ। যেকোনো সময় মাসিক প্ল্যান বাতিল করতে পারেন; যে মাসের টাকা দিয়েছেন, তার শেষ পর্যন্ত এটি চলবে।',
   faq12Q: 'আমি কোথায় পোস্ট করতে পারব?',

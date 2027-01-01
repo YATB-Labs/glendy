@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram {name} uchun izoh bildirishnomalarini hali tasdiqlamadi.',
   accountSwitchedOff: '{name} uchun javoblar oʻchirilgan.',
   accountNeedsPermission: `{name} uchun izohlarga javob berishga ${siteConfig.name} ruxsatga muhtoj.`,
-  accountUnavailable: `{name} uchun hozirgi ruxsatlar bilan Instagram ${siteConfig.name} ilovasiga izohlarga javob berish imkonini hali bera olmaydi. Ruxsatlarni “Postlar” sahifasidagi “Hisoblar” boʻlimida oʻzgartiring.`,
+  accountAccessUnavailable: `{name} uchun hozirgi ruxsatlar bilan Instagram ${siteConfig.name} ilovasiga izohlarga javob berish imkonini hali bera olmaydi. Ruxsatlarni “Hisoblar” sahifasida oʻzgartiring.`,
   accountEnded: 'Instagram ruxsati tugadi. Qayta ulang: {name}. Javoblar toʻxtagan joyidan davom etadi.',
   accountRulesWait: { one: 'Qoidasi javoblar yoqilishini kutmoqda.', other: '{count} ta qoidasi javoblar yoqilishini kutmoqda.' },
   trying: 'Urinilmoqda…',

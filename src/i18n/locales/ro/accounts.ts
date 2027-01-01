@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Contul {account} nu a putut fi deconectat. Încearcă din nou.',
   sheetChangeAccess: 'Modifică accesul',
   sheetChooseAccess: 'Reconectează: alege accesul',
-  sheetConfirm: `Deconectezi contul {account}? ${siteConfig.name} nu îl mai sincronizează, iar postările lui dispar din pagina Postări. Le păstrăm, în caz că îl reconectezi vreodată.`,
+  sheetConfirmDisconnect: `Deconectezi contul {account}? ${siteConfig.name} nu îl mai sincronizează, iar postările lui dispar din pagina Conturi. Le păstrăm, în caz că îl reconectezi vreodată.`,
   sheetConfirmForget: `Deconectezi contul {account}? ${siteConfig.name} nu îl mai sincronizează, îi anulează postările programate și îi șterge de aici postările, videoclipurile importate și statisticile. Videoclipurile de pe YouTube rămân.`,
   sheetKeep: 'Păstrează-l',
   disconnect: 'Deconectează',

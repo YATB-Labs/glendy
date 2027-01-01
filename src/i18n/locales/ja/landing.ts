@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'エージェントに必要なものを、すべて',
   featureBoardTitle: '一緒に使うボード',
   featureBoardBody: 'エージェントも同じボードで作業します。ブランドのカラーとフォントを使って、どのレイヤーもドラッグ、整列、スタイル変更ができます。',
-  featureStylesTitle: '自分のカルーセルスタイル',
+  featureSavedStylesTitle: '自分のスタイル',
   featureStylesBody: `${siteConfig.name}はスタイルの好みを学び、使うほどに良くなっていきます。`,
   featureUploadsTitle: 'アップロードをまとめて保管',
   featureUploadsBody: '写真も動画も検索できます。いくつか選んでカルーセルを作ることも、エージェントのパソコンから直接ファイルを送ってもらうこともできます。',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'ずっと',
   pricingFreeCalls: '回の外部エージェント呼び出し（週あたり）',
   pricingMonthlyName: '月額',
+  pricingSeatPer: '1人あたり / 月',
+  pricingUnlimitedCalls: '外部エージェント呼び出しは<strong>無制限</strong>',
   pricingFreeReplies: `自動返信は無制限（「sent with ${siteConfig.host}」付き）`,
   pricingMonthlyReplies: '自動返信は無制限。{price} / 月の追加で透かしなし',
   buildItTitle: `${siteConfig.name}を無料で使いたいですか？`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: '使い切るとどうなりますか？',
   faq9A: '月曜日のリセットまで、エージェントからの呼び出しは受け付けられません。続けて使うには、月額プランにアップグレードしてください。',
   faq10Q: '月額プランの仕組みは？',
+  faq10Seats: `チームのメンバー1人につき月${SEAT_PRICE}で、全員が呼び出しを無制限に使えます。誰かが参加すると、請求期間の残り日数分だけがすぐに請求されます。誰かがチームを抜けると、未使用の日数分は次回の請求額から差し引かれます。`,
   faq11Q: 'いつでも解約できますか？',
   faq11A: 'はい。月額プランはいつでも解約でき、お支払い済みの月の終わりまで使えます。',
   faq12Q: 'どこに投稿できますか？',

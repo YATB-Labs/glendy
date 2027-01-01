@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'لم يؤكد Instagram إشعارات التعليقات على {name} بعد.',
   accountSwitchedOff: 'الردود متوقفة على {name}.',
   accountNeedsPermission: `يحتاج ${siteConfig.name} إلى إذن للرد على التعليقات على {name}.`,
-  accountUnavailable: `لا يمكن لتطبيق Instagram منح ${siteConfig.name} صلاحية الرد على التعليقات مع الصلاحيات الحالية على {name} بعد. غيّر الصلاحيات من صفحة المنشورات، ضمن «الحسابات».`,
+  accountAccessUnavailable: `لا يمكن لتطبيق Instagram منح ${siteConfig.name} صلاحية الرد على التعليقات مع الصلاحيات الحالية على {name} بعد. غيّر الصلاحيات من صفحة الحسابات.`,
   accountEnded: 'انتهت صلاحية الوصول إلى Instagram. أعد ربط {name} لتُستأنف الردود من حيث توقفت.',
   accountRulesWait: { zero: 'لا توجد قواعد في الانتظار.', one: 'تنتظر قاعدته تفعيل الردود.', two: 'تنتظر قاعدتاه تفعيل الردود.', few: 'لديه {count} قواعد تنتظر تفعيل الردود.', many: 'لديه {count} قاعدة تنتظر تفعيل الردود.', other: 'لديه {count} قاعدة تنتظر تفعيل الردود.' },
   trying: 'جارٍ المحاولة…',

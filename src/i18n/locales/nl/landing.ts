@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Alles wat je agent nodig heeft',
   featureBoardTitle: 'Een bord dat jullie delen',
   featureBoardBody: 'Je agent werkt op hetzelfde bord als jij. Versleep elke laag, lijn hem uit en geef hem een nieuwe look, met de kleuren en lettertypen van je merk.',
-  featureStylesTitle: 'Je eigen carrouselstijlen',
+  featureSavedStylesTitle: 'Je eigen stijlen',
   featureStylesBody: `${siteConfig.name} leert je smaak kennen en wordt beter naarmate je het meer gebruikt.`,
   featureUploadsTitle: 'Een bibliotheek voor al je media-uploads',
   featureUploadsBody: 'Al je foto’s en video’s, doorzoekbaar. Kies er een paar en maak een carrousel, of laat je agent bestanden rechtstreeks vanaf zijn computer sturen.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'voor altijd',
   pricingFreeCalls: 'externe agentaanroepen per week',
   pricingMonthlyName: 'Maandelijks',
+  pricingSeatPer: 'per persoon / mnd',
+  pricingUnlimitedCalls: '<strong>Onbeperkt</strong> externe agentaanroepen',
   pricingFreeReplies: `Onbeperkt automatische antwoorden, met “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Onbeperkt automatische antwoorden, zonder watermerk voor {price} / mnd extra',
   buildItTitle: `Wil je ${siteConfig.name} gratis gebruiken?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Wat gebeurt er als ze op zijn?',
   faq9A: 'De aanroepen van je agent worden geweigerd tot de teller maandag weer op nul staat. Stap over op het maandabonnement om door te gaan.',
   faq10Q: 'Hoe werkt het maandabonnement?',
+  faq10Seats: `${SEAT_PRICE} per maand per persoon in je team, met voor iedereen onbeperkt aanroepen. Komt er iemand bij, dan betaal je meteen, alleen voor de resterende dagen van de factureringsperiode. Vertrekt er iemand, dan worden de ongebruikte dagen verrekend met je volgende factuur.`,
   faq11Q: 'Kan ik op elk moment opzeggen?',
   faq11A: 'Ja. Je kunt het maandabonnement op elk moment opzeggen. Het loopt dan door tot het einde van de maand waarvoor je hebt betaald.',
   faq12Q: 'Waar kan ik plaatsen?',

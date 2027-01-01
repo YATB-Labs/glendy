@@ -18,7 +18,7 @@ export default {
   scratchHeadline: 'Oppure inizia un carosello da zero',
   scratchShows: `Nella pagina Caroselli, Crea da zero apre una finestra. Si sceglie uno stile, si scrive un argomento e ${siteConfig.name} prepara la bozza del carosello, slide dopo slide.`,
   lookHeadline: 'Salva il tuo look una volta e riusalo ovunque',
-  lookStyleShows: 'Una slide cambia quando si sceglie uno stile di carosello. Caricamenti conserva foto e video da riusare.',
+  lookSavedStyleShows: 'Una slide cambia quando si sceglie uno stile. Caricamenti conserva foto e video da riusare.',
   calendarHeadline: 'Pubblica ora o programma per dopo',
   calendarShows: 'Un carosello viene programmato su tre account per giovedì alle 9:00 e compare nel calendario dei contenuti.',
   setupHeadline: 'Quattro rapidi passaggi per iniziare',

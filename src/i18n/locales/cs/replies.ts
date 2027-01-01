@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram zatím nepotvrdil oznámení o komentářích pro {name}.',
   accountSwitchedOff: 'Odpovědi pro {name} jsou vypnuté.',
   accountNeedsPermission: `${siteConfig.name} potřebuje oprávnění odpovídat na komentáře pro {name}.`,
-  accountUnavailable: `Instagram zatím nemůže ${siteConfig.name} povolit odpovědi na komentáře při současném přístupu pro {name}. Změňte jeho přepínače na stránce Příspěvky v části Účty.`,
+  accountAccessUnavailable: `Instagram zatím nemůže ${siteConfig.name} povolit odpovědi na komentáře při současném přístupu pro {name}. Změňte jeho přepínače na stránce Účty.`,
   accountEnded: 'Přístup k Instagramu skončil. Obnovte připojení pro {name} a odpovědi budou pokračovat tam, kde přestaly.',
   accountRulesWait: { one: 'Jeho pravidlo čeká, až budou odpovědi zapnuté.', few: 'Jeho {count} pravidla čekají, až budou odpovědi zapnuté.', other: 'Jeho {count} pravidel čeká, až budou odpovědi zapnuté.' },
   trying: 'Zkouší se to…',

@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Yhteyden katkaiseminen ei onnistunut: {account}. Yritä uudelleen.',
   sheetChangeAccess: 'Muuta käyttöoikeuksia',
   sheetChooseAccess: 'Yhdistä uudelleen: valitse käyttöoikeudet',
-  sheetConfirm: `Katkaistaanko yhteys tiliin {account}? ${siteConfig.name} lopettaa tilin synkronoinnin, ja sen julkaisut poistuvat Julkaisut-sivulta. Ne pysyvät tallessa, jos joskus yhdistät tilin uudelleen.`,
+  sheetConfirmDisconnect: `Katkaistaanko yhteys tiliin {account}? ${siteConfig.name} lopettaa tilin synkronoinnin, ja sen julkaisut poistuvat Tilit-sivulta. Ne pysyvät tallessa, jos joskus yhdistät tilin uudelleen.`,
   sheetConfirmForget: `Katkaistaanko yhteys tiliin {account}? ${siteConfig.name} lopettaa tilin synkronoinnin, peruu sen ajastetut julkaisut ja poistaa täältä sen julkaisut, tuodut videot ja analytiikan. YouTubessa olevat videot säilyvät.`,
   sheetKeep: 'Säilytä',
   disconnect: 'Katkaise yhteys',

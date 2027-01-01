@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Усе, що потрібно вашому агенту',
   featureBoardTitle: 'Спільна дошка',
   featureBoardBody: 'Ваш агент працює на тій самій дошці, що й ви. Перетягуйте, вирівнюйте та змінюйте будь-який шар, використовуючи кольори й шрифти свого бренду.',
-  featureStylesTitle: 'Ваші стилі каруселей',
+  featureSavedStylesTitle: 'Ваші стилі',
   featureStylesBody: `${siteConfig.name} вивчає ваші смаки й що далі, то краще їх розуміє.`,
   featureUploadsTitle: 'Медіатека для всіх ваших файлів',
   featureUploadsBody: 'Ваші фото й відео зі зручним пошуком. Виберіть кілька та створіть карусель або дозвольте агенту надсилати файли просто зі свого комп’ютера.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'назавжди',
   pricingFreeCalls: 'викликів зовнішніх агентів на тиждень',
   pricingMonthlyName: 'Місячний',
+  pricingSeatPer: 'за людину / міс.',
+  pricingUnlimitedCalls: '<strong>Необмежені</strong> виклики зовнішніх агентів',
   pricingFreeReplies: `Необмежені автовідповіді з текстом «sent with ${siteConfig.host}»`,
   pricingMonthlyReplies: 'Необмежені автовідповіді, без водяного знака з доплатою {price} / міс.',
   buildItTitle: `Хочете користуватися ${siteConfig.name} безкоштовно?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Що буде, коли виклики закінчаться?',
   faq9A: 'Виклики вашого агента відхилятимуться до оновлення в понеділок. Щоб працювати далі, перейдіть на місячний тариф.',
   faq10Q: 'Як працює місячний тариф?',
+  faq10Seats: `${SEAT_PRICE} на місяць за кожну людину у вашій команді, і кожна має необмежені виклики. Коли хтось приєднується, ви платите одразу, але лише за дні, що залишилися в розрахунковому періоді. Коли хтось виходить, суму за невикористані дні буде вирахувано з наступного рахунку.`,
   faq11Q: 'Чи можна скасувати будь-коли?',
   faq11A: 'Так. Місячний тариф можна скасувати будь-коли, і він діятиме до кінця оплаченого місяця.',
   faq12Q: 'Де можна публікувати?',

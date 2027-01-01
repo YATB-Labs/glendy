@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: '你的 AI 代理需要的一切',
   featureBoardTitle: '你們共用的畫板',
   featureBoardBody: '你的 AI 代理和你在同一個畫板上工作。用你的品牌顏色和字型，拖曳、對齊並重新設計任何圖層。',
-  featureStylesTitle: '你的輪播風格',
+  featureSavedStylesTitle: '你的風格',
   featureStylesBody: `${siteConfig.name} 會學習你的風格喜好，越用越懂你。`,
   featureUploadsTitle: '收納所有素材的素材庫',
   featureUploadsBody: '你的相片和影片，全都搜尋得到。選幾個來製作輪播，或讓你的 AI 代理直接從它的電腦傳送檔案。',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: '永久',
   pricingFreeCalls: '次外部 AI 代理呼叫 / 週',
   pricingMonthlyName: '月付',
+  pricingSeatPer: '每人 / 月',
+  pricingUnlimitedCalls: '<strong>無限次</strong>外部 AI 代理呼叫',
   pricingFreeReplies: `無限次自動回覆，附上「sent with ${siteConfig.host}」`,
   pricingMonthlyReplies: '無限次自動回覆，另加 {price} / 月即可移除浮水印',
   buildItTitle: `想免費使用 ${siteConfig.name} 嗎？`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: '用完之後會怎麼樣？',
   faq9A: '在週一重置之前，你的 AI 代理的呼叫會被拒絕。升級到月付方案即可繼續使用。',
   faq10Q: '月付方案如何運作？',
+  faq10Seats: `團隊中每人每月 ${SEAT_PRICE}，每個人都能無限次呼叫。有人加入時會立即收費，但只收取本期剩餘天數的費用。有人離開時，對方未使用天數的費用會在下一期帳單中折抵。`,
   faq11Q: '可以隨時取消嗎？',
   faq11A: '可以。你可以隨時取消月付方案，方案會持續到你已付費的那個月結束為止。',
   faq12Q: '可以發佈到哪些平台？',

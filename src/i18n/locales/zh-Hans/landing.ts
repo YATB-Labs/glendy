@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: '你的智能体需要的，这里都有',
   featureBoardTitle: '一块共用的画布',
   featureBoardBody: '你和智能体在同一块画布上工作。你可以拖动、对齐任意图层，或重新调整其样式，并使用你的品牌颜色和字体。',
-  featureStylesTitle: '你的轮播图风格',
+  featureSavedStylesTitle: '你的风格',
   featureStylesBody: `${siteConfig.name} 会了解你的风格喜好，越用越懂你。`,
   featureUploadsTitle: '所有素材，一处收藏',
   featureUploadsBody: '你的照片和视频，随时可搜索。选几个就能制作轮播图，也可以让智能体直接从它所在的电脑发送文件。',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: '永久',
   pricingFreeCalls: '次外部智能体调用/周',
   pricingMonthlyName: '月度套餐',
+  pricingSeatPer: '每人 / 月',
+  pricingUnlimitedCalls: '<strong>无限次</strong>外部智能体调用',
   pricingFreeReplies: `无限次自动回复，附带“sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: '无限次自动回复，另加 {price} / 月即可去除水印',
   buildItTitle: `想免费使用 ${siteConfig.name}？`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: '调用次数用完后会怎样？',
   faq9A: '在周一重置之前，智能体的调用会被拒绝。升级到月度套餐即可继续使用。',
   faq10Q: '月度套餐如何运作？',
+  faq10Seats: `团队中每人每月 ${SEAT_PRICE}，每个人都可以无限次调用。有人加入时需立即付款，但只收取本计费周期剩余天数的费用。有人离开时，其未使用天数的费用将在下一期账单中抵扣。`,
   faq11Q: '可以随时取消吗？',
   faq11A: '可以。你可以随时取消月度套餐，它会一直有效到你已付费的当月结束。',
   faq12Q: '可以发布到哪里？',

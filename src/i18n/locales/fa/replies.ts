@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram هنوز اعلان کامنت‌ها را برای {name} تأیید نکرده است.',
   accountSwitchedOff: 'پاسخ‌ها برای {name} غیرفعال هستند.',
   accountNeedsPermission: `${siteConfig.name} برای پاسخ دادن به کامنت‌های {name} به اجازه نیاز دارد.`,
-  accountUnavailable: `Instagram با دسترسی فعلی {name} هنوز نمی‌تواند پاسخ به کامنت‌ها را به ${siteConfig.name} بدهد. تنظیمات دسترسی آن را در صفحه «پست‌ها»، بخش «حساب‌ها» تغییر دهید.`,
+  accountAccessUnavailable: `Instagram با دسترسی فعلی {name} هنوز نمی‌تواند پاسخ به کامنت‌ها را به ${siteConfig.name} بدهد. تنظیمات دسترسی آن را در صفحه «حساب‌ها» تغییر دهید.`,
   accountEnded: 'دسترسی Instagram قطع شده است. {name} را دوباره متصل کنید تا پاسخ‌هایش از همان جا ادامه پیدا کنند.',
   accountRulesWait: { one: '{count} قانون آن تا فعال شدن پاسخ‌ها منتظر می‌ماند.', other: '{count} قانون آن تا فعال شدن پاسخ‌ها منتظر می‌مانند.' },
   trying: 'در حال تلاش…',

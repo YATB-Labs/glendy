@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: '{name}: Instagram এখনও কমেন্টের নোটিফিকেশন নিশ্চিত করেনি।',
   accountSwitchedOff: '{name}: রিপ্লাই বন্ধ করা আছে।',
   accountNeedsPermission: `{name}: কমেন্টের উত্তর দিতে ${siteConfig.name}-র অনুমতি দরকার।`,
-  accountUnavailable: `{name}: বর্তমান অ্যাক্সেসের সঙ্গে Instagram এখনও ${siteConfig.name}-কে কমেন্টের রিপ্লাই দেওয়ার অনুমতি দিতে পারে না। পোস্ট পেজের “অ্যাকাউন্ট” থেকে এর সুইচগুলো বদলে নিন।`,
+  accountAccessUnavailable: `{name}: বর্তমান অ্যাক্সেসের সঙ্গে Instagram এখনও ${siteConfig.name}-কে কমেন্টের রিপ্লাই দেওয়ার অনুমতি দিতে পারে না। “অ্যাকাউন্ট” পেজ থেকে এর সুইচগুলো বদলে নিন।`,
   accountEnded: 'Instagram অ্যাক্সেস শেষ হয়ে গেছে। {name} আবার কানেক্ট করুন, রিপ্লাই যেখানে থেমেছিল সেখান থেকেই চলবে।',
   accountRulesWait: { one: 'রিপ্লাই চালু না হওয়া পর্যন্ত এর {count}টি নিয়ম অপেক্ষায় থাকবে।', other: 'রিপ্লাই চালু না হওয়া পর্যন্ত এর {count}টি নিয়ম অপেক্ষায় থাকবে।' },
   trying: 'চেষ্টা চলছে…',

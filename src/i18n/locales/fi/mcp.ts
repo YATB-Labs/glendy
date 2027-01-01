@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'Opastusvideo',
   pageTutorialVideo: `Näin käytät ${siteConfig.name}ä`,
   pageTutorialSoon: 'Tulossa pian',
+  pageUnlimitedPlan: 'Kuukausitilaus · Rajattomasti MCP-kutsuja',
   pageUsage: '{used} / {limit} ilmaista MCP-kutsua · Nollautuu {date} UTC',
   pageAgentConnected: 'Yhdistetty {date}',
   pageAgentLastUsed: 'Käytetty viimeksi {date}',
