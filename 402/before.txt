@@ -1,0 +1,35 @@
+---
+pid: 5818
+cwd: "/agent/repos/glendy"
+command: "cd /agent/repos/glendy && GLENDY_DISABLE_CONTAINERS=1 node /tmp/repro-html-upload-ids.ts"
+title: "Rerun MCP repro with containers disabled"
+status: succeeded
+started_at: 2027-01-02T05:12:28.259Z
+running_for_ms: 20197    
+---
+verify: wrote a fake .dev.vars from .dev.vars.example with the fake AI server (TikTok/Meta/Apify/AI/YouTube on :3101–:3105). Infisical file restored on exit.
+tools/call request_media_upload -> {"ok":true,"brandId":"rp_b1","uploads":[{"fileName":"logo.png","uploadToken":"as_15ddfc15117f","uploadUrl":"[url]","method":"PUT","headers":{"content-type":"image/png","content-length
+request_media_upload {"ok":true,"tokens":["as_15ddfc15117f"]}
+PUT {"status":200}
+tools/call finalize_media_upload -> {"ok":true,"results":[{"uploadToken":"as_15ddfc15117f","ok":true,"uploadId":"as_15ddfc15117f","brandId":"rp_b1"}],"isError":false,"images":0}
+finalize_media_upload {"ok":true,"results":[{"uploadToken":"as_15ddfc15117f","ok":true,"uploadId":"as_15ddfc15117f","brandId":"rp_b1"}],"isError":false,"images":[]}
+tools/call create_carousel -> {"ok":true,"conversionId":"sc_8d2c5b51-8411-4b97-bec7-c1bc5df76490","carousel":{"id":"8d2c5b51-8411-4b97-bec7-c1bc5df76490","conversionId":"sc_8d2c5b51-8411-4b97-bec7-c1bc5df76490","brandId":"rp_b1","status":"draft","attempt":1,"errorCode":null,"title":"repro","revision":1,"model":null,"progress":nu
+create_carousel {"ok":true,"carouselId":"8d2c5b51-8411-4b97-bec7-c1bc5df76490","revision":1}
+tools/call list_uploads -> {"ok":true,"uploads":[{"uploadId":"as_15ddfc15117f","name":"logo","width":1024,"height":1024,"carouselCount":0,"createdAt":"2027-01-02T05:12:47.982Z"}],"nextCursor":null,"isError":false,"images":0}
+list_uploads {"ok":true,"ids":["as_15ddfc15117f"]}
+tools/call create_frame -> {"ok":false,"error":"invalid_op","index":0,"reason":"photo_not_found","message":"No photo with that id in this carousel. Use a photoId from list_carousel_photos, or an uploadId from list_uploads.","isError":true,"images":0}
+create_frame single-quoted as_ {"ok":false,"error":"invalid_op","index":0,"reason":"photo_not_found","message":"No photo with that id in this carousel. Use a photoId from list_carousel_photos, or an uploadId from list_uploads.","isError":true,"images":[]}
+tools/call create_frame -> {"ok":true,"frameIds":["sl_1c1cb34ee76d"],"revision":2,"hint":"Making more frames? Send them all in one create_frame call: frames takes many, as one revision.","isError":false,"images":0}
+create_frame double-quoted as_ (PR 309 path) {"ok":true,"frameIds":["sl_1c1cb34ee76d"],"revision":2,"hint":"Making more frames? Send them all in one create_frame call: frames takes many, as one revision.","isError":false,"images":[]}
+tools/call create_frame -> {"ok":true,"frameIds":["sl_46c0d969961c"],"revision":3,"hint":"Making more frames? Send them all in one create_frame call: frames takes many, as one revision.","isError":false,"images":0}
+create_frame photo layer as_ (workaround path) {"ok":true,"frameIds":["sl_46c0d969961c"],"revision":3,"hint":"Making more frames? Send them all in one create_frame call: frames takes many, as one revision.","isError":false,"images":[]}
+tools/call list_carousel_photos -> {"ok":true,"photos":[{"photoId":"ph_66e4bbed7e82","timeMs":null,"name":"logo"}],"isError":false,"images":0}
+list_carousel_photos {"ok":true,"photos":[{"photoId":"ph_66e4bbed7e82","timeMs":null,"name":"logo"}],"isError":false,"images":[]}
+REPRODUCED photo_not_found
+verify: removed the fake .dev.vars it wrote
+
+---
+exit_code: 0
+elapsed_ms: 20197
+ended_at: 2027-01-02T05:12:48.456Z
+---
