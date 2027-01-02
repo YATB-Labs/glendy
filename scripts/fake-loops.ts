@@ -9,7 +9,7 @@ export type FakeContact = { userId: string; email?: string; firstName?: string; 
 /** `contacts` is the audience by user id. `events` lists each event by user id. `requests` lists every call as `METHOD path`. */
 export async function startFakeLoops(port = FAKE_LOOPS_PORT) {
   const contacts = new Map<string, FakeContact>()
-  const events: { userId: string; eventName: string }[] = []
+  const events: { userId: string; eventName: string; eventProperties?: Record<string, string> }[] = []
   const requests: string[] = []
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://localhost:${port}`)

@@ -84,8 +84,8 @@ try {
     if (status !== 200) throw new Error(`the cron answered ${status}`)
     return JSON.stringify(loops.events)
   }
-  const told = JSON.stringify([{ userId: 'free', eventName: 'free_calls_reset' }])
-  expectEqual('the cron tells Loops about the one person on the free tier who used calls last week', await weekdayCron(), told)
+  const told = JSON.stringify([{ userId: 'free', eventName: 'free_calls_reset', eventProperties: { brandNames: 'free Studio' } }])
+  expectEqual('the cron tells Loops about the one person on the free tier who used calls last week, and names their brand', await weekdayCron(), told)
   show('sent to Loops', loops.events)
   show('D1 claims', claims())
   expectEqual('a second run sends nothing more', await weekdayCron(), told)

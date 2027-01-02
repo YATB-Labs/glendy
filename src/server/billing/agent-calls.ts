@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { FREE_WEEKLY_MCP_LIMIT, mcpWeekWindow, WEEK_MS } from '#/lib/billing'
 import { listBrands, ownedBrand, type BrandActor } from '#/server/brands'
 import { db } from '#/server/db/client'
-import { agentCallFreeWeeklyAlert, agentCallFreeWeeklyUsage, agentCallPeriodUsage, billingAnalyticsEvent, brandMember, profile } from '#/server/db/schema'
+import { agentCallFreeWeeklyAlert, agentCallFreeWeeklyUsage, agentCallPeriodUsage, billingAnalyticsEvent, brand, brandMember, profile } from '#/server/db/schema'
 import { inLoopsAudience, loopsReady, sendLoopsEvents } from '#/server/loops'
 import { captureBillingEvent } from './analytics'
 import { entitledPlan, planBrandIds, sendFreeWeeklyLimitAlert } from './call-plan'
@@ -136,7 +136,8 @@ const RESET_CLAIM = 'loops:free_calls_reset:'
 /**
  * Tells Loops, once per person and week, whose free calls came back on Monday, which starts a workflow there: people who
  * used some last week, want product updates, are in Loops, and are in a brand without a plan. Those who already spent this
- * week's are left out. The weekday cron runs it, so the days after Monday reach whoever a stopped run did not.
+ * week's are left out. The event names their brands without a plan, which share the calls. The weekday cron runs it, so
+ * the days after Monday reach whoever a stopped run did not.
  */
 export async function reportFreeCallsReset(now: Date) {
   if (!billingEnabled() || !loopsReady()) return
@@ -146,22 +147,26 @@ export async function reportFreeCallsReset(now: Date) {
   const keyPrefix = `${RESET_CLAIM}${startMs}:`
   const [members, planned] = await Promise.all([
     db
-      .select({ userId: lastWeek.userId, brandId: brandMember.brandId })
+      .select({ userId: lastWeek.userId, brandId: brand.id, brandName: brand.name })
       .from(lastWeek)
       .innerJoin(profile, and(eq(profile.userId, lastWeek.userId), eq(profile.productUpdates, true)))
       .innerJoin(brandMember, eq(brandMember.userId, lastWeek.userId))
+      .innerJoin(brand, eq(brand.id, brandMember.brandId))
       .where(
         and(
           eq(lastWeek.weekStartMs, startMs - WEEK_MS),
           notExists(db.select({ one: sql`1` }).from(billingAnalyticsEvent).where(eq(billingAnalyticsEvent.eventKey, sql`${keyPrefix} || ${lastWeek.userId}`))),
           notExists(db.select({ one: sql`1` }).from(thisWeek).where(and(eq(thisWeek.userId, lastWeek.userId), eq(thisWeek.weekStartMs, startMs), gte(thisWeek.callCount, FREE_WEEKLY_MCP_LIMIT)))),
         ),
-      ),
+      )
+      .orderBy(brand.name),
     planBrandIds(null, now.getTime()),
   ])
-  const people = new Set(members.filter(({ brandId }) => !planned.has(brandId)).map(({ userId }) => userId))
+  const freeBrands = new Map<string, string[]>()
+  for (const { userId, brandId, brandName } of members) if (!planned.has(brandId)) freeBrands.set(userId, [...(freeBrands.get(userId) ?? []), brandName])
+  const people = [...freeBrands].map(([userId, names]) => ({ userId, eventProperties: { brandNames: names.join(', ') } }))
   // Claimed before the send, so no run sends it twice. A failed send keeps its claim: a second email is worse than none.
-  await sendLoopsEvents('free_calls_reset', [...people], async (userId) => {
+  await sendLoopsEvents('free_calls_reset', people, async (userId) => {
     if (!(await inLoopsAudience(userId))) return false
     const claimed = await db.insert(billingAnalyticsEvent).values({ eventKey: keyPrefix + userId }).onConflictDoNothing().returning()
     return claimed.length > 0

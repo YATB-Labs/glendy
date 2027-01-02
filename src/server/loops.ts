@@ -1,6 +1,7 @@
 // Loops sends the product updates and tips. Self-hosted builds leave LOOPS_API_KEY unset, so nobody is ever added.
 // The privacy policy names what Loops gets: email address, name, account ID, sign-up date, and that someone hasn't
-// connected an AI agent or that their free weekly MCP calls reset. Send nothing else.
+// connected an AI agent or that their free weekly MCP calls reset, with the names of their brands without a plan. Send
+// nothing else.
 import { env, waitUntil } from 'cloudflare:workers'
 import { and, eq, gt, lte, notExists } from 'drizzle-orm'
 import { db } from './db/client'
@@ -62,19 +63,19 @@ export async function inLoopsAudience(userId: string) {
 
 const DAY_MS = 86_400_000
 
-/** Sends `eventName` for each person whom `claim` lets through, and throws at the end if any failed. */
-export async function sendLoopsEvents(eventName: string, userIds: string[], claim: (userId: string) => Promise<boolean> = async () => true) {
+/** Sends `eventName` for each person whom `claim` lets through, and throws at the end if any failed. An email can only use a property that is also on the event in Loops. */
+export async function sendLoopsEvents(eventName: string, people: { userId: string; eventProperties?: Record<string, string> }[], claim: (userId: string) => Promise<boolean> = async () => true) {
   const failures: unknown[] = []
   // shortcut: one at a time, which stays under Loops' 10 requests a second; use a Workflow past about 1,000 people a day.
-  for (const userId of userIds) {
+  for (const { userId, eventProperties } of people) {
     try {
       // By user ID alone, Loops refuses someone it doesn't have. With an email address it would add them.
-      if (await claim(userId)) await loops('POST', '/events/send', { userId, eventName })
+      if (await claim(userId)) await loops('POST', '/events/send', { userId, eventName, eventProperties })
     } catch (error) {
       failures.push(error)
     }
   }
-  if (failures.length) throw new Error(`Loops event ${eventName} failed for ${failures.length} of ${userIds.length}`, { cause: failures[0] })
+  if (failures.length) throw new Error(`Loops event ${eventName} failed for ${failures.length} of ${people.length}`, { cause: failures[0] })
 }
 
 /**
@@ -96,5 +97,5 @@ export async function reportUnconnected(now: Date) {
         notExists(db.select({ id: mcpOauthGrant.id }).from(mcpOauthGrant).where(eq(mcpOauthGrant.userId, user.id))),
       ),
     )
-  await sendLoopsEvents('agent_not_connected', people.map(({ userId }) => userId))
+  await sendLoopsEvents('agent_not_connected', people)
 }
