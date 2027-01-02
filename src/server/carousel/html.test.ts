@@ -43,6 +43,8 @@ describe('sanitizeHtml', () => {
 
   it('keeps an img only when it shows a photo by id', () => {
     expect(sanitizeHtml('<img src="photo:ph_abc12345" alt="Me" style="width:100%" />')).toBe('<img src="photo:ph_abc12345" alt="Me" style="width:100%" />')
+    expect(sanitizeHtml("<img src='photo:ph_abc12345'>")).toBe('<img src="photo:ph_abc12345" />')
+    expect(sanitizeHtml('<img src=photo:ph_abc12345>')).toBe('<img src="photo:ph_abc12345" />')
     for (const src of ['https://evil.co/a.png', '//evil.co/a.png', 'data:image/png;base64,AAAA', 'javascript:alert(1)', 'photo:nope', 'photo:ph_abc12345 x', 'frame:1200']) {
       expect(sanitizeHtml(`<div><img src="${src}" /></div>`)).toBe('<div></div>')
     }

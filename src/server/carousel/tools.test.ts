@@ -254,6 +254,14 @@ describe('the tool registry', () => {
       })) as { ok: true; frameIds: string[] }
       expect(created).toMatchObject({ ok: true })
 
+      const quoted = (await runTool(dana, 'create_frame', {
+        carouselId: 'c1',
+        frames: [{ layers: [{ ...card('as_upload001'), id: 'ly_html0006', html: "<div><img src='photo:as_upload001'></div>" }] }],
+      })) as { ok: true; frameIds: string[] }
+      expect(quoted).toMatchObject({ ok: true })
+      const quotedView = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; layers: { html: string }[] }[] }
+      expect(quotedView.frames.find((f) => f.id === quoted.frameIds[0])?.layers[0]?.html).toMatch(/src="photo:ph_[A-Za-z0-9]+"/)
+
       const view = (await runTool(dana, 'get_carousel', { carouselId: 'c1' })) as { frames: { id: string; layers: { html: string }[] }[] }
       const stored = view.frames.find((f) => f.id === created.frameIds[0])?.layers[0]?.html ?? ''
       expect(stored).toMatch(/src="photo:ph_[A-Za-z0-9]+"/)

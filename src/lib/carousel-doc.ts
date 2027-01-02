@@ -574,8 +574,19 @@ export function applyAll(doc: CarouselDoc, ops: readonly Op[]): { doc: CarouselD
 /** How an html layer's markup names one of the carousel's photos, as an img's src: `photo:` and the photo's id. */
 export const PHOTO_REF = /photo:([a-z]{2}_[A-Za-z0-9]{8,})/
 
+/** An img `src` that names a photo. Agents write `"`, `'`, or no quotes; sanitize-html keeps all three and stores `"`. */
+const photoSrcAttr = () => new RegExp(`src\\s*=\\s*(?:"${PHOTO_REF.source}"|'${PHOTO_REF.source}'|${PHOTO_REF.source})`, 'gi')
+const photoSrcId = (match: RegExpMatchArray) => match[1] ?? match[2] ?? match[3]
+
 /** The photo ids an html layer's markup shows, in order, each once. */
-export const photoRefs = (html: string) => [...new Set(Array.from(html.matchAll(new RegExp(`src="${PHOTO_REF.source}"`, 'g')), (m) => m[1]))]
+export const photoRefs = (html: string) => [...new Set(Array.from(html.matchAll(photoSrcAttr()), photoSrcId))]
+
+/** Rewrites each photo `src`. `next` returns the new src value, or undefined to leave that tag as written. */
+export const rewritePhotoSrc = (html: string, next: (id: string) => string | undefined) =>
+  html.replace(photoSrcAttr(), (match, quoted: string, single: string, bare: string) => {
+    const src = next(quoted ?? single ?? bare)
+    return src === undefined ? match : `src="${src}"`
+  })
 
 /** Every photo a slide shows, each once: its photo layers', and those its html layers name. */
 export const slidePhotos = (slide: Slide) => [...new Set(slide.layers.flatMap((l) => (l.type === 'photo' ? [l.photoId] : l.type === 'html' ? photoRefs(l.html) : [])))]

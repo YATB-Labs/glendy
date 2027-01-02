@@ -26,6 +26,7 @@ import {
   Op,
   photoLayer,
   photoRefs,
+  rewritePhotoSrc,
   slidePhotos,
   type HtmlLayer,
   type ShapeLayer,
@@ -409,6 +410,8 @@ describe('schemas', () => {
 
   it('finds the photos an html layer shows, each once', () => {
     expect(photoRefs('<img src="photo:ph_abc12345"><img src="photo:ph_abc12345" /><p>photo:ph_notasrc1</p><img src="photo:ph_def67890">')).toEqual(['ph_abc12345', 'ph_def67890'])
+    expect(photoRefs("<img src='photo:ph_abc12345'><img src=photo:ph_def67890>")).toEqual(['ph_abc12345', 'ph_def67890'])
+    expect(rewritePhotoSrc("<img src='photo:ph_abc12345'>", (id) => (id === 'ph_abc12345' ? 'photo:ph_rewritten1' : undefined))).toBe('<img src="photo:ph_rewritten1">')
   })
 
   it('fills, replaces and zooms a photo layer as one undoable layer.update each, and never gives another layer a photo', () => {

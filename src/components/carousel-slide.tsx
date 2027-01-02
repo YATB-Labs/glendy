@@ -3,7 +3,7 @@
 // width: geometry is stored as fractions of the slide, so a 48px cover and a 1080px export are the same picture.
 import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { aspectRatio, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, type Aspect, type Crop, type HtmlLayer, type Layer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
+import { aspectRatio, DEFAULT_TEXT_LINE_HEIGHT, DESIGN_WIDTH, rewritePhotoSrc, type Aspect, type Crop, type HtmlLayer, type Layer, type ShapeLayer, type Slide, type TextLayer } from '#/lib/carousel-doc'
 import { coverBox, photoLookStyle, photoRadius, turnedSpan, type PhotoLook } from '#/lib/carousel-geometry'
 import { isLineShape, linePath, resolvedShapeStyle, shapeRadiusPx, shapeStrokePx } from '#/lib/carousel-shape'
 
@@ -144,8 +144,7 @@ const attr = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '
  */
 function HtmlContent({ layer, width, photoSrc }: { layer: HtmlLayer; width: number; photoSrc: (photoId: string) => string }) {
   const scope = useId().replace(/[^\w-]/g, '')
-  const html = layer.html
-    .replace(/src="photo:([^"]+)"/g, (_, id: string) => `src="${attr(photoSrc(id))}"`)
+  const html = rewritePhotoSrc(layer.html, (id) => attr(photoSrc(id)))
     .replace(/ id="([^"]*)"/g, ` id="${scope}-$1"`)
     .replace(/url\(#([^)]*)\)/g, `url(#${scope}-$1)`)
   return (
