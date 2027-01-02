@@ -5,7 +5,7 @@
 import { env } from 'cloudflare:workers'
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import { applyAll, availableFramePos, BOARD_ID, cloneSlide, docBytes, finalSlots, findContainer, frameSequenceOps, Id, MAX_DOC_BYTES, newId, PHOTO_REF, round, slidePhotos, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
+import { applyAll, availableFramePos, BOARD_ID, cloneSlide, docBytes, finalSlots, findContainer, frameSequenceOps, Id, MAX_DOC_BYTES, newId, rewritePhotoSrc, round, slidePhotos, type CarouselDoc, type Op, type Slide } from '#/lib/carousel-doc'
 import { db } from '#/server/db/client'
 import { carouselPhoto } from '#/server/db/schema'
 import { invalidInput, notBoth, oneOf, received, zodIssues, type InputIssue } from '#/server/input-issues'
@@ -115,12 +115,11 @@ async function importPhotos(actor: Actor, source: Carousel, target: Carousel, ph
 
 /** A copy of `slide` with fresh ids, its photo layers and its html layers' `photo:` images pointing at `ids`' photos. */
 export function copySlide(slide: Slide, ids: ReadonlyMap<string, string>): Slide {
-  const html = new RegExp(`src="${PHOTO_REF.source}"`, 'g')
   const copy = cloneSlide(slide)
   return {
     ...copy,
     layers: copy.layers.map((l) =>
-      l.type === 'photo' ? { ...l, photoId: ids.get(l.photoId) ?? l.photoId } : l.type === 'html' ? { ...l, html: l.html.replace(html, (match, id: string) => (ids.has(id) ? `src="photo:${ids.get(id)}"` : match)) } : l,
+      l.type === 'photo' ? { ...l, photoId: ids.get(l.photoId) ?? l.photoId } : l.type === 'html' ? { ...l, html: rewritePhotoSrc(l.html, (id) => (ids.has(id) ? `photo:${ids.get(id)}` : undefined)) } : l,
     ),
   }
 }

@@ -3,7 +3,7 @@
 // operation it calls. Boxes in agentView are px on the design canvas (./agent-edits.ts).
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { applyAll, Aspect, ASPECT_HINT, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, PHOTO_REF, photoRefs, PhotoLayer, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
+import { applyAll, Aspect, ASPECT_HINT, availableFramePos, BOARD_ID, type CarouselDoc, Color, DEFAULT_FRAME_BACKGROUND, DEFAULT_TEXT_LETTER_SPACING, DEFAULT_TEXT_LINE_HEIGHT, duplicateFrameOps, finalSlots, findContainer, framePos, HtmlLayer, Id, type Layer, LayerPatch, newId, Op, photoRefs, PhotoLayer, rewritePhotoSrc, round, ShapeLayer, TextLayer } from '#/lib/carousel-doc'
 import { resolvedShapeStyle } from '#/lib/carousel-shape'
 import { addLayoutOps, SLIDE_LAYOUTS } from '#/lib/slide-layouts'
 import { ownedBrand, memberOf } from '#/server/brands'
@@ -375,8 +375,7 @@ async function resolveHtmlPhotos(actor: Actor, carouselId: string, html: string,
     ids.set(photoId, resolved.photoId)
   }
   if (ids.size === 0) return { ok: true, html }
-  const src = new RegExp(`src="${PHOTO_REF.source}"`, 'g')
-  return { ok: true, html: html.replace(src, (match, id: string) => (ids.has(id) ? `src="photo:${ids.get(id)}"` : match)) }
+  return { ok: true, html: rewritePhotoSrc(html, (id) => (ids.has(id) ? `photo:${ids.get(id)}` : undefined)) }
 }
 
 async function resolveBoardLayer(actor: Actor, carouselId: string, layer: BoardLayerInput, cache: Map<string, string>): Promise<{ ok: true; layer: Layer } | PhotoRefusal> {

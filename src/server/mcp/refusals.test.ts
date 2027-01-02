@@ -186,7 +186,7 @@ describe('an id that finds nothing', () => {
       const carouselId = await create()
       const created = await call('create_frame', {
         carouselId,
-        frames: [{ layers: [{ type: 'html', name: 'hook', html: '<div><img src="photo:as_upload001" /></div>', x: 0, y: 0, w: 1, h: 1, opacity: 1 }] }],
+        frames: [{ layers: [{ type: 'html', name: 'hook', html: "<div><img src='photo:as_upload001' /></div>", x: 0, y: 0, w: 1, h: 1, opacity: 1 }] }],
       })
       expect(created).toMatchObject({ ok: true })
       const board = await read(carouselId)
