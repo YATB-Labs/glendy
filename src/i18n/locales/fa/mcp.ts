@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'ویدیوی آموزشی',
   pageTutorialVideo: `روش استفاده از ${siteConfig.name}`,
   pageTutorialSoon: 'به‌زودی',
+  pageUnlimitedPlan: 'طرح ماهانه · فراخوانی نامحدود MCP',
   pageUsage: '{used} از {limit} فراخوانی رایگان MCP · بازنشانی در {date} UTC',
   pageAgentConnected: 'اتصال: {date}',
   pageAgentLastUsed: 'آخرین استفاده: {date}',

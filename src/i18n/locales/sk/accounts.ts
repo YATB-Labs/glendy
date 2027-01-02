@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Účet {account} sa nepodarilo odpojiť. Skúste to znova.',
   sheetChangeAccess: 'Zmeniť prístup',
   sheetChooseAccess: 'Znova pripojiť: vybrať prístup',
-  sheetConfirm: `Odpojiť účet {account}? ${siteConfig.name} ho prestane synchronizovať a jeho príspevky zmiznú zo stránky Príspevky. Zostanú odložené pre prípad, že ho znova pripojíte.`,
+  sheetConfirmDisconnect: `Odpojiť účet {account}? ${siteConfig.name} ho prestane synchronizovať a jeho príspevky zmiznú zo stránky Účty. Zostanú odložené pre prípad, že ho znova pripojíte.`,
   sheetConfirmForget: `Odpojiť {account}? ${siteConfig.name} prestane kanál synchronizovať, zruší jeho naplánované príspevky a odstráni odtiaľto jeho príspevky, importované videá a štatistiky. Videá na YouTube zostanú.`,
   sheetKeep: 'Ponechať',
   disconnect: 'Odpojiť',

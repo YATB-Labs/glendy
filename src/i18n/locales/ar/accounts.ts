@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'تعذّر إلغاء ربط {account}. أعد المحاولة.',
   sheetChangeAccess: 'تغيير الصلاحيات',
   sheetChooseAccess: 'إعادة الربط: اختيار الصلاحيات',
-  sheetConfirm: `هل تريد إلغاء ربط {account}؟ سيتوقف ${siteConfig.name} عن مزامنته وستختفي منشوراته من صفحة المنشورات. وستبقى محفوظة إذا أعدت ربطه يومًا ما.`,
+  sheetConfirmDisconnect: `هل تريد إلغاء ربط {account}؟ سيتوقف ${siteConfig.name} عن مزامنته وستختفي منشوراته من صفحة الحسابات. وستبقى محفوظة إذا أعدت ربطه يومًا ما.`,
   sheetConfirmForget: `هل تريد إلغاء ربط {account}؟ سيتوقف ${siteConfig.name} عن مزامنته، وسيلغي منشوراته المجدولة، وسيحذف من هنا منشوراته والفيديوهات المستوردة منه وتحليلاته. وستبقى الفيديوهات على YouTube.`,
   sheetKeep: 'الإبقاء عليه',
   disconnect: 'إلغاء الربط',

@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Impossible de déconnecter {account}. Réessayez.',
   sheetChangeAccess: 'Modifier l’accès',
   sheetChooseAccess: 'Reconnecter : choisir l’accès',
-  sheetConfirm: `Déconnecter {account} ? ${siteConfig.name} arrête de synchroniser ce compte et ses publications disparaissent de votre page Publications. Elles sont mises de côté au cas où vous le reconnecteriez.`,
+  sheetConfirmDisconnect: `Déconnecter {account} ? ${siteConfig.name} arrête de synchroniser ce compte et ses publications disparaissent de votre page Comptes. Elles sont mises de côté au cas où vous le reconnecteriez.`,
   sheetConfirmForget: `Déconnecter {account} ? ${siteConfig.name} arrête de synchroniser ce compte, annule ses publications programmées et supprime d’ici ses publications, ses vidéos importées et ses statistiques. Les vidéos sur YouTube sont conservées.`,
   sheetKeep: 'Le garder',
   disconnect: 'Déconnecter',

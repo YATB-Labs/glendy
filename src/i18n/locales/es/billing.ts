@@ -10,6 +10,12 @@ export default {
   planCancels: 'Se cancela el {date}',
   planActive: 'Activo',
   planPaymentFailed: 'El último pago falló. Actualiza tu método de pago para reactivar el plan. Mientras tanto se aplican las llamadas gratuitas semanales.',
+  planUnlimited: 'Llamadas MCP ilimitadas',
+  planUnlimitedOnHold: 'Llamadas MCP ilimitadas en pausa',
+  planPeriodCalls: { one: '{calls} llamada en este periodo de facturación', other: '{calls} llamadas en este periodo de facturación' },
+  planSeats: { one: '{count} licencia', other: '{count} licencias' },
+  planTeamHint: 'Cada persona del equipo tiene una licencia. Cuando alguien se une, se hace un cargo inmediato en tu tarjeta, solo por los días que quedan del periodo de facturación. Cuando alguien se va, sus días sin usar se descuentan de tu próxima factura.',
+  planTeam: 'Gestionar equipo',
   // Follows the number of calls.
   planPerMonth: '${amount}/mes',
   planEnds: 'Termina el {date}',
@@ -17,6 +23,7 @@ export default {
   planUpdatePayment: 'Actualizar pago',
   planManage: 'Gestionar suscripción',
   changePaymentFailed: 'El pago no se completó, así que no cambió nada. Actualiza tu tarjeta en la página Facturación e inténtalo de nuevo.',
+  changePending: 'Ya hay programado un cambio en tu plan para el próximo periodo. Deshazlo en la página Facturación o inténtalo de nuevo cuando se haya aplicado.',
   changeFailed: 'No se pudo hacer el cambio. Inténtalo de nuevo en un momento.',
   repliesTitle: 'Quita la marca de agua',
   repliesOnTitle: 'El complemento sin marca de agua está activo',
@@ -37,6 +44,8 @@ export default {
   repliesUnavailable: 'Ahora no es posible quitar la marca de agua. Inténtalo más tarde.',
   repliesCancel: 'Cancelar complemento',
   repliesCancelHint: 'Si cancelas, la marca de agua vuelve de inmediato y los días sin usar se descuentan de tu próxima factura.',
+  cardSeatPrice: '{price}/mes por persona, llamadas MCP ilimitadas',
+  cardSubscribeTeam: { one: 'Suscribirse para {count} persona · {total}/mes', other: 'Suscribirse para {count} personas · {total}/mes' },
 
   cardOpening: 'Abriendo el pago…',
   cardUnavailable: 'Los planes mensuales no están disponibles ahora. Inténtalo más tarde.',
@@ -51,6 +60,7 @@ export default {
 
   freeTitle: 'Gratis',
   freeAllowance: '{limit} llamadas MCP / semana',
+  freeAllUsed: 'Ya usaste las {limit} llamadas MCP gratuitas de esta semana. Suscríbete abajo para tener llamadas ilimitadas o espera al reinicio del lunes.',
   freeUsage: '{used} / {limit} llamadas MCP gratuitas esta semana',
   freeUsageLabel: 'Llamadas MCP gratuitas usadas esta semana',
   freeResets: 'Se reinicia el {date} · 00:00 UTC',

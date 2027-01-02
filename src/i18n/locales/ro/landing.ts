@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Tot ce îi trebuie agentului tău',
   featureBoardTitle: 'O tablă comună',
   featureBoardBody: 'Agentul tău lucrează pe aceeași tablă cu tine. Trage, aliniază și restilizează orice strat, cu fonturile și culorile brandului tău.',
-  featureStylesTitle: 'Stilurile tale de carusel',
+  featureSavedStylesTitle: 'Stilurile tale',
   featureStylesBody: `${siteConfig.name} îți învață gusturile și devine mai bun cu cât îl folosești mai mult.`,
   featureUploadsTitle: 'O bibliotecă pentru toate fișierele tale media',
   featureUploadsBody: 'Fotografiile și videoclipurile tale, ușor de căutat. Alege câteva și creează un carusel sau lasă agentul să trimită fișiere direct din computerul lui.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'pentru totdeauna',
   pricingFreeCalls: 'de apeluri de la agenți externi pe săptămână',
   pricingMonthlyName: 'Lunar',
+  pricingSeatPer: 'de persoană / lună',
+  pricingUnlimitedCalls: 'Apeluri <strong>nelimitate</strong> de la agenți externi',
   pricingFreeReplies: `Răspunsuri automate nelimitate, cu „sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Răspunsuri automate nelimitate, fără filigran pentru {price} în plus pe lună',
   buildItTitle: `Vrei să folosești ${siteConfig.name} gratuit?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Ce se întâmplă când le termin?',
   faq9A: 'Apelurile agentului tău sunt refuzate până la resetarea de luni. Treci la abonamentul Lunar ca să continui.',
   faq10Q: 'Cum funcționează abonamentul Lunar?',
+  faq10Seats: `${SEAT_PRICE} pe lună pentru fiecare persoană din echipa ta, cu apeluri nelimitate pentru fiecare. Când cineva se alătură, plătești imediat, doar pentru zilele rămase din perioada de facturare. Când cineva pleacă, zilele nefolosite se scad din următoarea factură.`,
   faq11Q: 'Pot anula oricând?',
   faq11A: 'Da. Poți anula oricând abonamentul Lunar, iar el rămâne activ până la sfârșitul lunii plătite.',
   faq12Q: 'Unde pot posta?',

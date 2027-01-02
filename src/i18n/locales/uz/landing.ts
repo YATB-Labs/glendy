@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Agentingizga kerak boʻlgan hamma narsa',
   featureBoardTitle: 'Umumiy doska',
   featureBoardBody: 'Agentingiz siz bilan bir doskada ishlaydi. Istalgan qatlamni torting, tekislang va brendingiz rang va shriftlari bilan bezang.',
-  featureStylesTitle: 'Karusel uslublaringiz',
+  featureSavedStylesTitle: 'Uslublaringiz',
   featureStylesBody: `${siteConfig.name} didingizni oʻrganadi va ishlatganingiz sari yaxshilanib boradi.`,
   featureUploadsTitle: 'Barcha media fayllaringiz uchun kutubxona',
   featureUploadsBody: 'Foto va videolaringiz qidiruvi bilan bir joyda. Bir nechtasini tanlab karusel yarating yoki agentingiz fayllarni toʻgʻridan-toʻgʻri oʻz kompyuteridan yuborsin.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'umrbod',
   pricingFreeCalls: 'tashqi agent chaqiruvi haftasiga',
   pricingMonthlyName: 'Oylik',
+  pricingSeatPer: 'kishi boshiga / oy',
+  pricingUnlimitedCalls: '<strong>Cheksiz</strong> tashqi agent chaqiruvlari',
   pricingFreeReplies: `Cheksiz avtojavoblar, “sent with ${siteConfig.host}” yozuvi bilan`,
   pricingMonthlyReplies: 'Cheksiz avtojavoblar, oyiga yana {price} evaziga suv belgisisiz',
   buildItTitle: `${siteConfig.name} xizmatidan bepul foydalanmoqchimisiz?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Chaqiruvlar tugab qolsa, nima boʻladi?',
   faq9A: 'Dushanba kungi yangilanishgacha agentingiz chaqiruvlari rad etiladi. Davom etish uchun Oylik tarifga oʻting.',
   faq10Q: 'Oylik tarif qanday ishlaydi?',
+  faq10Seats: `Jamoangizdagi har bir kishi uchun oyiga ${SEAT_PRICE} toʻlaysiz va ularning har biri cheksiz chaqiruvlardan foydalanadi. Kimdir qoʻshilsa, darhol toʻlaysiz, lekin faqat toʻlov davrining qolgan kunlari uchun. Kimdir ketsa, uning ishlatilmagan kunlari puli keyingi toʻlovingizdan chegiriladi.`,
   faq11Q: 'Istalgan vaqtda bekor qila olamanmi?',
   faq11A: 'Ha. Oylik tarifni istalgan vaqtda bekor qiling, u toʻlangan oy oxirigacha ishlaydi.',
   faq12Q: 'Qayerga joylay olaman?',

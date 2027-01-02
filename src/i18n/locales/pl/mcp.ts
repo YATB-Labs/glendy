@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'Samouczek wideo',
   pageTutorialVideo: `Jak korzystać z ${siteConfig.name}`,
   pageTutorialSoon: 'Wkrótce',
+  pageUnlimitedPlan: 'Plan miesięczny · Wywołania MCP bez limitu',
   pageUsage: 'Bezpłatne wywołania MCP: {used} / {limit} · Odnowienie: {date} UTC',
   pageAgentConnected: 'Połączono {date}',
   pageAgentLastUsed: 'Ostatnie użycie: {date}',

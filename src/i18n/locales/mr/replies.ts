@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: '{name}: Instagram ने अजून कमेंट सूचनांची खात्री केलेली नाही.',
   accountSwitchedOff: '{name}: रिप्लाय बंद केलेले आहेत.',
   accountNeedsPermission: `{name}: कमेंट्सना उत्तर देण्यासाठी ${siteConfig.name} ला परवानगी आवश्यक आहे.`,
-  accountUnavailable: `{name}: सध्याच्या ॲक्सेससह Instagram अजून ${siteConfig.name} ला कमेंट रिप्लाय देऊ शकत नाही. पोस्ट पेजवर “खाती” मध्ये याचे पर्याय बदला.`,
+  accountAccessUnavailable: `{name}: सध्याच्या ॲक्सेससह Instagram अजून ${siteConfig.name} ला कमेंट रिप्लाय देऊ शकत नाही. “खाती” पेजवर याचे पर्याय बदला.`,
   accountEnded: 'Instagram चा ॲक्सेस संपला. {name} पुन्हा कनेक्ट करा, आणि रिप्लाय जिथे थांबले होते तिथून सुरू होतील.',
   accountRulesWait: { one: 'रिप्लाय सुरू होईपर्यंत याचा नियम थांबलेला राहील.', other: 'रिप्लाय सुरू होईपर्यंत याचे {count} नियम थांबलेले राहतील.' },
   trying: 'प्रयत्न सुरू…',

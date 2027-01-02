@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram још није потврдио обавештења о коментарима за {name}.',
   accountSwitchedOff: 'Одговори су искључени за {name}.',
   accountNeedsPermission: `${siteConfig.name} нема дозволу да одговара на коментаре за {name}.`,
-  accountUnavailable: `Instagram још не може да дозволи да ${siteConfig.name} одговара на коментаре уз тренутни приступ за {name}. Промените прекидаче на страници Објаве, у одељку Налози.`,
+  accountAccessUnavailable: `Instagram још не може да дозволи да ${siteConfig.name} одговара на коментаре уз тренутни приступ за {name}. Промените прекидаче на страници Налози.`,
   accountEnded: 'Приступ Instagram-у је престао. Поново повежите {name} и одговори настављају тамо где су стали.',
   accountRulesWait: { one: '{count} правило чека да укључите одговоре.', few: '{count} правила чекају да укључите одговоре.', other: '{count} правила чека да укључите одговоре.' },
   trying: 'Покушавамо…',

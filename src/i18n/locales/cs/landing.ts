@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Všechno, co váš agent potřebuje',
   featureBoardTitle: 'Tabule, kterou sdílíte',
   featureBoardBody: 'Váš agent pracuje na stejné tabuli jako vy. Přesouvejte, zarovnávejte a měňte styl každé vrstvy v barvách a písmech své značky.',
-  featureStylesTitle: 'Vaše styly karuselů',
+  featureSavedStylesTitle: 'Vaše styly',
   featureStylesBody: `${siteConfig.name} se učí váš vkus a s každým použitím je lepší.`,
   featureUploadsTitle: 'Knihovna všech vašich nahraných médií',
   featureUploadsBody: 'Vaše fotky a videa, ve kterých jde hledat. Vyberte jich pár a vytvořte karusel, nebo nechte agenta poslat soubory rovnou z jeho počítače.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'napořád',
   pricingFreeCalls: 'volání externího agenta týdně',
   pricingMonthlyName: 'Měsíční',
+  pricingSeatPer: 'za osobu / měs.',
+  pricingUnlimitedCalls: '<strong>Neomezená</strong> volání externího agenta',
   pricingFreeReplies: `Neomezené automatické odpovědi s textem „sent with ${siteConfig.host}“`,
   pricingMonthlyReplies: 'Neomezené automatické odpovědi, bez vodoznaku za příplatek {price} / měs.',
   buildItTitle: `Chcete používat ${siteConfig.name} zdarma?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Co se stane, když mi volání dojdou?',
   faq9A: 'Volání vašeho agenta se budou až do pondělního obnovení odmítat. Pokud chcete pokračovat, přejděte na měsíční tarif.',
   faq10Q: 'Jak funguje měsíční tarif?',
+  faq10Seats: `${SEAT_PRICE} měsíčně za každou osobu ve vašem týmu a každá má neomezená volání. Když se někdo přidá, zaplatíte hned, ale jen za zbývající dny fakturačního období. Když někdo odejde, částka za nevyužité dny se odečte z příští faktury.`,
   faq11Q: 'Můžu předplatné kdykoli zrušit?',
   faq11A: 'Ano. Měsíční tarif můžete kdykoli zrušit a poběží do konce měsíce, který máte zaplacený.',
   faq12Q: 'Kam můžu zveřejňovat?',

@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Hindi pa kinukumpirma ng Instagram ang mga notification ng komento para sa {name}.',
   accountSwitchedOff: 'Naka-off ang mga reply para sa {name}.',
   accountNeedsPermission: `Kailangan ng ${siteConfig.name} ng pahintulot na sumagot sa mga komento sa {name}.`,
-  accountUnavailable: `Hindi pa maibibigay ng Instagram sa ${siteConfig.name} ang pagsagot sa mga komento gamit ang kasalukuyang access ng {name}. Baguhin ang mga switch nito sa Mga post, sa ilalim ng Mga account.`,
+  accountAccessUnavailable: `Hindi pa maibibigay ng Instagram sa ${siteConfig.name} ang pagsagot sa mga komento gamit ang kasalukuyang access ng {name}. Baguhin ang mga switch nito sa page na Mga account.`,
   accountEnded: 'Natapos na ang access sa Instagram. Ikonekta ulit ang {name} at magpapatuloy ang mga reply nito kung saan huminto.',
   accountRulesWait: { one: 'Naghihintay ang {count} rule nito hanggang ma-on ang mga reply.', other: 'Naghihintay ang {count} rule nito hanggang ma-on ang mga reply.' },
   trying: 'Sinusubukan…',

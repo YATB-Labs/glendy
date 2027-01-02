@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: '{account} hisobini uzib boʻlmadi. Qayta urinib koʻring.',
   sheetChangeAccess: 'Ruxsatlarni oʻzgartirish',
   sheetChooseAccess: 'Qayta ulash: ruxsatlarni tanlash',
-  sheetConfirm: `{account} hisobi uzilsinmi? ${siteConfig.name} uni sinxronlashni toʻxtatadi va postlari “Postlar” sahifasidan olinadi. Hisobni qayta ulasangiz, ular saqlangan boʻladi.`,
+  sheetConfirmDisconnect: `{account} hisobi uzilsinmi? ${siteConfig.name} uni sinxronlashni toʻxtatadi va postlari “Hisoblar” sahifasidan olinadi. Hisobni qayta ulasangiz, ular saqlangan boʻladi.`,
   sheetConfirmForget: `{account} hisobi uzilsinmi? ${siteConfig.name} uni sinxronlashni toʻxtatadi, rejalashtirilgan postlarini bekor qiladi hamda bu yerdagi postlari, import qilingan videolari va statistikasini oʻchiradi. YouTubedagi videolar qoladi.`,
   sheetKeep: 'Qoldirish',
   disconnect: 'Uzish',

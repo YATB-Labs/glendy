@@ -16,10 +16,10 @@ export default {
   errorBadSlides: 'Esas diapositivas ya no están en el carrusel. Vuelve a cargar y elige de nuevo.',
   fileTooLarge: '{name} pesa {size}. El límite es de 10 MB por diapositiva.',
   fileRefused: '{name}: {reason}',
-  libraryIntro: 'Estilos que tu agente sigue al diseñar tus carruseles.',
+  libraryAbout: 'Estilos guardados que tu agente sigue cuando diseña para ti.',
 
   libraryEmptyTitle: '¿Cuál es tu estilo?',
-  libraryEmptyPitch: `Muéstrale a ${siteConfig.name} las diapositivas que te habría gustado crear y cuenta qué te encanta de ellas. Tus carruseles se verán como tú desde el principio.`,
+  libraryEmptyAbout: `Muéstrale a ${siteConfig.name} las diapositivas que te habría gustado crear y cuenta qué te encanta de ellas. Tus diseños se verán como tú desde el principio.`,
   libraryEmptyStarters: ' O empieza con uno de los estilos iniciales de abajo.',
   libraryJustAdded: 'Recién añadido · hazlo tuyo',
   newStyle: 'Nuevo estilo',

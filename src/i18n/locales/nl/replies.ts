@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram heeft de meldingen voor reacties voor {name} nog niet bevestigd.',
   accountSwitchedOff: 'Antwoorden staan uit voor {name}.',
   accountNeedsPermission: `${siteConfig.name} heeft toestemming nodig om reacties te beantwoorden voor {name}.`,
-  accountUnavailable: `Instagram kan ${siteConfig.name} met de huidige toegang voor {name} nog geen antwoorden op reacties laten versturen. Wijzig de schakelaars op Posts, onder Accounts.`,
+  accountAccessUnavailable: `Instagram kan ${siteConfig.name} met de huidige toegang voor {name} nog geen antwoorden op reacties laten versturen. Wijzig de schakelaars op de pagina Accounts.`,
   accountEnded: 'De toegang tot Instagram is beëindigd. Verbind {name} opnieuw en de antwoorden gaan verder waar ze waren gebleven.',
   accountRulesWait: { one: 'De regel wacht tot antwoorden aanstaan.', other: 'De {count} regels wachten tot antwoorden aanstaan.' },
   trying: 'Bezig…',

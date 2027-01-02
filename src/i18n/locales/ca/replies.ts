@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram encara no ha confirmat les notificacions de comentaris per a {name}.',
   accountSwitchedOff: 'Les respostes estan desactivades per a {name}.',
   accountNeedsPermission: `${siteConfig.name} necessita permís per respondre als comentaris a {name}.`,
-  accountUnavailable: `Instagram encara no pot donar a ${siteConfig.name} les respostes a comentaris amb l’accés actual per a {name}. Canvia’n els permisos a Publicacions, a l’apartat Comptes.`,
+  accountAccessUnavailable: `Instagram encara no pot donar a ${siteConfig.name} les respostes a comentaris amb l’accés actual per a {name}. Canvia’n els permisos a la pàgina Comptes.`,
   accountEnded: 'L’accés a Instagram s’ha acabat. Reconnecta {name} i les respostes continuaran on es van quedar.',
   accountRulesWait: { one: 'La seva regla s’espera fins que s’activin les respostes.', other: 'Les seves {count} regles s’esperen fins que s’activin les respostes.' },
   trying: 'S’està provant…',

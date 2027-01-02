@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'የ{account}ን ግንኙነት ማቋረጥ አልተቻለም። እንደገና ይሞክሩ።',
   sheetChangeAccess: 'መዳረሻ ቀይር',
   sheetChooseAccess: 'እንደገና አገናኝ፦ መዳረሻ ምረጥ',
-  sheetConfirm: `የ{account} ግንኙነት ይቋረጥ? ${siteConfig.name} ማመሳሰሉን ያቆማል፣ ልጥፎቹም ከ“ልጥፎች” ገጽዎ ይወጣሉ። እንደገና ካገናኙት ተቀምጠው ያገኟቸዋል።`,
+  sheetConfirmDisconnect: `የ{account} ግንኙነት ይቋረጥ? ${siteConfig.name} ማመሳሰሉን ያቆማል፣ ልጥፎቹም ከ“መለያዎች” ገጽዎ ይወጣሉ። እንደገና ካገናኙት ተቀምጠው ያገኟቸዋል።`,
   sheetConfirmForget: `የ{account} ግንኙነት ይቋረጥ? ${siteConfig.name} ማመሳሰሉን ያቆማል፣ መርሐግብር የተያዘላቸውን ልጥፎቹን ይሰርዛል፣ እንዲሁም ልጥፎቹን፣ ያስገባቸውን ቪዲዮዎች እና ትንታኔዎቹን ከዚህ ያጠፋል። በYouTube ላይ ያሉት ቪዲዮዎች ይቆያሉ።`,
   sheetKeep: 'ይቆይ',
   disconnect: 'ግንኙነት አቋርጥ',

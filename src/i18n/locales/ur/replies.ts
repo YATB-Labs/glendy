@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: '{name}: Instagram نے ابھی کمنٹس کی اطلاعات کی تصدیق نہیں کی۔',
   accountSwitchedOff: '{name}: جوابات آف ہیں۔',
   accountNeedsPermission: `{name}: کمنٹس کا جواب دینے کے لیے ${siteConfig.name} کو اجازت درکار ہے۔`,
-  accountUnavailable: `{name}: موجودہ رسائی کے ساتھ Instagram ابھی ${siteConfig.name} کو کمنٹس کا جواب دینے کی اجازت نہیں دے سکتا۔ پوسٹس کے صفحے پر “اکاؤنٹس” میں اس کے سوئچز تبدیل کریں۔`,
+  accountAccessUnavailable: `{name}: موجودہ رسائی کے ساتھ Instagram ابھی ${siteConfig.name} کو کمنٹس کا جواب دینے کی اجازت نہیں دے سکتا۔ اکاؤنٹس کے صفحے پر اس کے سوئچز تبدیل کریں۔`,
   accountEnded: '{name}: Instagram کی رسائی ختم ہو گئی۔ دوبارہ منسلک کریں، جوابات وہیں سے شروع ہو جائیں گے جہاں رکے تھے۔',
   accountRulesWait: { one: 'جوابات آن ہونے تک اس کا اصول انتظار میں رہے گا۔', other: 'جوابات آن ہونے تک اس کے {count} اصول انتظار میں رہیں گے۔' },
   trying: 'کوشش ہو رہی ہے…',

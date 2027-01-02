@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram 尚未確認 {name} 的留言通知。',
   accountSwitchedOff: '{name} 的回覆已關閉。',
   accountNeedsPermission: `${siteConfig.name} 需要權限才能回覆 {name} 的留言。`,
-  accountUnavailable: `以 {name} 目前的權限，Instagram 還無法讓 ${siteConfig.name} 回覆留言。請前往「貼文」，在「帳號」中變更權限開關。`,
+  accountAccessUnavailable: `以 {name} 目前的權限，Instagram 還無法讓 ${siteConfig.name} 回覆留言。請在「帳號」頁面變更權限開關。`,
   accountEnded: 'Instagram 存取權已終止。重新連結 {name} 後，回覆就會從中斷的地方繼續。',
   accountRulesWait: { other: '開啟回覆後，它的 {count} 條規則才會生效。' },
   trying: '嘗試中…',

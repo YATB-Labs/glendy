@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram еще не подтвердил уведомления о комментариях ({name}).',
   accountSwitchedOff: 'Ответы выключены ({name}).',
   accountNeedsPermission: `${siteConfig.name} нужно разрешение, чтобы отвечать на комментарии ({name}).`,
-  accountUnavailable: `Instagram пока не может разрешить ${siteConfig.name} отвечать на комментарии при текущих настройках доступа ({name}). Измените их на странице «Публикации» в разделе «Аккаунты».`,
+  accountAccessUnavailable: `Instagram пока не может разрешить ${siteConfig.name} отвечать на комментарии при текущих настройках доступа ({name}). Измените их на странице «Аккаунты».`,
   accountEnded: 'Доступ к Instagram прекращен. Подключите аккаунт заново ({name}), и ответы продолжатся с того же места.',
   accountRulesWait: { one: '{count} правило ждет включения ответов.', few: '{count} правила ждут включения ответов.', many: '{count} правил ждут включения ответов.', other: '{count} правила ждут включения ответов.' },
   trying: 'Пробуем…',

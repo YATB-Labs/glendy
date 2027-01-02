@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: '无法断开 {account} 的连接。请重试。',
   sheetChangeAccess: '更改权限',
   sheetChooseAccess: '重新连接：选择权限',
-  sheetConfirm: `要断开 {account} 的连接吗？${siteConfig.name} 将停止同步该账号，其帖子也会从“帖子”页面移除。这些帖子会为你保留，重新连接后即可恢复。`,
+  sheetConfirmDisconnect: `要断开 {account} 的连接吗？${siteConfig.name} 将停止同步该账号，其帖子也会从“账号”页面移除。这些帖子会为你保留，重新连接后即可恢复。`,
   sheetConfirmForget: `要断开 {account} 的连接吗？${siteConfig.name} 将停止同步该账号，取消其定时发布的帖子，并从这里删除其帖子、已导入的视频和数据分析。YouTube 上的视频会保留。`,
   sheetKeep: '保留',
   disconnect: '断开连接',

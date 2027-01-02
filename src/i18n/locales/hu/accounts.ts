@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Nem sikerült leválasztani ezt a fiókot: {account}. Próbáld újra.',
   sheetChangeAccess: 'Hozzáférés módosítása',
   sheetChooseAccess: 'Újracsatlakoztatás: hozzáférés kiválasztása',
-  sheetConfirm: `Leválasztod ezt a fiókot: {account}? A ${siteConfig.name} nem szinkronizálja tovább, és a bejegyzései lekerülnek a Bejegyzések oldalról. Félretesszük őket arra az esetre, ha egyszer újra csatlakoztatnád.`,
+  sheetConfirmDisconnect: `Leválasztod ezt a fiókot: {account}? A ${siteConfig.name} nem szinkronizálja tovább, és a bejegyzései lekerülnek a Fiókok oldalról. Félretesszük őket arra az esetre, ha egyszer újra csatlakoztatnád.`,
   sheetConfirmForget: `Leválasztod ezt a fiókot: {account}? A ${siteConfig.name} nem szinkronizálja tovább, visszavonja az ütemezett bejegyzéseit, és törli innen a bejegyzéseit, az importált videókat és az elemzéseket. A YouTube-on lévő videók megmaradnak.`,
   sheetKeep: 'Megtartás',
   disconnect: 'Leválasztás',

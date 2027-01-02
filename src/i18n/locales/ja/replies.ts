@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: '{name}のコメント通知は、Instagramでまだ確認されていません。',
   accountSwitchedOff: '{name}の返信はオフになっています。',
   accountNeedsPermission: `${siteConfig.name}が{name}へのコメントに返信するには、許可が必要です。`,
-  accountUnavailable: `{name}の現在の許可内容では、まだInstagramでコメントへの返信を${siteConfig.name}に許可できません。「投稿」ページの「アカウント」で設定を変更してください。`,
+  accountAccessUnavailable: `{name}の現在の許可内容では、まだInstagramでコメントへの返信を${siteConfig.name}に許可できません。「アカウント」ページで設定を変更してください。`,
   accountEnded: 'Instagramへのアクセスが終了しました。{name}を再連携すると、返信が続きから再開します。',
   accountRulesWait: { other: '返信がオンになるまで、{count}件のルールは待機します。' },
   trying: '試行中…',

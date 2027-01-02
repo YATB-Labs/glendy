@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram에서 아직 {name}의 댓글 알림을 확인하지 않았어요.',
   accountSwitchedOff: '{name}의 답글이 꺼져 있어요.',
   accountNeedsPermission: `{name}의 댓글에 답하려면 ${siteConfig.name}에 권한이 필요해요.`,
-  accountUnavailable: `{name}의 현재 권한으로는 아직 Instagram에서 ${siteConfig.name}에 댓글 답글 권한을 줄 수 없어요. 게시물 페이지의 계정에서 설정을 변경하세요.`,
+  accountAccessUnavailable: `{name}의 현재 권한으로는 아직 Instagram에서 ${siteConfig.name}에 댓글 답글 권한을 줄 수 없어요. ‘계정’ 페이지에서 설정을 변경하세요.`,
   accountEnded: 'Instagram 액세스 권한이 만료됐어요. 다시 연결하면 {name}의 답글이 멈췄던 곳부터 이어져요.',
   accountRulesWait: { other: '답글을 켤 때까지 규칙 {count}개가 대기해요.' },
   trying: '시도 중…',

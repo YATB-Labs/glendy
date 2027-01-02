@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -86,7 +86,7 @@ export default {
   featuresTitle: 'Todo lo que tu agente necesita',
   featureBoardTitle: 'Un tablero compartido',
   featureBoardBody: 'Tu agente trabaja en el mismo tablero que tú. Arrastra, alinea y cambia el estilo de cualquier capa, con los colores y las fuentes de tu marca.',
-  featureStylesTitle: 'Tus estilos de carrusel',
+  featureSavedStylesTitle: 'Tus estilos',
   featureStylesBody: `${siteConfig.name} aprende tus gustos de estilo y mejora cuanto más lo usas.`,
   featureUploadsTitle: 'Una biblioteca para todos tus archivos',
   featureUploadsBody: 'Tus fotos y videos, con búsqueda. Elige algunos y crea un carrusel, o deja que tu agente envíe archivos directamente desde su computadora.',
@@ -114,6 +114,8 @@ export default {
   pricingFreePer: 'para siempre',
   pricingFreeCalls: 'llamadas de agentes externos a la semana',
   pricingMonthlyName: 'Mensual',
+  pricingSeatPer: 'por persona / mes',
+  pricingUnlimitedCalls: 'Llamadas <strong>ilimitadas</strong> de agentes externos',
   pricingFreeReplies: `Respuestas automáticas ilimitadas, con “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Respuestas automáticas ilimitadas, y sin marca de agua por {price} más al mes',
 
@@ -143,6 +145,7 @@ export default {
   faq9Q: '¿Qué pasa cuando se me acaban?',
   faq9A: 'Las llamadas de tu agente se rechazan hasta la renovación del lunes. Pasa al plan Mensual para seguir.',
   faq10Q: '¿Cómo funciona el plan Mensual?',
+  faq10Seats: `${SEAT_PRICE} al mes por cada persona de tu equipo, con llamadas ilimitadas para cada una. Cuando alguien se une, pagas en ese momento, solo por los días que quedan del periodo de facturación. Cuando alguien se va, sus días sin usar se descuentan de tu próxima factura.`,
   faq11Q: '¿Puedo cancelar cuando quiera?',
   faq11A: 'Sí. Cancela el plan Mensual cuando quieras y seguirá activo hasta el final del mes que pagaste.',
   faq12Q: '¿Dónde puedo publicar?',

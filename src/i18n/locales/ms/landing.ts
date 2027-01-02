@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Semua yang diperlukan oleh ejen anda',
   featureBoardTitle: 'Papan yang dikongsi bersama',
   featureBoardBody: 'Ejen anda bekerja pada papan yang sama dengan anda. Seret, jajarkan dan ubah gaya mana-mana lapisan, dengan warna dan fon jenama anda.',
-  featureStylesTitle: 'Gaya karusel anda',
+  featureSavedStylesTitle: 'Gaya anda',
   featureStylesBody: `${siteConfig.name} mempelajari cita rasa gaya anda dan menjadi semakin baik apabila semakin kerap digunakan.`,
   featureUploadsTitle: 'Pustaka untuk semua muat naik media anda',
   featureUploadsBody: 'Foto dan video anda, semuanya boleh dicari. Pilih beberapa dan hasilkan karusel, atau biarkan ejen anda menghantar fail terus daripada komputernya.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'selamanya',
   pricingFreeCalls: 'panggilan ejen luar seminggu',
   pricingMonthlyName: 'Bulanan',
+  pricingSeatPer: 'seorang / bulan',
+  pricingUnlimitedCalls: 'Panggilan ejen luar <strong>tanpa had</strong>',
   pricingFreeReplies: `Balasan automatik tanpa had, dengan “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Balasan automatik tanpa had, tanpa tera air dengan tambahan {price} / bulan',
   buildItTitle: `Mahu menggunakan ${siteConfig.name} secara percuma?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Apakah yang berlaku apabila panggilan saya habis?',
   faq9A: 'Panggilan ejen anda ditolak sehingga tetapan semula pada hari Isnin. Naik taraf ke pelan Bulanan untuk meneruskan.',
   faq10Q: 'Bagaimanakah pelan Bulanan berfungsi?',
+  faq10Seats: `${SEAT_PRICE} sebulan bagi setiap orang dalam pasukan anda, dengan panggilan tanpa had untuk setiap seorang. Apabila seseorang menyertai, anda membayar serta-merta, hanya untuk baki hari dalam tempoh pengebilan. Apabila seseorang keluar, nilai hari yang tidak digunakan akan ditolak daripada bil anda yang seterusnya.`,
   faq11Q: 'Bolehkah saya membatalkannya pada bila-bila masa?',
   faq11A: 'Ya. Batalkan pelan Bulanan pada bila-bila masa, dan pelan itu kekal aktif sehingga akhir bulan yang telah anda bayar.',
   faq12Q: 'Di mana saya boleh menyiarkan?',

@@ -177,6 +177,13 @@ describe.each(LOCALE_CODES)('the %s catalog', (locale) => {
     expect(problems).toEqual([])
   })
 
+  it('has no period after a date that already ends in one', async () => {
+    const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
+    if (!Array.from({ length: 12 }, (_, month) => date.format(new Date(2027, month, 15))).some((text) => text.endsWith('.'))) return
+    // "until 15 janv.. Then": end the sentence with other words.
+    expect(Object.values(await load(locale)).flatMap((file) => Object.values(file).flatMap(textsOf)).filter((text) => text.includes('{date}.'))).toEqual([])
+  })
+
   it('has no brace or angle bracket that isn’t a placeholder or a tag', async () => {
     const stray = Object.values(await load(locale)).flatMap((file) => Object.values(file).flatMap(textsOf)).filter((text) => /[{}<>]/.test(text.replace(/<(\w+)>[^<>]*<\/\1>/g, (whole) => whole.replace(/<\/?\w+>/g, '')).replace(/\{\w+\}/g, '')))
     expect(stray).toEqual([])

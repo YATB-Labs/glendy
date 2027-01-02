@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Semua yang dibutuhkan agen Anda',
   featureBoardTitle: 'Satu papan untuk berdua',
   featureBoardBody: 'Agen Anda bekerja di papan yang sama dengan Anda. Seret, ratakan, dan ubah gaya lapisan mana pun, dengan warna dan font merek Anda.',
-  featureStylesTitle: 'Gaya carousel Anda',
+  featureSavedStylesTitle: 'Gaya Anda',
   featureStylesBody: `${siteConfig.name} mempelajari selera Anda dan makin baik seiring Anda memakainya.`,
   featureUploadsTitle: 'Satu pustaka untuk semua unggahan media Anda',
   featureUploadsBody: 'Foto dan video Anda, mudah dicari. Pilih beberapa lalu buat carousel, atau biarkan agen Anda mengirim file langsung dari komputernya.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'selamanya',
   pricingFreeCalls: 'panggilan agen eksternal per minggu',
   pricingMonthlyName: 'Bulanan',
+  pricingSeatPer: 'per orang / bln',
+  pricingUnlimitedCalls: 'Panggilan agen eksternal <strong>tanpa batas</strong>',
   pricingFreeReplies: `Balasan otomatis tanpa batas, dengan “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Balasan otomatis tanpa batas, tanpa watermark dengan tambahan {price} / bln',
   buildItTitle: `Mau pakai ${siteConfig.name} gratis?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Apa yang terjadi kalau panggilan saya habis?',
   faq9A: 'Panggilan agen Anda ditolak sampai reset hari Senin. Tingkatkan ke paket Bulanan untuk terus melanjutkan.',
   faq10Q: 'Bagaimana cara kerja paket Bulanan?',
+  faq10Seats: `${SEAT_PRICE} per bulan untuk setiap orang di tim Anda, masing-masing dengan panggilan tanpa batas. Saat ada yang bergabung, Anda langsung membayar, hanya untuk sisa hari di periode tagihan. Saat ada yang keluar, nilai hari yang tidak terpakai dipotong dari tagihan Anda berikutnya.`,
   faq11Q: 'Bisakah saya berhenti kapan saja?',
   faq11A: 'Bisa. Batalkan paket Bulanan kapan saja, dan paket tetap berjalan sampai akhir bulan yang sudah Anda bayar.',
   faq12Q: 'Saya bisa memposting ke mana saja?',

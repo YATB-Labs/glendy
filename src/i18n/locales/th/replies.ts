@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram ยังไม่ได้ยืนยันการแจ้งเตือนความคิดเห็นสำหรับ {name}',
   accountSwitchedOff: 'การตอบกลับของ {name} ปิดอยู่',
   accountNeedsPermission: `${siteConfig.name} ต้องได้รับอนุญาตเพื่อตอบความคิดเห็นบน {name}`,
-  accountUnavailable: `Instagram ยังให้สิทธิ์ตอบความคิดเห็นกับ ${siteConfig.name} พร้อมกับสิทธิ์ปัจจุบันของ {name} ไม่ได้ เปลี่ยนสิทธิ์ได้ที่หน้าโพสต์ ในส่วน “บัญชี”`,
+  accountAccessUnavailable: `Instagram ยังให้สิทธิ์ตอบความคิดเห็นกับ ${siteConfig.name} พร้อมกับสิทธิ์ปัจจุบันของ {name} ไม่ได้ เปลี่ยนสิทธิ์ได้ที่หน้าบัญชี`,
   accountEnded: 'สิทธิ์เข้าถึง Instagram สิ้นสุดแล้ว เชื่อมต่อ {name} ใหม่ แล้วการตอบกลับจะทำงานต่อจากเดิม',
   accountRulesWait: { other: 'กฎ {count} ข้อของบัญชีนี้จะรอจนกว่าจะเปิดการตอบกลับ' },
   trying: 'กำลังลอง…',

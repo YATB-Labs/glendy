@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'Video qoʻllanma',
   pageTutorialVideo: `${siteConfig.name} ilovasidan foydalanish`,
   pageTutorialSoon: 'Tez orada',
+  pageUnlimitedPlan: 'Oylik tarif · Cheksiz MCP chaqiruvlari',
   pageUsage: '{used} / {limit} bepul MCP chaqiruvi · Yangilanadi: {date} UTC',
   pageAgentConnected: 'Ulangan: {date}',
   pageAgentLastUsed: 'Oxirgi marta ishlatilgan: {date}',

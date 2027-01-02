@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Sambungan {account} tidak dapat diputuskan. Cuba lagi.',
   sheetChangeAccess: 'Tukar akses',
   sheetChooseAccess: 'Sambung semula: pilih akses',
-  sheetConfirm: `Putuskan sambungan {account}? ${siteConfig.name} akan berhenti menyegerakkannya dan siarannya tidak lagi dipaparkan di halaman Siaran anda. Semuanya masih disimpan sekiranya anda menyambung semula.`,
+  sheetConfirmDisconnect: `Putuskan sambungan {account}? ${siteConfig.name} akan berhenti menyegerakkannya dan siarannya tidak lagi dipaparkan di halaman Akaun anda. Semuanya masih disimpan sekiranya anda menyambung semula.`,
   sheetConfirmForget: `Putuskan sambungan {account}? ${siteConfig.name} akan berhenti menyegerakkannya, membatalkan siarannya yang dijadualkan, serta memadam siaran, video yang diimport dan analitisnya di sini. Video di YouTube kekal.`,
   sheetKeep: 'Kekalkan',
   disconnect: 'Putuskan sambungan',

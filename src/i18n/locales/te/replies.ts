@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: '{name}: Instagram ఇంకా కామెంట్ నోటిఫికేషన్‌లను నిర్ధారించలేదు.',
   accountSwitchedOff: '{name}: రిప్లైలు ఆఫ్ చేసి ఉన్నాయి.',
   accountNeedsPermission: `{name}: కామెంట్‌లకు సమాధానం ఇవ్వడానికి ${siteConfig.name}కి అనుమతి అవసరం.`,
-  accountUnavailable: `{name}: ప్రస్తుత యాక్సెస్‌తో ${siteConfig.name}కి కామెంట్ రిప్లైలు ఇవ్వడం Instagramకు ఇంకా కుదరదు. పోస్ట్‌ల పేజీలో, ఖాతాలు కింద దాని స్విచ్‌లను మార్చండి.`,
+  accountAccessUnavailable: `{name}: ప్రస్తుత యాక్సెస్‌తో ${siteConfig.name}కి కామెంట్ రిప్లైలు ఇవ్వడం Instagramకు ఇంకా కుదరదు. ఖాతాల పేజీలో దాని స్విచ్‌లను మార్చండి.`,
   accountEnded: 'Instagram యాక్సెస్ ముగిసింది. {name} మళ్లీ కనెక్ట్ చేయండి, రిప్లైలు ఆగిన చోటి నుండే కొనసాగుతాయి.',
   accountRulesWait: { one: 'రిప్లైలు ఆన్ అయ్యే వరకు దీని నియమం వేచి ఉంటుంది.', other: 'రిప్లైలు ఆన్ అయ్యే వరకు దీని {count} నియమాలు వేచి ఉంటాయి.' },
   trying: 'ప్రయత్నిస్తోంది…',

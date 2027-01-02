@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'No s’ha pogut desconnectar {account}. Torna-ho a provar.',
   sheetChangeAccess: 'Canvia l’accés',
   sheetChooseAccess: 'Reconnecta: tria l’accés',
-  sheetConfirm: `Vols desconnectar {account}? ${siteConfig.name} deixarà de sincronitzar el compte i les seves publicacions desapareixeran de la pàgina Publicacions. Te les guardem per si mai el tornes a connectar.`,
+  sheetConfirmDisconnect: `Vols desconnectar {account}? ${siteConfig.name} deixarà de sincronitzar el compte i les seves publicacions desapareixeran de la pàgina Comptes. Te les guardem per si mai el tornes a connectar.`,
   sheetConfirmForget: `Vols desconnectar {account}? ${siteConfig.name} deixarà de sincronitzar el compte, en cancel·larà les publicacions programades i suprimirà d’aquí les publicacions, els vídeos importats i les estadístiques. Els vídeos de YouTube es conserven.`,
   sheetKeep: 'Conserva’l',
   disconnect: 'Desconnecta',

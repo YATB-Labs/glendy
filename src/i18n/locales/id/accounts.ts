@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: '{account} gagal diputuskan. Coba lagi.',
   sheetChangeAccess: 'Ubah akses',
   sheetChooseAccess: 'Hubungkan ulang: pilih akses',
-  sheetConfirm: `Putuskan {account}? ${siteConfig.name} akan berhenti menyinkronkannya dan postingannya hilang dari halaman Postingan Anda. Semuanya tetap tersimpan jika suatu saat Anda menghubungkannya lagi.`,
+  sheetConfirmDisconnect: `Putuskan {account}? ${siteConfig.name} akan berhenti menyinkronkannya dan postingannya hilang dari halaman Akun Anda. Semuanya tetap tersimpan jika suatu saat Anda menghubungkannya lagi.`,
   sheetConfirmForget: `Putuskan {account}? ${siteConfig.name} akan berhenti menyinkronkannya, membatalkan postingan terjadwalnya, serta menghapus postingan, video yang diimpor, dan analitiknya di sini. Video di YouTube tetap ada.`,
   sheetKeep: 'Jangan putuskan',
   disconnect: 'Putuskan',

@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'ทุกอย่างที่เอเจนต์ของคุณต้องใช้',
   featureBoardTitle: 'บอร์ดที่ใช้ร่วมกัน',
   featureBoardBody: 'เอเจนต์ทำงานบนบอร์ดเดียวกับคุณ ลาก จัดแนว และเปลี่ยนสไตล์ได้ทุกเลเยอร์ ด้วยสีและฟอนต์ของแบรนด์คุณ',
-  featureStylesTitle: 'สไตล์แครูเซลของคุณ',
+  featureSavedStylesTitle: 'สไตล์ของคุณ',
   featureStylesBody: `${siteConfig.name} เรียนรู้สไตล์ที่คุณชอบ และยิ่งใช้ก็ยิ่งรู้ใจ`,
   featureUploadsTitle: 'คลังสำหรับทุกไฟล์ที่คุณอัปโหลด',
   featureUploadsBody: 'รูปภาพและวิดีโอของคุณ ค้นหาได้หมด เลือกมาไม่กี่รูปแล้วสร้างแครูเซล หรือให้เอเจนต์ส่งไฟล์ตรงจากคอมพิวเตอร์ของตัวเอง',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'ตลอดไป',
   pricingFreeCalls: 'ครั้งต่อสัปดาห์ที่เอเจนต์ภายนอกเรียกใช้ได้',
   pricingMonthlyName: 'รายเดือน',
+  pricingSeatPer: 'ต่อคน / เดือน',
+  pricingUnlimitedCalls: 'เอเจนต์ภายนอกเรียกใช้ได้<strong>ไม่จำกัด</strong>',
   pricingFreeReplies: `ตอบกลับอัตโนมัติไม่จำกัด โดยมีข้อความ “sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'ตอบกลับอัตโนมัติไม่จำกัด และไม่มีลายน้ำเมื่อจ่ายเพิ่ม {price} / เดือน',
   buildItTitle: `อยากใช้ ${siteConfig.name} ฟรีใช่ไหม`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'ถ้าใช้ครบแล้วจะเป็นอย่างไร',
   faq9A: 'การเรียกใช้จากเอเจนต์ของคุณจะถูกปฏิเสธจนกว่าจะรีเซ็ตในวันจันทร์ อัปเกรดเป็นแพ็กเกจรายเดือนเพื่อใช้งานต่อ',
   faq10Q: 'แพ็กเกจรายเดือนทำงานอย่างไร',
+  faq10Seats: `${SEAT_PRICE} ต่อเดือนต่อคนในทีมของคุณ แต่ละคนเรียกใช้ได้ไม่จำกัด เมื่อมีคนเข้าร่วม คุณจ่ายทันทีเฉพาะวันที่เหลือในรอบบิล เมื่อมีคนออกจากทีม วันที่ไม่ได้ใช้ของคนนั้นจะกลายเป็นเครดิตหักจากบิลถัดไป`,
   faq11Q: 'ยกเลิกได้ทุกเมื่อไหม',
   faq11A: 'ได้ ยกเลิกแพ็กเกจรายเดือนได้ทุกเมื่อ และแพ็กเกจจะใช้ได้จนถึงสิ้นเดือนที่คุณจ่ายไปแล้ว',
   faq12Q: 'โพสต์ลงที่ไหนได้บ้าง',

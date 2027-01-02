@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Wszystko, czego potrzebuje Twój agent',
   featureBoardTitle: 'Wspólna tablica',
   featureBoardBody: 'Twój agent pracuje na tej samej tablicy co Ty. Przeciągaj, wyrównuj i zmieniaj wygląd każdej warstwy, z kolorami i czcionkami Twojej marki.',
-  featureStylesTitle: 'Twoje style karuzel',
+  featureSavedStylesTitle: 'Twoje style',
   featureStylesBody: `${siteConfig.name} poznaje Twój gust i z każdym użyciem działa coraz lepiej.`,
   featureUploadsTitle: 'Biblioteka na wszystkie Twoje pliki',
   featureUploadsBody: 'Twoje zdjęcia i filmy z wyszukiwarką. Wybierz kilka i utwórz karuzelę albo pozwól agentowi wysyłać pliki prosto z jego komputera.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'na zawsze',
   pricingFreeCalls: 'wywołań od zewnętrznych agentów tygodniowo',
   pricingMonthlyName: 'Miesięczny',
+  pricingSeatPer: 'za osobę / mies.',
+  pricingUnlimitedCalls: 'Wywołania od zewnętrznych agentów <strong>bez limitu</strong>',
   pricingFreeReplies: `Automatyczne odpowiedzi bez limitu, z tekstem „sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Automatyczne odpowiedzi bez limitu, bez znaku wodnego za dopłatą {price} / mies.',
   buildItTitle: `Chcesz używać ${siteConfig.name} za darmo?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Co się stanie, gdy wywołania się skończą?',
   faq9A: 'Wywołania Twojego agenta będą odrzucane do poniedziałkowego odnowienia. Przejdź na plan miesięczny, aby działać dalej.',
   faq10Q: 'Jak działa plan miesięczny?',
+  faq10Seats: `Płacisz ${SEAT_PRICE} miesięcznie za każdą osobę w zespole, a każda z nich ma wywołania bez limitu. Gdy ktoś dołącza, płacisz od razu, ale tylko za dni pozostałe do końca okresu rozliczeniowego. Gdy ktoś odchodzi, kwotę za niewykorzystane dni odliczamy od następnego rachunku.`,
   faq11Q: 'Czy mogę zrezygnować w dowolnej chwili?',
   faq11A: 'Tak. Plan miesięczny możesz anulować w każdej chwili, a będzie działać do końca opłaconego miesiąca.',
   faq12Q: 'Gdzie mogę publikować?',

@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'Videotutorial',
   pageTutorialVideo: `Com es fa servir ${siteConfig.name}`,
   pageTutorialSoon: 'Aviat',
+  pageUnlimitedPlan: 'Pla mensual · Crides MCP il·limitades',
   pageUsage: '{used} / {limit} crides MCP gratuïtes · Reinici: {date} UTC',
   pageAgentConnected: 'Connexió: {date}',
   pageAgentLastUsed: 'Últim ús: {date}',

@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram ще не підтвердив сповіщення про коментарі для {name}.',
   accountSwitchedOff: 'Відповіді для {name} вимкнено.',
   accountNeedsPermission: `${siteConfig.name} потрібен дозвіл, щоб відповідати на коментарі до дописів {name}.`,
-  accountUnavailable: `Instagram поки не може надати ${siteConfig.name} відповіді на коментарі разом із поточними дозволами {name}. Змініть їх на сторінці «Дописи» в розділі «Акаунти».`,
+  accountAccessUnavailable: `Instagram поки не може надати ${siteConfig.name} відповіді на коментарі разом із поточними дозволами {name}. Змініть їх на сторінці «Акаунти».`,
   accountEnded: 'Доступ до Instagram припинено. Відновіть підключення {name}, і відповіді продовжаться з того місця, де зупинилися.',
   accountRulesWait: { one: '{count} правило чекає, доки ви ввімкнете відповіді.', few: '{count} правила чекають, доки ви ввімкнете відповіді.', many: '{count} правил чекають, доки ви ввімкнете відповіді.', other: '{count} правила чекають, доки ви ввімкнете відповіді.' },
   trying: 'Пробуємо…',

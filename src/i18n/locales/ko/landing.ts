@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: '에이전트에게 필요한 모든 것',
   featureBoardTitle: '함께 쓰는 보드',
   featureBoardBody: '에이전트와 같은 보드에서 작업해요. 내 브랜드 색상과 글꼴로 어떤 레이어든 옮기고, 정렬하고, 스타일을 바꿀 수 있어요.',
-  featureStylesTitle: '나만의 캐러셀 스타일',
+  featureSavedStylesTitle: '나만의 스타일',
   featureStylesBody: `${siteConfig.name}는 내 취향을 배우고, 쓸수록 더 잘 맞춰 줘요.`,
   featureUploadsTitle: '모든 미디어를 모아 두는 라이브러리',
   featureUploadsBody: '내 사진과 영상을 검색해서 찾을 수 있어요. 몇 개 골라 캐러셀을 만들거나, 에이전트가 자기 컴퓨터에서 파일을 바로 보내게 하세요.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: '평생',
   pricingFreeCalls: '회의 주간 외부 에이전트 호출',
   pricingMonthlyName: '월간',
+  pricingSeatPer: '/ 월 (1인당)',
+  pricingUnlimitedCalls: '<strong>무제한</strong> 외부 에이전트 호출',
   pricingFreeReplies: `무제한 자동 답글, “sent with ${siteConfig.host}” 문구 포함`,
   pricingMonthlyReplies: '무제한 자동 답글, {price} / 월 추가 시 워터마크 없음',
   buildItTitle: `${siteConfig.name}를 무료로 쓰고 싶으세요?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: '호출을 다 쓰면 어떻게 되나요?',
   faq9A: '월요일에 초기화될 때까지 에이전트의 호출이 거부돼요. 계속 쓰려면 월간 요금제로 업그레이드하세요.',
   faq10Q: '월간 요금제는 어떤 방식인가요?',
+  faq10Seats: `팀 멤버 1명당 월 ${SEAT_PRICE}이고, 멤버마다 호출을 무제한으로 쓸 수 있어요. 새 멤버가 참여하면 이번 결제 기간의 남은 일수만큼만 바로 결제돼요. 멤버가 나가면 사용하지 않은 일수만큼의 금액은 다음 청구 금액에서 차감돼요.`,
   faq11Q: '언제든지 해지할 수 있나요?',
   faq11A: '네. 월간 요금제는 언제든지 해지할 수 있고, 이미 결제한 달이 끝날 때까지 이용할 수 있어요.',
   faq12Q: '어디에 게시할 수 있나요?',

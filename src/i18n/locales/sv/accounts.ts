@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Det gick inte att koppla från {account}. Försök igen.',
   sheetChangeAccess: 'Ändra åtkomst',
   sheetChooseAccess: 'Anslut igen: välj åtkomst',
-  sheetConfirm: `Vill du koppla från {account}? ${siteConfig.name} slutar synkronisera kontot och inläggen försvinner från sidan Inlägg. De finns kvar i bakgrunden om du ansluter igen.`,
+  sheetConfirmDisconnect: `Vill du koppla från {account}? ${siteConfig.name} slutar synkronisera kontot och inläggen försvinner från sidan Konton. De finns kvar i bakgrunden om du ansluter igen.`,
   sheetConfirmForget: `Vill du koppla från {account}? ${siteConfig.name} slutar synkronisera kontot, avbryter dess schemalagda inlägg och tar bort dess inlägg, importerade videor och statistik här. Videor på YouTube finns kvar.`,
   sheetKeep: 'Behåll',
   disconnect: 'Koppla från',

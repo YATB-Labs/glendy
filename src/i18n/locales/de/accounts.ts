@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Das Konto {account} konnte nicht getrennt werden. Versuch es noch einmal.',
   sheetChangeAccess: 'Zugriff ändern',
   sheetChooseAccess: 'Neu verbinden: Zugriff wählen',
-  sheetConfirm: `Konto {account} trennen? ${siteConfig.name} synchronisiert es dann nicht mehr und seine Beiträge verschwinden von deiner Seite „Beiträge“. Sie bleiben aufgehoben, falls du das Konto irgendwann neu verbindest.`,
+  sheetConfirmDisconnect: `Konto {account} trennen? ${siteConfig.name} synchronisiert es dann nicht mehr und seine Beiträge verschwinden von deiner Seite „Konten“. Sie bleiben aufgehoben, falls du das Konto irgendwann neu verbindest.`,
   sheetConfirmForget: `Konto {account} trennen? ${siteConfig.name} synchronisiert es dann nicht mehr, bricht die geplanten Beiträge ab und löscht hier die Beiträge, importierten Videos und Statistiken des Kontos. Videos auf YouTube bleiben erhalten.`,
   sheetKeep: 'Behalten',
   disconnect: 'Trennen',

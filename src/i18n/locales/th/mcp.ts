@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'วิดีโอสอนใช้งาน',
   pageTutorialVideo: `วิธีใช้ ${siteConfig.name}`,
   pageTutorialSoon: 'เร็วๆ นี้',
+  pageUnlimitedPlan: 'แพ็กเกจรายเดือน · เรียก MCP ได้ไม่จำกัด',
   pageUsage: 'เรียก MCP ฟรี {used} / {limit} ครั้ง · รีเซ็ต {date} UTC',
   pageAgentConnected: 'เชื่อมต่อ {date}',
   pageAgentLastUsed: 'ใช้ล่าสุด {date}',

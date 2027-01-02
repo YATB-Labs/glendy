@@ -18,7 +18,7 @@ export default {
   scratchHeadline: 'Yoki karuselni noldan boshlang',
   scratchShows: `“Karusellar” sahifasida “Noldan yaratish” oynani ochadi. Uslub tanlanadi, mavzu yoziladi va ${siteConfig.name} karusel qoralamasini slaydma-slayd yozadi.`,
   lookHeadline: 'Uslubingizni bir marta saqlang, hamma joyda ishlating',
-  lookStyleShows: 'Karusel uslubi tanlanganda slayd oʻzgaradi. “Yuklanganlar” boʻlimida qayta ishlatiladigan foto va videolar saqlanadi.',
+  lookSavedStyleShows: 'Uslub tanlanganda slayd oʻzgaradi. “Yuklanganlar” boʻlimida qayta ishlatiladigan foto va videolar saqlanadi.',
   calendarHeadline: 'Hozir joylang yoki keyinroqqa rejalashtiring',
   calendarShows: 'Karusel uchta hisob uchun payshanba 09:00 ga rejalashtiriladi va kontent taqvimida paydo boʻladi.',
   setupHeadline: 'Sozlash uchun toʻrtta tezkor qadam',

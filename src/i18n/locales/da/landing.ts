@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Alt, hvad din agent har brug for',
   featureBoardTitle: 'En tavle, I er fælles om',
   featureBoardBody: 'Din agent arbejder på samme tavle som dig. Træk, juster og giv ethvert lag ny stil med dit brands farver og skrifttyper.',
-  featureStylesTitle: 'Dine karruselstile',
+  featureSavedStylesTitle: 'Dine stile',
   featureStylesBody: `${siteConfig.name} lærer din smag at kende og bliver bedre, jo mere du bruger den.`,
   featureUploadsTitle: 'Et bibliotek til alle dine uploads',
   featureUploadsBody: 'Dine fotos og videoer, klar til at søge i. Vælg et par stykker, og lav en karrusel, eller lad din agent sende filer direkte fra sin computer.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'for altid',
   pricingFreeCalls: 'kald fra eksterne agenter om ugen',
   pricingMonthlyName: 'Månedligt',
+  pricingSeatPer: 'pr. person / md.',
+  pricingUnlimitedCalls: '<strong>Ubegrænsede</strong> kald fra eksterne agenter',
   pricingFreeReplies: `Ubegrænsede autosvar, med ”sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Ubegrænsede autosvar, uden vandmærke for {price} / md. ekstra',
   buildItTitle: `Vil du bruge ${siteConfig.name} gratis?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Hvad sker der, når jeg løber tør?',
   faq9A: 'Din agents kald bliver afvist, indtil de nulstilles om mandagen. Opgrader til månedsabonnementet for at fortsætte.',
   faq10Q: 'Hvordan fungerer månedsabonnementet?',
+  faq10Seats: `${SEAT_PRICE} om måneden pr. person på dit team, med ubegrænsede kald til hver af dem. Når en ny person kommer med, betaler du med det samme, men kun for de resterende dage i betalingsperioden. Når en person forlader teamet, bliver de ubrugte dage trukket fra på din næste regning.`,
   faq11Q: 'Kan jeg opsige når som helst?',
   faq11A: 'Ja. Du kan opsige månedsabonnementet når som helst, og det løber til udgangen af den måned, du har betalt for.',
   faq12Q: 'Hvor kan jeg slå op?',

@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram ਨੇ ਹਾਲੇ {name} ਲਈ ਕਮੈਂਟ ਸੂਚਨਾਵਾਂ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਕੀਤੀ।',
   accountSwitchedOff: '{name} ਲਈ ਜਵਾਬ ਬੰਦ ਕੀਤੇ ਹੋਏ ਹਨ।',
   accountNeedsPermission: `${siteConfig.name} ਨੂੰ {name} ਦੇ ਕਮੈਂਟਾਂ ਦਾ ਜਵਾਬ ਦੇਣ ਲਈ ਇਜਾਜ਼ਤ ਚਾਹੀਦੀ ਹੈ।`,
-  accountUnavailable: `{name} ਦੀ ਮੌਜੂਦਾ ਪਹੁੰਚ ਨਾਲ Instagram ਹਾਲੇ ${siteConfig.name} ਨੂੰ ਕਮੈਂਟਾਂ ਦੇ ਜਵਾਬ ਦੀ ਸਹੂਲਤ ਨਹੀਂ ਦੇ ਸਕਦਾ। “ਪੋਸਟਾਂ” ਪੇਜ ’ਤੇ “ਖਾਤੇ” ਵਿੱਚ ਇਸ ਦੇ ਸਵਿੱਚ ਬਦਲੋ।`,
+  accountAccessUnavailable: `{name} ਦੀ ਮੌਜੂਦਾ ਪਹੁੰਚ ਨਾਲ Instagram ਹਾਲੇ ${siteConfig.name} ਨੂੰ ਕਮੈਂਟਾਂ ਦੇ ਜਵਾਬ ਦੀ ਸਹੂਲਤ ਨਹੀਂ ਦੇ ਸਕਦਾ। “ਖਾਤੇ” ਪੇਜ ’ਤੇ ਇਸ ਦੇ ਸਵਿੱਚ ਬਦਲੋ।`,
   accountEnded: 'Instagram ਦੀ ਪਹੁੰਚ ਖਤਮ ਹੋ ਗਈ ਹੈ। {name} ਨੂੰ ਮੁੜ ਕਨੈਕਟ ਕਰੋ, ਜਵਾਬ ਉੱਥੋਂ ਹੀ ਸ਼ੁਰੂ ਹੋ ਜਾਣਗੇ ਜਿੱਥੇ ਰੁਕੇ ਸਨ।',
   accountRulesWait: { one: 'ਜਵਾਬ ਚਾਲੂ ਹੋਣ ਤੱਕ ਇਸ ਦਾ {count} ਨਿਯਮ ਉਡੀਕ ਕਰੇਗਾ।', other: 'ਜਵਾਬ ਚਾਲੂ ਹੋਣ ਤੱਕ ਇਸ ਦੇ {count} ਨਿਯਮ ਉਡੀਕ ਕਰਨਗੇ।' },
   trying: 'ਕੋਸ਼ਿਸ਼ ਹੋ ਰਹੀ ਹੈ…',

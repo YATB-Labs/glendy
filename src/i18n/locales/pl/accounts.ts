@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Nie udało się odłączyć konta {account}. Spróbuj ponownie.',
   sheetChangeAccess: 'Zmień dostęp',
   sheetChooseAccess: 'Połącz ponownie: wybierz dostęp',
-  sheetConfirm: `Odłączyć konto {account}? ${siteConfig.name} przestanie je synchronizować, a jego posty znikną ze strony Posty. Zachowamy je na wypadek ponownego połączenia.`,
+  sheetConfirmDisconnect: `Odłączyć konto {account}? ${siteConfig.name} przestanie je synchronizować, a jego posty znikną ze strony Konta. Zachowamy je na wypadek ponownego połączenia.`,
   sheetConfirmForget: `Odłączyć {account}? ${siteConfig.name} przestanie synchronizować ten kanał, anuluje jego zaplanowane posty i usunie stąd jego posty, zaimportowane filmy i statystyki. Filmy na YouTube zostaną.`,
   sheetKeep: 'Zostaw',
   disconnect: 'Odłącz',

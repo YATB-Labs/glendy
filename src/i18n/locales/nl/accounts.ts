@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: '{account} kon niet worden ontkoppeld. Probeer het opnieuw.',
   sheetChangeAccess: 'Toegang wijzigen',
   sheetChooseAccess: 'Opnieuw verbinden: toegang kiezen',
-  sheetConfirm: `{account} ontkoppelen? ${siteConfig.name} stopt met synchroniseren en de posts van dit account verdwijnen van je pagina Posts. We bewaren ze voor het geval je ooit opnieuw verbindt.`,
+  sheetConfirmDisconnect: `{account} ontkoppelen? ${siteConfig.name} stopt met synchroniseren en de posts van dit account verdwijnen van je pagina Accounts. We bewaren ze voor het geval je ooit opnieuw verbindt.`,
   sheetConfirmForget: `{account} ontkoppelen? ${siteConfig.name} stopt met synchroniseren, annuleert de ingeplande posts en verwijdert de posts, geïmporteerde video’s en statistieken van dit account hier. Video’s op YouTube blijven staan.`,
   sheetKeep: 'Behouden',
   disconnect: 'Ontkoppelen',

@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'Відеоінструкція',
   pageTutorialVideo: `Як користуватися ${siteConfig.name}`,
   pageTutorialSoon: 'Скоро',
+  pageUnlimitedPlan: 'Місячний тариф · Необмежені виклики MCP',
   pageUsage: 'Безкоштовні виклики MCP: {used} / {limit} · Оновлення: {date} UTC',
   pageAgentConnected: 'Підключено {date}',
   pageAgentLastUsed: 'Останнє використання: {date}',

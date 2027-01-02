@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'O Instagram ainda não confirmou as notificações de comentários para {name}.',
   accountSwitchedOff: 'As respostas estão desativadas para {name}.',
   accountNeedsPermission: `O ${siteConfig.name} precisa de permissão para responder aos comentários que {name} receber.`,
-  accountUnavailable: `O Instagram ainda não permite que o ${siteConfig.name} responda a comentários com o acesso que {name} tem agora. Mude as opções em Posts, na seção Contas.`,
+  accountAccessUnavailable: `O Instagram ainda não permite que o ${siteConfig.name} responda a comentários com o acesso que {name} tem agora. Mude as opções na página Contas.`,
   accountEnded: 'O acesso ao Instagram foi encerrado. Reconecte {name}, e as respostas continuam de onde pararam.',
   accountRulesWait: { one: '{count} regra aguarda a ativação das respostas.', other: '{count} regras aguardam a ativação das respostas.' },
   trying: 'Tentando…',

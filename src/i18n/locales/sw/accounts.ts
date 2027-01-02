@@ -32,7 +32,7 @@ export default {
   sheetDisconnectFailed: 'Imeshindwa kutenganisha {account}. Jaribu tena.',
   sheetChangeAccess: 'Badilisha ruhusa',
   sheetChooseAccess: 'Unganisha tena: chagua ruhusa',
-  sheetConfirm: `Ungependa kutenganisha {account}? ${siteConfig.name} itaacha kuisawazisha na machapisho yake yataondoka kwenye ukurasa wako wa Machapisho. Yatahifadhiwa iwapo utaiunganisha tena.`,
+  sheetConfirmDisconnect: `Ungependa kutenganisha {account}? ${siteConfig.name} itaacha kuisawazisha na machapisho yake yataondoka kwenye ukurasa wako wa Akaunti. Yatahifadhiwa iwapo utaiunganisha tena.`,
   sheetConfirmForget: `Ungependa kutenganisha {account}? ${siteConfig.name} itaacha kuisawazisha, itaghairi machapisho yake yaliyoratibiwa, na itafuta hapa machapisho yake, video zilizoletwa na takwimu zake. Video zilizo kwenye YouTube zitabaki.`,
   sheetKeep: 'Iache',
   disconnect: 'Tenganisha',

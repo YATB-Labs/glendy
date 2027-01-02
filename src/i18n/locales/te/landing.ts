@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'మీ ఏజెంట్‌కు కావాల్సినవన్నీ',
   featureBoardTitle: 'ఇద్దరికీ ఒకే బోర్డ్',
   featureBoardBody: 'మీరు పనిచేసే బోర్డ్‌పైనే మీ ఏజెంట్ కూడా పనిచేస్తుంది. మీ బ్రాండ్ రంగులు, ఫాంట్‌లతో ఏ లేయర్‌నైనా లాగండి, అమర్చండి, స్టైల్ మార్చండి.',
-  featureStylesTitle: 'మీ కరౌసెల్ స్టైల్‌లు',
+  featureSavedStylesTitle: 'మీ స్టైల్‌లు',
   featureStylesBody: `${siteConfig.name} మీ అభిరుచిని నేర్చుకుంటుంది, మీరు వాడే కొద్దీ ఇంకా మెరుగవుతుంది.`,
   featureUploadsTitle: 'మీ మీడియా అప్‌లోడ్‌లన్నింటికీ ఒకే లైబ్రరీ',
   featureUploadsBody: 'మీ ఫోటోలు, వీడియోలు సులభంగా వెతుక్కోవచ్చు. కొన్ని ఎంచుకుని కరౌసెల్ తయారు చేయండి, లేదా మీ ఏజెంట్‌నే తన కంప్యూటర్ నుండి నేరుగా ఫైల్‌లు పంపనివ్వండి.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'ఎప్పటికీ',
   pricingFreeCalls: 'వారానికి ఎక్స్‌టర్నల్ ఏజెంట్ కాల్‌లు',
   pricingMonthlyName: 'నెలవారీ',
+  pricingSeatPer: 'ఒక్కొక్కరికి / నెల',
+  pricingUnlimitedCalls: '<strong>అపరిమిత</strong> ఎక్స్‌టర్నల్ ఏజెంట్ కాల్‌లు',
   pricingFreeReplies: `అపరిమిత ఆటో రిప్లైలు, “sent with ${siteConfig.host}”తో`,
   pricingMonthlyReplies: 'అపరిమిత ఆటో రిప్లైలు, నెలకు అదనంగా {price} చెల్లిస్తే వాటర్‌మార్క్ ఉండదు',
   buildItTitle: `${siteConfig.name}ని ఉచితంగా వాడాలనుకుంటున్నారా?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'కాల్‌లు అయిపోతే ఏమవుతుంది?',
   faq9A: 'సోమవారం రీసెట్ అయ్యే వరకు మీ ఏజెంట్ కాల్‌లను తిరస్కరిస్తాం. కొనసాగాలంటే నెలవారీ ప్లాన్‌కు అప్‌గ్రేడ్ చేయండి.',
   faq10Q: 'నెలవారీ ప్లాన్ ఎలా పనిచేస్తుంది?',
+  faq10Seats: `మీ టీమ్‌లో ఒక్కొక్కరికి నెలకు ${SEAT_PRICE}, ప్రతి ఒక్కరికీ అపరిమిత కాల్‌లు ఉంటాయి. ఎవరైనా చేరితే, బిల్లింగ్ వ్యవధిలో మిగిలిన రోజులకు మాత్రమే మీరు వెంటనే చెల్లిస్తారు. ఎవరైనా వైదొలగితే, వారు వాడని రోజుల మొత్తాన్ని మీ తదుపరి బిల్లు నుండి తగ్గిస్తాం.`,
   faq11Q: 'ఎప్పుడైనా రద్దు చేయవచ్చా?',
   faq11A: 'అవును. నెలవారీ ప్లాన్‌ను ఎప్పుడైనా రద్దు చేయండి, మీరు చెల్లించిన నెల చివరి వరకు అది కొనసాగుతుంది.',
   faq12Q: 'నేను ఎక్కడ పోస్ట్ చేయవచ్చు?',

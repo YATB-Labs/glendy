@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram የአስተያየት ማሳወቂያዎችን ገና አላረጋገጠም፦ {name}።',
   accountSwitchedOff: 'ምላሾች ጠፍተዋል፦ {name}።',
   accountNeedsPermission: `${siteConfig.name} ለአስተያየቶች ምላሽ ለመስጠት ፈቃድ ያስፈልገዋል፦ {name}።`,
-  accountUnavailable: `{name} አሁን ባለው መዳረሻ Instagram ለ${siteConfig.name} የአስተያየት ምላሾችን መስጠት ገና አይችልም። በ“ልጥፎች” ገጽ በ“መለያዎች” ውስጥ ማብሪያዎቹን ይቀይሩ።`,
+  accountAccessUnavailable: `{name} አሁን ባለው መዳረሻ Instagram ለ${siteConfig.name} የአስተያየት ምላሾችን መስጠት ገና አይችልም። በ“መለያዎች” ገጽ ላይ ማብሪያዎቹን ይቀይሩ።`,
   accountEnded: 'የInstagram መዳረሻ አብቅቷል፦ {name}። እንደገና ሲያገናኙት ምላሾቹ ካቆሙበት ይቀጥላሉ።',
   accountRulesWait: { one: 'ያለው {count} ደንብ ምላሾች እስኪበሩ ድረስ ይጠብቃል።', other: 'ያሉት {count} ደንቦች ምላሾች እስኪበሩ ድረስ ይጠብቃሉ።' },
   trying: 'በመሞከር ላይ…',

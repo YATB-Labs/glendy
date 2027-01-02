@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Az Instagram még nem erősítette meg a hozzászólások értesítéseit ({name}).',
   accountSwitchedOff: 'A válaszok ki vannak kapcsolva ({name}).',
   accountNeedsPermission: `A ${siteConfig.name}nek engedély kell, hogy válaszolhasson a hozzászólásokra ({name}).`,
-  accountUnavailable: `A jelenlegi hozzáférés mellett ({name}) az Instagram még nem tudja megadni a ${siteConfig.name}nek a hozzászólások megválaszolását. A kapcsolókat a Bejegyzések oldalon, a Fiókok alatt módosíthatod.`,
+  accountAccessUnavailable: `A jelenlegi hozzáférés mellett ({name}) az Instagram még nem tudja megadni a ${siteConfig.name}nek a hozzászólások megválaszolását. A kapcsolókat a Fiókok oldalon módosíthatod.`,
   accountEnded: 'Az Instagram-hozzáférés megszűnt. Csatlakoztasd újra ({name}), és a válaszok onnan folytatódnak, ahol abbamaradtak.',
   accountRulesWait: { one: 'A hozzá tartozó szabály addig vár, amíg be nem kapcsolod a válaszokat.', other: 'A hozzá tartozó {count} szabály addig vár, amíg be nem kapcsolod a válaszokat.' },
   trying: 'Próbálkozás…',

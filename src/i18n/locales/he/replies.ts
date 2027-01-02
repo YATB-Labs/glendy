@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram עוד לא אישרה את ההתראות על תגובות עבור {name}.',
   accountSwitchedOff: 'המענה כבוי עבור {name}.',
   accountNeedsPermission: `${siteConfig.name} צריך הרשאה כדי לענות לתגובות עבור {name}.`,
-  accountUnavailable: `Instagram עדיין לא מאפשרת ל-${siteConfig.name} לענות לתגובות עם הגישה הנוכחית של {name}. שנו את ההרשאות בדף הפוסטים, תחת ״חשבונות״.`,
+  accountAccessUnavailable: `Instagram עדיין לא מאפשרת ל-${siteConfig.name} לענות לתגובות עם הגישה הנוכחית של {name}. שנו את ההרשאות בדף החשבונות.`,
   accountEnded: 'הגישה ל-Instagram הסתיימה. חברו מחדש את {name}, והמענה ימשיך מהמקום שבו הפסיק.',
   accountRulesWait: { one: 'הכלל שלו ממתין להפעלת המענה.', two: 'שני הכללים שלו ממתינים להפעלת המענה.', other: '{count} הכללים שלו ממתינים להפעלת המענה.' },
   trying: 'מנסים…',

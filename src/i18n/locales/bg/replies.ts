@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram още не е потвърдил известията за коментари за {name}.',
   accountSwitchedOff: 'Отговорите са изключени за {name}.',
   accountNeedsPermission: `${siteConfig.name} има нужда от разрешение, за да отговаря на коментарите в {name}.`,
-  accountUnavailable: `При сегашния достъп за {name} Instagram още не може да даде на ${siteConfig.name} отговорите на коментари. Променете настройките за достъп в „Публикации“, раздел „Акаунти“.`,
+  accountAccessUnavailable: `При сегашния достъп за {name} Instagram още не може да даде на ${siteConfig.name} отговорите на коментари. Променете настройките за достъп на страницата „Акаунти“.`,
   accountEnded: 'Достъпът до Instagram е прекратен. Свържете отново {name} и отговорите ще продължат оттам, докъдето са стигнали.',
   accountRulesWait: { one: 'Правилото му чака отговорите да бъдат включени.', other: 'Неговите {count} правила чакат отговорите да бъдат включени.' },
   trying: 'Опитваме…',

@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: '{name}: Instagram ಇನ್ನೂ ಕಾಮೆಂಟ್ ಅಧಿಸೂಚನೆಗಳನ್ನು ದೃಢೀಕರಿಸಿಲ್ಲ.',
   accountSwitchedOff: '{name}: ಪ್ರತ್ಯುತ್ತರಗಳನ್ನು ಆಫ್ ಮಾಡಲಾಗಿದೆ.',
   accountNeedsPermission: `{name}: ಕಾಮೆಂಟ್‌ಗಳಿಗೆ ಪ್ರತ್ಯುತ್ತರಿಸಲು ${siteConfig.name} ಗೆ ಅನುಮತಿ ಬೇಕು.`,
-  accountUnavailable: `{name}: ಈಗಿನ ಪ್ರವೇಶದೊಂದಿಗೆ ಕಾಮೆಂಟ್ ಪ್ರತ್ಯುತ್ತರಗಳನ್ನು ${siteConfig.name} ಗೆ ನೀಡಲು Instagram ಗೆ ಇನ್ನೂ ಸಾಧ್ಯವಿಲ್ಲ. ಪೋಸ್ಟ್‌ಗಳ ಪುಟದ ‘ಖಾತೆಗಳು’ ಅಡಿಯಲ್ಲಿ ಅದರ ಸ್ವಿಚ್‌ಗಳನ್ನು ಬದಲಾಯಿಸಿ.`,
+  accountAccessUnavailable: `{name}: ಈಗಿನ ಪ್ರವೇಶದೊಂದಿಗೆ ಕಾಮೆಂಟ್ ಪ್ರತ್ಯುತ್ತರಗಳನ್ನು ${siteConfig.name} ಗೆ ನೀಡಲು Instagram ಗೆ ಇನ್ನೂ ಸಾಧ್ಯವಿಲ್ಲ. ‘ಖಾತೆಗಳು’ ಪುಟದಲ್ಲಿ ಅದರ ಸ್ವಿಚ್‌ಗಳನ್ನು ಬದಲಾಯಿಸಿ.`,
   accountEnded: '{name}: Instagram ಪ್ರವೇಶ ಮುಗಿದಿದೆ. ಮತ್ತೆ ಕನೆಕ್ಟ್ ಮಾಡಿದರೆ ಪ್ರತ್ಯುತ್ತರಗಳು ನಿಂತಲ್ಲಿಂದಲೇ ಮುಂದುವರಿಯುತ್ತವೆ.',
   accountRulesWait: { one: 'ಪ್ರತ್ಯುತ್ತರಗಳು ಆನ್ ಆಗುವವರೆಗೆ ಅದರ {count} ನಿಯಮ ಕಾಯುತ್ತದೆ.', other: 'ಪ್ರತ್ಯುತ್ತರಗಳು ಆನ್ ಆಗುವವರೆಗೆ ಅದರ {count} ನಿಯಮಗಳು ಕಾಯುತ್ತವೆ.' },
   trying: 'ಪ್ರಯತ್ನಿಸುತ್ತಿದೆ…',

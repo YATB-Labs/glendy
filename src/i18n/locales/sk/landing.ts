@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Všetko, čo váš agent potrebuje',
   featureBoardTitle: 'Spoločná plocha',
   featureBoardBody: 'Váš agent pracuje na tej istej ploche ako vy. Presúvajte, zarovnávajte a upravujte každú vrstvu vo farbách a písmach svojej značky.',
-  featureStylesTitle: 'Vaše štýly karuselov',
+  featureSavedStylesTitle: 'Vaše štýly',
   featureStylesBody: `${siteConfig.name} spoznáva váš vkus a zlepšuje sa s každým použitím.`,
   featureUploadsTitle: 'Knižnica pre všetky vaše nahrané médiá',
   featureUploadsBody: 'Vaše fotky a videá, v ktorých sa dá hľadať. Vyberte si niekoľko a vytvorte karusel alebo nechajte svojho agenta posielať súbory rovno zo svojho počítača.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'navždy',
   pricingFreeCalls: 'volaní externého agenta týždenne',
   pricingMonthlyName: 'Mesačný',
+  pricingSeatPer: 'za osobu / mes.',
+  pricingUnlimitedCalls: '<strong>Neobmedzené</strong> volania externého agenta',
   pricingFreeReplies: `Neobmedzené automatické odpovede s textom „sent with ${siteConfig.host}“`,
   pricingMonthlyReplies: 'Neobmedzené automatické odpovede, bez vodoznaku za príplatok {price} / mes.',
   buildItTitle: `Chcete používať ${siteConfig.name} zadarmo?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Čo sa stane, keď ich miniem?',
   faq9A: 'Volania vášho agenta sa budú do pondelkového obnovenia odmietať. Ak chcete pokračovať, prejdite na mesačný plán.',
   faq10Q: 'Ako funguje mesačný plán?',
+  faq10Seats: `${SEAT_PRICE} mesačne za každú osobu vo vašom tíme a každá z nich má neobmedzené volania. Keď sa niekto pridá, zaplatíte hneď, ale len za zostávajúce dni fakturačného obdobia. Keď niekto odíde, suma za nevyužité dni sa odpočíta z ďalšej faktúry.`,
   faq11Q: 'Môžem ho kedykoľvek zrušiť?',
   faq11A: 'Áno. Mesačný plán môžete zrušiť kedykoľvek a bude platiť do konca mesiaca, za ktorý ste zaplatili.',
   faq12Q: 'Kde môžem zverejňovať?',

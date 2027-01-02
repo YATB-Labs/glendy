@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'هر چیزی که ایجنت شما لازم دارد',
   featureBoardTitle: 'یک بورد مشترک',
   featureBoardBody: 'ایجنت شما روی همان بوردی کار می‌کند که خودتان کار می‌کنید. هر لایه را جابه‌جا و تراز کنید و ظاهرش را با رنگ‌ها و فونت‌های برندتان تغییر دهید.',
-  featureStylesTitle: 'سبک‌های کاروسل شما',
+  featureSavedStylesTitle: 'سبک‌های شما',
   featureStylesBody: `${siteConfig.name} سلیقه شما را یاد می‌گیرد و هر چه بیشتر از آن استفاده کنید، بهتر می‌شود.`,
   featureUploadsTitle: 'کتابخانه‌ای برای همه عکس‌ها و ویدیوهایتان',
   featureUploadsBody: 'عکس‌ها و ویدیوهای شما، با امکان جستجو. چند تا را انتخاب کنید و کاروسل بسازید، یا بگذارید ایجنتتان فایل‌ها را مستقیم از رایانه خودش بفرستد.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'برای همیشه',
   pricingFreeCalls: 'فراخوانی ایجنت بیرونی در هفته',
   pricingMonthlyName: 'ماهانه',
+  pricingSeatPer: 'برای هر نفر / ماه',
+  pricingUnlimitedCalls: 'فراخوانی <strong>نامحدود</strong> ایجنت بیرونی',
   pricingFreeReplies: `پاسخ خودکار نامحدود، همراه با عبارت «sent with ${siteConfig.host}»`,
   pricingMonthlyReplies: 'پاسخ خودکار نامحدود، و بدون واترمارک با ماهی {price} بیشتر',
   buildItTitle: `می‌خواهید از ${siteConfig.name} رایگان استفاده کنید؟`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'اگر فراخوانی‌هایم تمام شود چه می‌شود؟',
   faq9A: 'فراخوانی‌های ایجنت شما تا بازنشانی دوشنبه رد می‌شوند. برای ادامه، به طرح ماهانه ارتقا دهید.',
   faq10Q: 'طرح ماهانه چطور کار می‌کند؟',
+  faq10Seats: `ماهی \u2066${SEAT_PRICE}\u2069 برای هر عضو تیم، با فراخوانی نامحدود برای هر کدام. وقتی کسی به تیم می‌پیوندد، هزینه را بلافاصله می‌پردازید، اما فقط برای روزهای باقی‌مانده دوره پرداخت. وقتی کسی از تیم می‌رود، مبلغ روزهای استفاده‌نشده‌اش از صورتحساب بعدی کم می‌شود.`,
   faq11Q: 'می‌توانم هر زمان لغو کنم؟',
   faq11A: 'بله. طرح ماهانه را هر زمان خواستید لغو کنید؛ تا پایان ماهی که هزینه‌اش را پرداخته‌اید فعال می‌ماند.',
   faq12Q: 'کجا می‌توانم منتشر کنم؟',

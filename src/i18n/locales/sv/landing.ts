@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'Allt din agent behöver',
   featureBoardTitle: 'En tavla ni delar',
   featureBoardBody: 'Din agent arbetar på samma tavla som du. Dra, justera och ändra stil på vilket lager som helst, med ditt varumärkes färger och typsnitt.',
-  featureStylesTitle: 'Dina karusellstilar',
+  featureSavedStylesTitle: 'Dina stilar',
   featureStylesBody: `${siteConfig.name} lär sig din smak och blir bättre ju mer du använder det.`,
   featureUploadsTitle: 'Ett bibliotek för allt du laddar upp',
   featureUploadsBody: 'Dina foton och videor, sökbara. Välj några och skapa en karusell, eller låt din agent skicka filer direkt från sin dator.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'för alltid',
   pricingFreeCalls: 'externa agentanrop i veckan',
   pricingMonthlyName: 'Månadsplan',
+  pricingSeatPer: 'per person / mån',
+  pricingUnlimitedCalls: '<strong>Obegränsat</strong> med externa agentanrop',
   pricingFreeReplies: `Obegränsat med autosvar, med ”sent with ${siteConfig.host}”`,
   pricingMonthlyReplies: 'Obegränsat med autosvar, utan vattenstämpel för {price} / mån extra',
   buildItTitle: `Vill du använda ${siteConfig.name} gratis?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'Vad händer när de tar slut?',
   faq9A: 'Din agents anrop nekas tills de nollställs på måndag. Uppgradera till månadsplanen för att fortsätta.',
   faq10Q: 'Hur fungerar månadsplanen?',
+  faq10Seats: `${SEAT_PRICE} i månaden per person i ditt team, med obegränsat antal anrop för var och en. När någon går med betalar du direkt, men bara för dagarna som är kvar av faktureringsperioden. När någon lämnar teamet dras de oanvända dagarna av på din nästa faktura.`,
   faq11Q: 'Kan jag säga upp när som helst?',
   faq11A: 'Ja. Säg upp månadsplanen när du vill, så gäller den till slutet av månaden du har betalat för.',
   faq12Q: 'Var kan jag publicera?',

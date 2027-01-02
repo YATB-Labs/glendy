@@ -488,7 +488,7 @@ function WaitingComment({
         <p className="mt-2 flex min-h-11 items-center text-zinc-600 sm:min-h-9">{t('videos.replying')}</p>
       ) : (
         replies && (
-          <div className="mt-2 flex items-center gap-4">
+          <div className="mt-2 flex flex-wrap items-center gap-x-4">
             {/* Nobody outside the team could read it while the video is only theirs. */}
             {shared && (
               <>

@@ -18,7 +18,7 @@ export default {
   scratchHeadline: 'Albo zacznij karuzelę od zera',
   scratchShows: `Na stronie Karuzele przycisk Utwórz od zera otwiera okno. Po wybraniu stylu i wpisaniu tematu ${siteConfig.name} przygotowuje szkic karuzeli, slajd po slajdzie.`,
   lookHeadline: 'Zapisz swój styl raz, używaj go wszędzie',
-  lookStyleShows: 'Slajd zmienia się po wybraniu stylu na stronie Style karuzel. Na stronie Przesłane są zdjęcia i filmy do ponownego użycia.',
+  lookSavedStyleShows: 'Slajd zmienia się po wybraniu stylu. Na stronie Przesłane są zdjęcia i filmy do ponownego użycia.',
   calendarHeadline: 'Opublikuj teraz albo zaplanuj na później',
   calendarShows: 'Karuzela zostaje zaplanowana na trzech kontach na czwartek o 9:00 i pojawia się w kalendarzu treści.',
   setupHeadline: 'Cztery szybkie kroki na start',

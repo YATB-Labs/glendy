@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram 尚未确认 {name} 的评论通知。',
   accountSwitchedOff: '{name} 的回复已关闭。',
   accountNeedsPermission: `${siteConfig.name} 需要获得权限，才能回复 {name} 收到的评论。`,
-  accountUnavailable: `以 {name} 目前的访问权限，Instagram 暂时无法向 ${siteConfig.name} 授予评论回复权限。请在“帖子”页面的“账号”中更改其开关。`,
+  accountAccessUnavailable: `以 {name} 目前的访问权限，Instagram 暂时无法向 ${siteConfig.name} 授予评论回复权限。请在“账号”页面更改其开关。`,
   accountEnded: 'Instagram 访问权限已失效。重新连接 {name} 后，回复会从中断处继续。',
   accountRulesWait: { other: '该账号的 {count} 条规则会等到回复开启后生效。' },
   trying: '正在重试…',

@@ -80,7 +80,7 @@ export default {
   accountUnconfirmed: 'Instagram har inte bekräftat kommentarsaviseringar för {name} än.',
   accountSwitchedOff: 'Autosvar är avstängda för {name}.',
   accountNeedsPermission: `${siteConfig.name} behöver behörighet att svara på kommentarer på {name}.`,
-  accountUnavailable: `Instagram kan inte ge ${siteConfig.name} behörighet att svara på kommentarer med den åtkomst som {name} har nu. Ändra den på Inlägg, under Konton.`,
+  accountAccessUnavailable: `Instagram kan inte ge ${siteConfig.name} behörighet att svara på kommentarer med den åtkomst som {name} har nu. Ändra den på sidan Konton.`,
   accountEnded: 'Åtkomsten till Instagram har upphört. Anslut {name} igen så fortsätter autosvaren där de slutade.',
   accountRulesWait: { one: 'Kontots regel väntar tills autosvar är på.', other: 'Kontots {count} regler väntar tills autosvar är på.' },
   trying: 'Försöker…',

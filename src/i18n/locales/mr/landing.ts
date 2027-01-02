@@ -1,5 +1,5 @@
 import type { Translation } from '#/i18n/catalogs'
-import { FREE_WEEKLY_MCP_LIMIT } from '#/lib/billing'
+import { FREE_WEEKLY_MCP_LIMIT, SEAT_PRICE } from '#/lib/billing'
 import { siteConfig } from '#/lib/site'
 import type en from '../en/landing'
 
@@ -75,7 +75,7 @@ export default {
   featuresTitle: 'तुमच्या एजंटला लागणारे सर्व काही',
   featureBoardTitle: 'तुमचा दोघांचा एकच बोर्ड',
   featureBoardBody: 'तुम्ही ज्या बोर्डवर काम करता, त्याच बोर्डवर तुमचा एजंटही काम करतो. तुमच्या ब्रँडचे रंग आणि फॉन्ट वापरून कोणताही लेयर ड्रॅग करा, अलाइन करा, त्याची स्टाइल बदला.',
-  featureStylesTitle: 'तुमच्या कॅरोसेल स्टाइल्स',
+  featureSavedStylesTitle: 'तुमच्या स्टाइल्स',
   featureStylesBody: `${siteConfig.name} तुमची स्टाइलची आवड शिकते आणि तुम्ही जितके जास्त वापराल तितके चांगले होत जाते.`,
   featureUploadsTitle: 'तुमच्या सर्व मीडिया अपलोड्ससाठी एक लायब्ररी',
   featureUploadsBody: 'तुमचे फोटो आणि व्हिडिओ, सहज शोधता येतील असे. काही निवडा आणि कॅरोसेल बनवा, किंवा तुमच्या एजंटला त्याच्या कॉम्प्युटरवरून थेट फाइल्स पाठवू द्या.',
@@ -99,6 +99,8 @@ export default {
   pricingFreePer: 'कायमचे',
   pricingFreeCalls: 'बाह्य एजंट कॉल्स दर आठवड्याला',
   pricingMonthlyName: 'मासिक',
+  pricingSeatPer: 'प्रति व्यक्ती / महिना',
+  pricingUnlimitedCalls: '<strong>अमर्यादित</strong> बाह्य एजंट कॉल्स',
   pricingFreeReplies: `अमर्यादित ऑटो रिप्लाय, “sent with ${siteConfig.host}” सह`,
   pricingMonthlyReplies: 'अमर्यादित ऑटो रिप्लाय, आणखी {price} / महिना देऊन वॉटरमार्कशिवाय',
   buildItTitle: `${siteConfig.name} मोफत वापरायचे आहे?`,
@@ -126,6 +128,7 @@ export default {
   faq9Q: 'कॉल्स संपल्यावर काय होते?',
   faq9A: 'सोमवारी रिसेट होईपर्यंत तुमच्या एजंटचे कॉल्स नाकारले जातात. पुढे सुरू ठेवण्यासाठी मासिक प्लॅनवर अपग्रेड करा.',
   faq10Q: 'मासिक प्लॅन कसा काम करतो?',
+  faq10Seats: `तुमच्या टीममधील प्रत्येक व्यक्तीसाठी दरमहा ${SEAT_PRICE}, आणि प्रत्येकाला अमर्यादित कॉल्स मिळतात. कोणी सामील झाल्यावर तुम्ही लगेच पैसे भरता, फक्त बिलिंग कालावधीतील उरलेल्या दिवसांचे. कोणी टीम सोडल्यावर त्यांच्या न वापरलेल्या दिवसांचे पैसे पुढच्या बिलातून क्रेडिट म्हणून वजा होतात.`,
   faq11Q: 'कधीही रद्द करता येते का?',
   faq11A: 'हो. मासिक प्लॅन कधीही रद्द करा, आणि तुम्ही पैसे भरलेल्या महिन्याच्या शेवटपर्यंत तो सुरू राहतो.',
   faq12Q: 'कुठे पोस्ट करता येते?',

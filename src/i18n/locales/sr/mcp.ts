@@ -30,6 +30,7 @@ export default {
   pageTutorialTitle: 'Видео-упутство',
   pageTutorialVideo: `Како се користи ${siteConfig.name}`,
   pageTutorialSoon: 'Ускоро',
+  pageUnlimitedPlan: 'Месечни пакет · Неограничени MCP позиви',
   pageUsage: '{used} / {limit} бесплатних MCP позива · Обнавља се {date} UTC',
   pageAgentConnected: 'Повезано {date}',
   pageAgentLastUsed: 'Последњи пут коришћено {date}',
